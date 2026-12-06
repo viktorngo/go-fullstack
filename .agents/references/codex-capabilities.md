@@ -1,0 +1,42 @@
+# Codex capability mapping
+
+Skills are project-local `.agents/skills/go-*/SKILL.md`; invoke `$go-change` etc.
+Custom agents are `go-explorer` and `go-reviewer` in `.codex/agents/`. Pass the
+question/diff, module root and response language explicitly; wait for the report.
+Use `fork_turns="none"` for the two named workers. On the tested CLI, implicit
+history-fork attempts failed before worker start; fresh-context retries succeeded.
+Supply the complete bounded handoff so the worker does not need the parent chat.
+Workers inherit the parent model. Their shell/apps/plugins are disabled. They
+must not edit or delegate; this is not a separate read-only sandbox: Codex custom
+agents inherit the parent's permissions. Verify actual tools and source snapshots.
+
+Use the official `gopls mcp` server, not Claude's LSP tool names:
+
+| Question | Available evidence |
+| --- | --- |
+| Workspace/module scope | `go_workspace` |
+| Find a declaration | `go_search`, then read its actual source location |
+| References to an exact symbol | `go_symbol_references` with file and qualified symbol |
+| Package API / file dependencies | `go_package_api` / `go_file_context` |
+| Workspace errors | `go_diagnostics` |
+| Implementations / call hierarchy | Not dedicated tools in the tested gopls 0.21.1 MCP catalog; inspect APIs, references and source, and label that alternative |
+
+For example, query references to `Lookup` using its defining file, or
+`service.Lookup` using a file that imports service. Search is fuzzy: inspect the
+qualified declarations before calling a result an exact match. A search/reference
+result is not proof that no unrelated same-named declaration exists.
+In observed gopls 0.21.1 MCP reference responses, reported line numbers were
+zero-based. Cross-check the numbered source read before citing a one-based file
+location; do not apply an offset blindly to other tools or versions.
+
+Use `ghk_source.read_file`, `find_files` and `search_text` for bounded source
+reading and literal searches. They cannot execute commands or write files and
+reject paths/symlinks outside their configured root. Main can use its normal
+authorized editing/check tools. The gopls allowlist excludes rename and vulncheck;
+the kit does not import the optional upstream mandatory scan workflow.
+
+SessionStart supplies shared instructions. PostToolUse formats Go paths from a
+successful `apply_patch`; shell-based edits require explicit formatting checks.
+Review/trust project hooks using `/hooks` before ordinary use. Live evals can vet
+their known temporary scripts and bypass persisted hook trust for that invocation.
+Never infer hook execution or semantic readiness from config or binary versions.

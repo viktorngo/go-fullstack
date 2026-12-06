@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|compact|clear|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$PWD; while [ \"$root\" != / ] && [ ! -f \"$root/.codex/hooks/session-context.sh\" ]; do root=$(dirname \"$root\"); done; [ \"$root\" != / ] || exit 1; bash \"$root/.codex/hooks/session-context.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$PWD; while [ \"$root\" != / ] && [ ! -f \"$root/.codex/hooks/format-go.sh\" ]; do root=$(dirname \"$root\"); done; [ \"$root\" != / ] || exit 1; bash \"$root/.codex/hooks/format-go.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
