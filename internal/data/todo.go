@@ -93,14 +93,19 @@ func (r *todoRepo) CreateTodo(ctx context.Context, t *biz.Todo) (*biz.Todo, erro
 	return toBiz(po), nil
 }
 
-func (r *todoRepo) UpdateTodo(ctx context.Context, t *biz.Todo) (*biz.Todo, error) {
+func (r *todoRepo) UpdateTodo(ctx context.Context, t *biz.Todo, fields biz.TodoUpdateFields) (*biz.Todo, error) {
 	// status is not updatable here: it moves only through DeleteTodo.
-	po, err := r.data.db.Todo.UpdateOneID(t.ID).
-		Where(todo.StatusEQ(biz.TodoStatusActive)).
-		SetTitle(t.Title).
-		SetContent(t.Content).
-		SetCompleted(t.Completed).
-		Save(ctx)
+	update := r.data.db.Todo.UpdateOneID(t.ID).Where(todo.StatusEQ(biz.TodoStatusActive))
+	if fields.Title {
+		update.SetTitle(t.Title)
+	}
+	if fields.Content {
+		update.SetContent(t.Content)
+	}
+	if fields.Completed {
+		update.SetCompleted(t.Completed)
+	}
+	po, err := update.Save(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrTodoNotFound

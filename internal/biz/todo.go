@@ -46,12 +46,19 @@ type Todo struct {
 	UpdatedAt time.Time
 }
 
+// TodoUpdateFields selects which mutable values to persist from a Todo.
+type TodoUpdateFields struct {
+	Title     bool
+	Content   bool
+	Completed bool
+}
+
 // TodoRepo is a todo repo.
 type TodoRepo interface {
 	FindByID(context.Context, uuid.UUID) (*Todo, error)
 	ListTodos(context.Context, ...ListOption) ([]*Todo, error)
 	CreateTodo(context.Context, *Todo) (*Todo, error)
-	UpdateTodo(context.Context, *Todo) (*Todo, error)
+	UpdateTodo(context.Context, *Todo, TodoUpdateFields) (*Todo, error)
 	DeleteTodo(context.Context, uuid.UUID) error
 }
 
@@ -133,14 +140,14 @@ func (uc *TodoUsecase) CreateTodo(ctx context.Context, todo *Todo) (*Todo, error
 }
 
 // UpdateTodo updates a todo.
-func (uc *TodoUsecase) UpdateTodo(ctx context.Context, todo *Todo) (*Todo, error) {
+func (uc *TodoUsecase) UpdateTodo(ctx context.Context, todo *Todo, fields TodoUpdateFields) (*Todo, error) {
 	if todo == nil || todo.ID == uuid.Nil {
 		return nil, ErrTodoInvalidArgument
 	}
 	if err := validateTodo(todo); err != nil {
 		return nil, err
 	}
-	updated, err := uc.repo.UpdateTodo(ctx, todo)
+	updated, err := uc.repo.UpdateTodo(ctx, todo, fields)
 	if err != nil {
 		return nil, err
 	}

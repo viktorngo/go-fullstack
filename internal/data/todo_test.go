@@ -73,7 +73,7 @@ func TestTodoRepoCRUD(t *testing.T) {
 		Title:     "write repo tests",
 		Content:   "cover repo CRUD",
 		Completed: true,
-	})
+	}, biz.TodoUpdateFields{Title: true, Content: true, Completed: true})
 	if err != nil {
 		t.Fatalf("UpdateTodo() error = %v", err)
 	}
@@ -86,6 +86,29 @@ func TestTodoRepoCRUD(t *testing.T) {
 
 	if _, err := repo.FindByID(ctx, uuid.Must(uuid.NewV7())); !kratoserrors.IsNotFound(err) {
 		t.Fatalf("FindByID(missing) error = %v, want not found", err)
+	}
+}
+
+func TestTodoRepoUpdatePreservesFieldsOutsideMask(t *testing.T) {
+	ctx := t.Context()
+	repo, _ := newTestRepo(t)
+	created, err := repo.CreateTodo(ctx, &biz.Todo{Title: "before", Content: "keep", Completed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate two updates that have both read the original record.
+	rename, complete := *created, *created
+	rename.Title = "after"
+	complete.Completed = false
+	if _, err := repo.UpdateTodo(ctx, &rename, biz.TodoUpdateFields{Title: true}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.UpdateTodo(ctx, &complete, biz.TodoUpdateFields{Completed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "after" || got.Content != "keep" || got.Completed {
+		t.Fatalf("updated todo = %+v, want after/keep/false", got)
 	}
 }
 
@@ -122,7 +145,7 @@ func TestTodoRepoDeleteIsSoft(t *testing.T) {
 	if len(todos) != 0 {
 		t.Fatalf("ListTodos() len = %d, want 0", len(todos))
 	}
-	if _, err := repo.UpdateTodo(ctx, &biz.Todo{ID: created.ID, Title: "revive"}); !kratoserrors.IsNotFound(err) {
+	if _, err := repo.UpdateTodo(ctx, &biz.Todo{ID: created.ID, Title: "revive"}, biz.TodoUpdateFields{Title: true}); !kratoserrors.IsNotFound(err) {
 		t.Fatalf("UpdateTodo() after delete error = %v, want not found", err)
 	}
 	if err := repo.DeleteTodo(ctx, created.ID); !kratoserrors.IsNotFound(err) {

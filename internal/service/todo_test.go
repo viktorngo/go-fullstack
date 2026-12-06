@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,79 @@ import (
 func newTestTodoService() *TodoService {
 	uc := biz.NewTodoUsecase(newFakeTodoRepo(), nopTodoEventPublisher{}, slog.New(slog.DiscardHandler))
 	return NewTodoService(uc)
+}
+
+type concurrentUpdateRepo struct {
+	*fakeTodoRepo
+	mu    sync.Mutex
+	reads chan struct{}
+	write chan struct{}
+}
+
+func (r *concurrentUpdateRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Todo, error) {
+	r.mu.Lock()
+	todo, err := r.fakeTodoRepo.FindByID(ctx, id)
+	r.mu.Unlock()
+	r.reads <- struct{}{}
+	select {
+	case <-r.write:
+		return todo, err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (r *concurrentUpdateRepo) UpdateTodo(ctx context.Context, todo *biz.Todo, fields biz.TodoUpdateFields) (*biz.Todo, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fakeTodoRepo.UpdateTodo(ctx, todo, fields)
+}
+
+func TestTodoServiceConcurrentUpdatesPreserveUnmaskedFields(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	repo := &concurrentUpdateRepo{
+		fakeTodoRepo: newFakeTodoRepo(),
+		reads:        make(chan struct{}, 2),
+		write:        make(chan struct{}),
+	}
+	created, err := repo.CreateTodo(ctx, &biz.Todo{Title: "before", Completed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewTodoService(biz.NewTodoUsecase(repo, nopTodoEventPublisher{}, slog.New(slog.DiscardHandler)))
+	id := created.ID.String()
+	requests := []*v1.UpdateTodoRequest{
+		{Todo: &v1.Todo{Id: id, Title: "after"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"title"}}},
+		{Todo: &v1.Todo{Id: id, Completed: false}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"completed"}}},
+	}
+	results := make(chan error, len(requests))
+	for _, req := range requests {
+		go func() {
+			_, err := svc.UpdateTodo(ctx, req)
+			results <- err
+		}()
+	}
+	for range requests {
+		select {
+		case <-repo.reads:
+		case <-ctx.Done():
+			t.Fatal("both updates must read before either writes")
+		}
+	}
+	close(repo.write)
+	for range requests {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.fakeTodoRepo.FindByID(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "after" || got.Completed {
+		t.Fatalf("stored title=%q completed=%v after both updates succeeded, want after/false", got.Title, got.Completed)
+	}
 }
 
 // nopTodoEventPublisher drops events: service tests do not cover publishing.
@@ -83,15 +157,21 @@ func (r *fakeTodoRepo) CreateTodo(ctx context.Context, todo *biz.Todo) (*biz.Tod
 	return cloneTodo(todo), nil
 }
 
-func (r *fakeTodoRepo) UpdateTodo(_ context.Context, todo *biz.Todo) (*biz.Todo, error) {
+func (r *fakeTodoRepo) UpdateTodo(_ context.Context, todo *biz.Todo, fields biz.TodoUpdateFields) (*biz.Todo, error) {
 	current, ok := r.todos[todo.ID]
 	if !ok {
 		return nil, biz.ErrTodoNotFound
 	}
-	updated := cloneTodo(todo)
-	// status moves only through DeleteTodo, matching the real repo.
-	updated.Status = current.Status
-	updated.CreatedAt = current.CreatedAt
+	updated := cloneTodo(current)
+	if fields.Title {
+		updated.Title = todo.Title
+	}
+	if fields.Content {
+		updated.Content = todo.Content
+	}
+	if fields.Completed {
+		updated.Completed = todo.Completed
+	}
 	updated.UpdatedAt = time.Now()
 	r.todos[updated.ID] = cloneTodo(updated)
 	return cloneTodo(updated), nil

@@ -28,16 +28,20 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/observability"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/plugin/kotel"
+	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
 )
 
 const (
-	defaultMaxPollRecords = 500
-	defaultMaxRetries     = 3
-	defaultRetryBackoff   = 200 * time.Millisecond
-	maxRetryBackoff       = 10 * time.Second
-	defaultDLQSuffix      = ".dlq"
+	defaultMaxPollRecords  = 500
+	defaultMaxRetries      = 3
+	defaultRetryBackoff    = 200 * time.Millisecond
+	maxRetryBackoff        = 10 * time.Second
+	defaultDLQSuffix       = ".dlq"
+	brokerOperationTimeout = 30 * time.Second
+	shutdownTimeout        = 10 * time.Second
 )
 
 // Header keys added to records copied to a dead-letter topic.
@@ -142,8 +146,8 @@ func Logger(logger *slog.Logger) Option {
 	return func(s *Server) { s.logger = logger }
 }
 
-// ClientOpts appends raw franz-go options (SASL, TLS, fetch tuning…). They
-// are applied last and can override the defaults set by the Server.
+// ClientOpts appends raw franz-go options (SASL, TLS, fetch tuning…). They can
+// override the defaults set by the Server. Server manages the client context.
 func ClientOpts(opts ...kgo.Opt) Option {
 	return func(s *Server) { s.clientOpts = append(s.clientOpts, opts...) }
 }
@@ -163,10 +167,11 @@ type Server struct {
 
 	tracer *kotel.Tracer
 
-	mu     sync.Mutex
-	client *kgo.Client
-	cancel context.CancelFunc
-	done   chan struct{}
+	mu         sync.Mutex
+	stopping   bool
+	cancelPoll context.CancelFunc
+	cancelWork context.CancelFunc
+	done       chan struct{}
 }
 
 // NewServer creates a Server. Register handlers with Handle before Start.
@@ -182,6 +187,7 @@ func NewServer(opts ...Option) *Server {
 	for _, o := range opts {
 		o(s)
 	}
+	s.tracer = kotel.NewTracer(kotel.ConsumerGroup(s.group))
 	return s
 }
 
@@ -192,6 +198,24 @@ func (s *Server) Handle(topic string, h Handler) {
 
 // Start joins the group and runs the poll / handle / commit loop until Stop.
 func (s *Server) Start(ctx context.Context) error {
+	workCtx, cancelWork := context.WithCancel(ctx)
+	defer cancelWork()
+	pollCtx, cancelPoll := context.WithCancel(workCtx)
+	defer cancelPoll()
+	s.mu.Lock()
+	if s.stopping {
+		s.mu.Unlock()
+		return nil
+	}
+	if s.done != nil {
+		s.mu.Unlock()
+		return errors.New("kafka: server already started")
+	}
+	done := make(chan struct{})
+	s.cancelPoll, s.cancelWork, s.done = cancelPoll, cancelWork, done
+	s.mu.Unlock()
+	defer close(done)
+
 	if len(s.handlers) == 0 {
 		return errors.New("kafka: no handler registered")
 	}
@@ -203,7 +227,6 @@ func (s *Server) Start(ctx context.Context) error {
 		topics = append(topics, t)
 	}
 
-	s.tracer = kotel.NewTracer(kotel.ConsumerGroup(s.group))
 	hooks := kotel.NewKotel(kotel.WithTracer(s.tracer)).Hooks()
 	opts := []kgo.Opt{
 		kgo.SeedBrokers(s.brokers...),
@@ -217,60 +240,78 @@ func (s *Server) Start(ctx context.Context) error {
 		kgo.WithHooks(hooks...),
 	}
 	opts = append(opts, s.clientOpts...)
+	opts = append(opts, kgo.WithContext(workCtx))
 	client, err := kgo.NewClient(opts...)
 	if err != nil {
 		return fmt.Errorf("kafka: new client: %w", err)
 	}
 
-	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	s.mu.Lock()
-	s.client, s.cancel, s.done = client, cancel, done
-	s.mu.Unlock()
-	defer close(done)
+	defer func() {
+		client.AllowRebalance()
+		leaveCtx, cancel := context.WithTimeout(workCtx, shutdownTimeout)
+		defer cancel()
+		if err := client.LeaveGroupContext(leaveCtx); err != nil && workCtx.Err() == nil {
+			s.logger.Warn("kafka: could not leave consumer group", "group", s.group, "err", err)
+		}
+		cancelWork()
+		client.Close()
+		s.logger.Info("kafka: consumer stopped", "group", s.group)
+	}()
 
 	s.logger.Info("kafka: consumer started", "group", s.group, "topics", topics)
-	return s.run(runCtx, client)
+	return s.run(pollCtx, workCtx, client)
 }
 
-// Stop finishes the in-flight poll (bounded by ctx), then leaves the group.
+// Stop stops polling and gives the in-flight batch time to finish and commit.
 func (s *Server) Stop(ctx context.Context) error {
 	s.mu.Lock()
-	client, cancel, done := s.client, s.cancel, s.done
+	s.stopping = true
+	cancelPoll, cancelWork, done := s.cancelPoll, s.cancelWork, s.done
 	s.mu.Unlock()
-	if client == nil {
+	if done == nil {
 		return nil
 	}
-	cancel()
+	cancelPoll()
+	ctx, cancel := context.WithTimeout(ctx, shutdownTimeout)
+	defer cancel()
 	select {
 	case <-done:
+		return nil
 	case <-ctx.Done():
-		// The in-flight poll is abandoned uncommitted and will be re-delivered
-		// to whichever member takes the partitions over.
-		s.logger.Warn("kafka: stop timed out before the in-flight poll finished")
+		// Kafka can redeliver uncommitted records after the worker leaves.
+		cancelWork()
+		s.logger.Warn("kafka: stop timed out")
+		return ctx.Err()
 	}
-	client.CloseAllowingRebalance()
-	s.logger.Info("kafka: consumer stopped", "group", s.group)
-	return nil
 }
 
-func (s *Server) run(ctx context.Context, client *kgo.Client) error {
-	// Handlers keep running on a context that Stop does not cancel, so the
-	// in-flight poll can finish and be committed during graceful shutdown.
-	handleCtx := context.WithoutCancel(ctx)
+type pollClient interface {
+	PollRecords(context.Context, int) kgo.Fetches
+	CommitUncommittedOffsets(context.Context) error
+	AllowRebalance()
+	Produce(context.Context, *kgo.Record, func(*kgo.Record, error))
+}
+
+func (s *Server) run(pollCtx, workCtx context.Context, client pollClient) error {
 	for {
-		fetches := client.PollRecords(ctx, s.maxPollRecords)
-		if fetches.IsClientClosed() || ctx.Err() != nil {
+		fetches := client.PollRecords(pollCtx, s.maxPollRecords)
+		if fetches.IsClientClosed() || pollCtx.Err() != nil {
 			return nil
 		}
 		fetches.EachError(func(topic string, partition int32, err error) {
 			s.logger.Warn("kafka: fetch error", "topic", topic, "partition", partition, "err", err)
 		})
 		if !fetches.Empty() {
-			if err := s.handleFetches(handleCtx, fetches); err != nil {
+			if err := s.handleFetches(workCtx, client, fetches); err != nil {
 				return err
 			}
-			if err := client.CommitUncommittedOffsets(handleCtx); err != nil {
+			if err := workCtx.Err(); err != nil {
+				return err
+			}
+			commitCtx, cancel := context.WithTimeout(workCtx, brokerOperationTimeout)
+			err := client.CommitUncommittedOffsets(commitCtx)
+			cancel()
+			if err != nil {
 				return fmt.Errorf("kafka: commit offsets: %w", err)
 			}
 		}
@@ -280,7 +321,7 @@ func (s *Server) run(ctx context.Context, client *kgo.Client) error {
 
 // handleFetches handles each partition on its own goroutine, records of one
 // partition in order. Any error leaves the whole poll uncommitted.
-func (s *Server) handleFetches(ctx context.Context, fetches kgo.Fetches) error {
+func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches kgo.Fetches) error {
 	var g errgroup.Group
 	fetches.EachPartition(func(p kgo.FetchTopicPartition) {
 		if len(p.Records) == 0 {
@@ -293,7 +334,7 @@ func (s *Server) handleFetches(ctx context.Context, fetches kgo.Fetches) error {
 		records := p.Records
 		g.Go(func() error {
 			for _, rec := range records {
-				if err := s.handleRecord(ctx, h, rec); err != nil {
+				if err := s.handleRecord(ctx, client, h, rec); err != nil {
 					return err
 				}
 			}
@@ -303,10 +344,13 @@ func (s *Server) handleFetches(ctx context.Context, fetches kgo.Fetches) error {
 	return g.Wait()
 }
 
-func (s *Server) handleRecord(ctx context.Context, h Handler, rec *kgo.Record) error {
-	if rec.Context == nil {
-		rec.Context = ctx
+func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler, rec *kgo.Record) error {
+	// Keep the receive span and baggage, with the lifetime of processing.
+	if rec.Context != nil {
+		ctx = trace.ContextWithSpan(ctx, trace.SpanFromContext(rec.Context))
+		ctx = baggage.ContextWithBaggage(ctx, baggage.FromContext(rec.Context))
 	}
+	rec.Context = ctx
 	// The process span is parented on the producer's trace, propagated
 	// through the record headers by the kotel fetch hook.
 	spanCtx, span := s.tracer.WithProcessSpan(rec)
@@ -314,24 +358,37 @@ func (s *Server) handleRecord(ctx context.Context, h Handler, rec *kgo.Record) e
 
 	msg := newMessage(rec)
 	var err error
+	handled := false
 	finish := observability.StartOperation(spanCtx, s.logger, "kafka")
-	defer func() { finish(err == nil) }()
+	defer func() { finish(handled) }()
+	backoff := min(s.retryBackoff, maxRetryBackoff)
 	for attempt := 0; ; attempt++ {
+		if err := spanCtx.Err(); err != nil {
+			return err
+		}
 		if err = safeHandle(spanCtx, h, msg); err == nil {
-			return nil
+			err = spanCtx.Err()
+			handled = err == nil
+			return err
 		}
 		if IsPermanent(err) || attempt >= s.maxRetries {
 			break
 		}
-		backoff := min(s.retryBackoff<<attempt, maxRetryBackoff)
 		s.logger.WarnContext(spanCtx, "kafka: handler failed, retrying",
 			"topic", rec.Topic, "partition", rec.Partition, "offset", rec.Offset,
 			"attempt", attempt+1, "backoff", backoff, "err", err)
-		time.Sleep(backoff)
+		timer := time.NewTimer(backoff)
+		select {
+		case <-timer.C:
+		case <-spanCtx.Done():
+			timer.Stop()
+			return spanCtx.Err()
+		}
+		backoff = min(backoff*2, maxRetryBackoff)
 	}
 	span.RecordError(err)
 	span.SetStatus(codes.Error, err.Error())
-	return s.deadLetter(spanCtx, rec, err)
+	return s.deadLetter(spanCtx, client, rec, err)
 }
 
 // safeHandle turns a handler panic into an error so one bad record cannot
@@ -345,10 +402,15 @@ func safeHandle(ctx context.Context, h Handler, msg *Message) (err error) {
 	return h(ctx, msg)
 }
 
-func (s *Server) deadLetter(ctx context.Context, rec *kgo.Record, cause error) error {
+func (s *Server) deadLetter(ctx context.Context, client pollClient, rec *kgo.Record, cause error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if s.dlqSuffix == "" {
 		return fmt.Errorf("kafka: handle %s/%d@%d: %w", rec.Topic, rec.Partition, rec.Offset, cause)
 	}
+	ctx, cancel := context.WithTimeout(ctx, brokerOperationTimeout)
+	defer cancel()
 	headers := make([]kgo.RecordHeader, 0, len(rec.Headers)+4)
 	for _, h := range rec.Headers {
 		switch h.Key {
@@ -370,10 +432,20 @@ func (s *Server) deadLetter(ctx context.Context, rec *kgo.Record, cause error) e
 		Value:   rec.Value,
 		Headers: headers,
 	}
-	s.mu.Lock()
-	client := s.client
-	s.mu.Unlock()
-	if err := client.ProduceSync(ctx, dlq).FirstErr(); err != nil {
+	// An in-flight idempotent produce can outlive its context. Only an
+	// acknowledgement received before cancellation lets the poll commit.
+	result := make(chan error, 1)
+	client.Produce(ctx, dlq, func(_ *kgo.Record, err error) { result <- err })
+	var err error
+	select {
+	case err = <-result:
+		if err == nil {
+			err = ctx.Err()
+		}
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	if err != nil {
 		return fmt.Errorf("kafka: dead-letter %s/%d@%d: %w (cause: %v)", rec.Topic, rec.Partition, rec.Offset, err, cause)
 	}
 	s.logger.ErrorContext(ctx, "kafka: message sent to dead-letter topic",

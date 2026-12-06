@@ -111,15 +111,31 @@ func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (
 
 // UpdateTodo updates a todo item.
 func (s *TodoService) UpdateTodo(ctx context.Context, req *v1.UpdateTodoRequest) (*v1.Todo, error) {
-	if req.GetTodo().GetId() == "" || req.GetUpdateMask() == nil || len(req.GetUpdateMask().GetPaths()) == 0 {
+	mask := req.GetUpdateMask()
+	if req.GetTodo().GetId() == "" || len(mask.GetPaths()) == 0 {
 		return nil, biz.ErrTodoInvalidArgument
 	}
 	current, err := s.GetTodo(ctx, &v1.GetTodoRequest{Id: req.GetTodo().GetId()})
 	if err != nil {
 		return nil, err
 	}
-	fieldmask.Update(req.GetUpdateMask(), current, req.GetTodo())
-	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current))
+	var fields biz.TodoUpdateFields
+	if fieldmask.IsFullReplacement(mask) {
+		fields = biz.TodoUpdateFields{Title: true, Content: true, Completed: true}
+	} else {
+		for _, path := range mask.GetPaths() {
+			switch path {
+			case "title":
+				fields.Title = true
+			case "content":
+				fields.Content = true
+			case "completed":
+				fields.Completed = true
+			}
+		}
+	}
+	fieldmask.Update(mask, current, req.GetTodo())
+	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current), fields)
 	if err != nil {
 		return nil, err
 	}
