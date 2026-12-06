@@ -1,24 +1,35 @@
-FROM golang:1.25 AS builder
+# Stage 2: Build
+FROM golang:1.27 AS builder
 
-COPY . /src
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
+
 WORKDIR /src
 
-RUN GOPROXY=https://goproxy.cn make build
+COPY go.mod go.sum ./
+RUN go mod download
 
-FROM debian:stable-slim
+COPY . .
+RUN make build
+
+# Stage 2: Runtime
+FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-		ca-certificates  \
+        ca-certificates \
         netbase \
-        && rm -rf /var/lib/apt/lists/ \
-        && apt-get autoremove -y && apt-get autoclean -y
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /src/bin /app
+RUN useradd -r -u 1001 -m appuser
 
 WORKDIR /app
 
-EXPOSE 8000
-EXPOSE 9000
-VOLUME /data/conf
+COPY --from=builder --chown=appuser:appuser /src/bin /app
+
+RUN mkdir -p /data/conf && chown -R appuser:appuser /data/conf
+
+USER appuser
+
+EXPOSE 8000 9000
 
 CMD ["./server", "-conf", "/data/conf"]
