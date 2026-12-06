@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/go-kratos/kratos-layout/internal/observability"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -44,10 +46,16 @@ func NewTodoActivities(uc *biz.TodoEventUsecase) *TodoActivities {
 }
 
 // SendTodoReminder runs the reminder step. An invalid id is not retried.
+
 func (a *TodoActivities) SendTodoReminder(ctx context.Context, todoID string) error {
+	finish := observability.StartOperation(ctx, slog.Default(), "temporal")
+	success := false
+	defer func() { finish(success) }()
 	id, err := parseTodoID(todoID)
 	if err != nil {
 		return temporal.NewNonRetryableApplicationError("invalid todo id", "InvalidArgument", err)
 	}
-	return a.uc.SendTodoReminder(ctx, id)
+	err = a.uc.SendTodoReminder(ctx, id)
+	success = err == nil
+	return err
 }

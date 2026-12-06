@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-kratos/kratos-layout/internal/observability"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/plugin/kotel"
 	"go.opentelemetry.io/otel/codes"
@@ -313,6 +314,8 @@ func (s *Server) handleRecord(ctx context.Context, h Handler, rec *kgo.Record) e
 
 	msg := newMessage(rec)
 	var err error
+	finish := observability.StartOperation(spanCtx, s.logger, "kafka")
+	defer func() { finish(err == nil) }()
 	for attempt := 0; ; attempt++ {
 		if err = safeHandle(spanCtx, h, msg); err == nil {
 			return nil

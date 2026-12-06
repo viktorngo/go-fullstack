@@ -23,7 +23,6 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/transport/kafka"
 	"github.com/go-kratos/kratos-layout/internal/transport/temporal"
 
-	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/config"
 	"github.com/go-kratos/kratos/v3/config/env"
@@ -74,19 +73,17 @@ func main() {
 	flagconf := fs.String("conf", "../../configs", "config path, eg: -conf config.yaml")
 	_ = fs.Parse(args)
 
-	logger := newLogger(mode)
-	log.SetDefault(logger)
-
-	shutdownTracing, err := setupTracing(context.Background(), mode)
+	logger, shutdownTelemetry, err := setupTelemetry(context.Background(), mode)
 	if err != nil {
 		panic(err)
 	}
+	log.SetDefault(logger)
 	defer func() {
-		// Flush buffered spans after the app and its clients have stopped.
+		// Flush telemetry after the app and its clients have stopped.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := shutdownTracing(ctx); err != nil {
-			logger.Error("shutdown tracing", "err", err)
+		if err := shutdownTelemetry(ctx); err != nil {
+			logger.Error("shutdown telemetry", "err", err)
 		}
 	}()
 
@@ -103,21 +100,6 @@ func main() {
 	if err := app.Run(); err != nil {
 		panic(err)
 	}
-}
-
-func newLogger(mode string) *slog.Logger {
-	return log.NewLogger(
-		slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-			AddSource: true,
-			Level:     slog.LevelInfo,
-		}),
-		log.WithExtractor(tracing.TraceAttrs),
-	).With(
-		slog.String("service.id", id),
-		slog.String("service.name", Name),
-		slog.String("service.version", Version),
-		slog.String("service.mode", mode),
-	)
 }
 
 func loadConfig(path string) (*conf.Bootstrap, func()) {

@@ -126,6 +126,59 @@ Default local ports are configured in `configs/config.yaml`:
 
 ## Docker
 
+### Observability playground
+
+Start the API, worker, MySQL, Kafka Native, Temporal, and the Grafana
+OpenTelemetry stack with Docker Compose v2 or later. The `kafka-topics` job
+uses `kafkactl` to initialize `todo.events` and `todo.events.dlq`.
+
+Run all five smoke cases with one command.
+
+```bash
+make smoke-observability
+```
+
+The target starts any missing services, waits for readiness, and uses the
+ports published by Compose. It leaves the stack running and prints the
+Grafana URL even when a test fails. On macOS or a Linux desktop with `xdg-open`,
+it also opens the dashboard in your browser.
+
+The test sends a W3C `traceparent` with each HTTP or gRPC request. A valid
+`CreateTodo` publishes to Kafka and triggers a Temporal reminder after two
+seconds. The test checks the parent chain in Tempo and matches each API, Kafka,
+and Temporal activity span to its Loki log and Prometheus exemplar. It also
+checks that an HTTP request with an empty title produces an error log and
+exemplar.
+
+The suite starts a reminder with an invalid Todo ID to verify the non-retryable
+Temporal activity failure. It also temporarily overrides the worker's scheduler
+queue to trigger three Kafka retries and a write to `todo.events.dlq`. Both
+cases match the failed span to its Loki log and Prometheus error exemplar. The
+Kafka case reads the DLQ record and matches its `traceparent` to the publish
+span. Test cleanup restores the worker with the base Compose configuration,
+including after assertion failures. The HTTP and gRPC checks run afterward.
+Run one smoke suite at a time on the dedicated playground, with other producers
+idle during the Kafka fault. A full run adds three Todo records, a DLQ record,
+and workflow history for the test executions.
+
+Open the [Todo observability dashboard](http://localhost:3000/d/todo-observability/todo-observability).
+The operations panel shows counts by stage and outcome, and the latency panel
+shows p95 over one minute. Paste a trace ID printed by the test into **Trace ID**
+to filter the logs and show its waterfall. Open a log's details or click a
+Prometheus exemplar to jump to Tempo. Re-run the test to generate more samples.
+Use the [Temporal UI](http://localhost:8233) to inspect the reminder workflow.
+
+The dashboard measures Kratos handlers, Kafka record processing after retries,
+and Temporal activity attempts. An individual trace is carried on sampled
+metric exemplars. The histogram series aggregate by stage and outcome.
+
+Compose binds HTTP, gRPC, Grafana, and the Temporal UI to loopback. Override their
+ports using `TODO_HTTP_PORT`, `TODO_GRPC_PORT`, `TODO_GRAFANA_PORT`, and
+`TODO_TEMPORAL_UI_PORT`. Export the same values if running `go test` directly.
+`docker compose down` stops the playground and retains the MySQL volume.
+
+### Standalone image
+
 ```bash
 docker build -t <your-image-name> .
 docker run --rm -p 8000:8000 -p 9000:9000 \

@@ -1,5 +1,5 @@
-# Stage 2: Build
-FROM golang:1.27 AS builder
+# Stage 1: Build
+FROM golang:1.27.1 AS builder
 
 ARG GOPROXY=https://proxy.golang.org,direct
 ENV GOPROXY=${GOPROXY}
@@ -10,7 +10,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN make build
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -ldflags "-X main.Version=${VERSION}" -o /out/server ./cmd/server
 
 # Stage 2: Runtime
 FROM debian:bookworm-slim
@@ -24,7 +25,7 @@ RUN useradd -r -u 1001 -m appuser
 
 WORKDIR /app
 
-COPY --from=builder --chown=appuser:appuser /src/bin /app
+COPY --from=builder --chown=appuser:appuser /out/server /app/server
 
 RUN mkdir -p /data/conf && chown -R appuser:appuser /data/conf
 

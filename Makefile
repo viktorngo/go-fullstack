@@ -39,6 +39,28 @@ all:
 	make config
 	make generate
 
+.PHONY: smoke-observability
+# Start the observability stack, run the smoke suite, and open Grafana
+smoke-observability:
+	docker compose -f compose.yaml up -d --wait --no-recreate
+	@set -e; \
+		http_addr=$$(docker compose -f compose.yaml port api 8000); \
+		grpc_addr=$$(docker compose -f compose.yaml port api 9000); \
+		grafana_addr=$$(docker compose -f compose.yaml port observability 3000); \
+		smoke_status=0; \
+		TODO_HTTP_PORT="$${http_addr##*:}" TODO_GRPC_PORT="$${grpc_addr##*:}" \
+			TODO_GRAFANA_PORT="$${grafana_addr##*:}" \
+			go test -tags observability_e2e ./internal/observability -run '^TestComposeObservability$$' -count=1 -v || smoke_status=$$?; \
+		dashboard_url="http://$$grafana_addr/d/todo-observability/todo-observability"; \
+		printf '\nGrafana dashboard %s\n' "$$dashboard_url"; \
+		case "$(GOHOSTOS)" in \
+			darwin) open "$$dashboard_url" || : ;; \
+			linux) if command -v xdg-open >/dev/null 2>&1; then \
+				xdg-open "$$dashboard_url" >/dev/null 2>&1 & \
+			fi ;; \
+		esac; \
+		exit "$$smoke_status"
+
 # show help
 help:
 	@echo ''

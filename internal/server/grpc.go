@@ -3,6 +3,7 @@ package server
 import (
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/go-kratos/kratos-layout/internal/observability"
 	"github.com/go-kratos/kratos-layout/internal/service"
 
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
@@ -14,10 +15,11 @@ import (
 func NewGRPCServer(c *conf.Server, todo *service.TodoService) *grpc.Server {
 	var opts = []grpc.ServerOption{
 		grpc.Middleware(
-			recovery.Recovery(),
 			// Starts the server span (continuing any incoming traceparent);
 			// its context flows into usecases and on to Kafka and Temporal.
 			tracing.Server(),
+			observability.Server("grpc"),
+			recovery.Recovery(),
 		),
 	}
 	if c.Grpc.Network != "" {

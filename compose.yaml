@@ -1,0 +1,127 @@
+name: todo-observability
+
+x-app: &app
+  image: todo-service:observability
+  volumes:
+    - ./configs:/data/conf:ro
+  depends_on: &dependencies
+    mysql:
+      condition: service_healthy
+    kafka-topics:
+      condition: service_completed_successfully
+    observability:
+      condition: service_healthy
+
+x-app-env: &app-env
+  KRATOS_DATABASE_SOURCE: todo:todo@tcp(mysql:3306)/todo?timeout=5s&parseTime=True&loc=Local&charset=utf8mb4
+  KRATOS_KAFKA_BROKERS: kafka:9092
+  KRATOS_TEMPORAL_HOST_PORT: temporal:7233
+  KRATOS_TODO_REMINDER_DELAY: 2s
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "2000"
+
+services:
+  api:
+    <<: *app
+    build: .
+    pull_policy: never
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: todo-api
+    ports:
+      - "127.0.0.1:${TODO_HTTP_PORT:-8000}:8000"
+      - "127.0.0.1:${TODO_GRPC_PORT:-9000}:9000"
+    healthcheck:
+      test: [CMD, bash, -ec, 'exec 3<>/dev/tcp/127.0.0.1/8000']
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  worker:
+    <<: *app
+    pull_policy: never
+    command: [./server, worker, -conf, /data/conf]
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: todo-worker
+    depends_on:
+      <<: *dependencies
+      api:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: todo
+      MYSQL_USER: todo
+      MYSQL_PASSWORD: todo
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: [CMD, mysql, -h127.0.0.1, -utodo, -ptodo, -e, SELECT 1, todo]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kafka:
+    image: apache/kafka-native:4.2.2
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /tmp/kafka-logs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: [CMD, nc, -z, -w, "2", 127.0.0.1, "9092"]
+      interval: 3s
+      timeout: 3s
+      retries: 12
+
+  kafka-topics:
+    image: deviceinsight/kafkactl:v5.22.0
+    environment:
+      BROKERS: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        for topic in todo.events todo.events.dlq; do
+          if ! kafkactl describe topic "$$topic" >/dev/null 2>&1; then
+            kafkactl create topic "$$topic" --partitions 3 --replication-factor 1
+          fi
+        done
+
+  temporal:
+    image: temporalio/temporal:1.6.2
+    command: [server, start-dev, --ip, 0.0.0.0]
+    ports:
+      - "127.0.0.1:${TODO_TEMPORAL_UI_PORT:-8233}:8233"
+    healthcheck:
+      test: [CMD, temporal, operator, cluster, health, --address, 127.0.0.1:7233]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  observability:
+    image: grafana/otel-lgtm:0.42.0
+    ports:
+      - "127.0.0.1:${TODO_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./deploy/observability/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/todo.yaml:ro
+      - ./deploy/observability/dashboards:/otel-lgtm/todo-dashboards:ro
+    healthcheck:
+      interval: 5s
+      start_period: 60s
+
+volumes:
+  mysql-data:
