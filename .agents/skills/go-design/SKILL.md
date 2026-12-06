@@ -1,6 +1,6 @@
 ---
 name: go-design
-description: Clarify unresolved behavior or design choices for a Go feature before implementation. Use an existing sufficient spec directly; do not expand small understood changes into a design exercise.
+description: Resolve material design choices and record a spec for a multi-step Go feature. Reuse a sufficient written spec and keep small understood edits lightweight.
 ---
 # Design a Go change
 
@@ -15,10 +15,12 @@ criteria, starting with existing code and standard-library capabilities. Explain
 the recommendation and tradeoff in the user's language.
 
 Resolve missing decisions that affect the result; otherwise use judgment within
-the authorized scope. Record a short design for a substantial change, including
-behavior, touched boundaries, error paths, and verification. Small agreed changes
-can stay in chat. Follow an existing requested documentation destination.
+the authorized scope. Once the design is actionable, write a spec file for a
+multi-step feature using the path
+in [feature execution](../../references/feature-execution.md). Record behavior,
+touched boundaries, error paths, acceptance criteria and how to verify them.
+Reuse a sufficient written spec. Small agreed changes can stay in chat.
 
 Done when the design is actionable and important decisions are resolved. Use
-go-plan for multi-step implementation; do not implement speculative features while
-the requested outcome is still unresolved.
+go-plan for multi-step implementation when planning is in scope. Resolve material
+decisions before implementation and honor design-only requests.

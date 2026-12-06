@@ -1,18 +1,22 @@
 # Codex capability mapping
 
 Skills are project-local `.agents/skills/go-*/SKILL.md`; invoke `$go-change` etc.
-Custom agents are `go-explorer` and `go-reviewer` in `.codex/agents/`. Pass the
-question/diff, module root and response language explicitly; wait for the report.
-Use `fork_turns="none"` for the two named workers. On the tested CLI, implicit
+Custom agents are `go-explorer`, `go-reviewer` and `go-implementer` in
+`.codex/agents/`. Pass a complete bounded handoff and wait for the report.
+Use `fork_turns="none"` for the named workers. On the tested CLI, implicit
 history-fork attempts failed before worker start; fresh-context retries succeeded.
 Supply the complete bounded handoff so the worker does not need the parent chat.
 For a Go edit across packages, ask go-explorer to use `go_symbol_references` on
 the affected boundary symbol. Call the agent wait tool for the worker and wait
 for its completed status and final response before editing. Confirm that the
 report contains the actual gopls result and source locations.
-Workers inherit the parent model. Their shell/apps/plugins are disabled. They
-must not edit or delegate; this is not a separate read-only sandbox: Codex custom
-agents inherit the parent's permissions. Verify actual tools and source snapshots.
+Workers inherit the parent model and permissions. Their shell/apps/plugins are
+disabled. Explorer and reviewer leave source unchanged. In sub-agent mode, use
+`go-implementer` for one task, with the spec and plan paths, current base and
+allowed files. The role edits via `apply_patch` within the host's permissions.
+Wait for its final report, then inspect the real diff, run checks and commit
+in the main session. Release completed workers when the host supports it.
+Verify actual tool and source evidence for each role.
 
 Use the official `gopls mcp` server, not Claude's LSP tool names:
 

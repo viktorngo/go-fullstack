@@ -5,7 +5,10 @@ description: Implement an understood Go feature, refactor, or diagnosed bug fix,
 # Implement a Go change
 
 Read [principles](../../instructions/principles.md), the request/plan, and project
-instructions. Trace the existing implementation and affected callers using
+instructions. For a multi-step feature, follow
+[feature execution](../../references/feature-execution.md) to save the spec and
+plan before editing Go code or tests, then execute, verify and commit one plan
+task at a time. Trace the implementation and affected callers using
 [semantic navigation](../../references/code-navigation.md). For changes that
 modify Go code in multiple packages, follow the [workflow's pre-edit exploration
 step](../../instructions/workflow.md) before editing code or tests.
@@ -23,6 +26,7 @@ with a failing regression test where possible; prefer test-first for new logic.
 Run relevant checks as you work. Unexpected failures return to go-debug rather
 than prompting unrelated rewrites. Do not add test-only abstractions without need.
 
-Done when behavior and affected code are updated and the relevant checks have
-evidence. Use go-review for substantial changes, then go-verify on final source.
-Describe changes and remaining limits in the user's language.
+Done when behavior and affected code are updated and the checks have evidence.
+Use go-review for substantial changes and go-verify on final source. For planned
+features, also verify the completed task list and actual commits. Describe changes
+and remaining limits in the user's language.

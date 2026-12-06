@@ -19,7 +19,14 @@ Include regression/test-first steps for meaningful logic and failures, using
 verification proportionate to risk. Include environment requirements and explicitly
 unrun live checks. Do not imply model evals or external services are offline tests.
 
-Write the plan at the user's requested destination; report it in their language.
-Done when another engineer could execute each task and judge its outcome. Once
-execution is authorized, continue through routine tasks without repeated permission
-questions. Use go-change for implementation and go-verify for final evidence.
+For a multi-step feature, link the written spec and save an ordered checkbox
+plan before product edits, following [feature execution](../../references/feature-execution.md).
+Give each task ordered implementation steps, a verification command or concrete
+check with its expected outcome, and a commit boundary. Record the execution mode
+when known. Use an adequate existing plan and bring any missing task details up
+to date. Report the path in the user's language.
+
+Done when another engineer could execute each task and judge its outcome. Honor
+plan-only requests. Once execution is authorized, continue through routine tasks
+without repeated permission questions. Use go-change for implementation and
+go-verify for final evidence.
