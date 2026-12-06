@@ -112,8 +112,12 @@ go test ./...
 ## Run Locally
 
 ```bash
-go run ./cmd/server -conf ./configs
+go run ./cmd/server -conf ./configs          # HTTP/gRPC API
+go run ./cmd/server worker -conf ./configs   # Kafka consumers + Temporal worker
 ```
+
+The worker needs Kafka (topics `todo.events` and `todo.events.dlq`) and a
+Temporal server (`temporal server start-dev`).
 
 Default local ports are configured in `configs/config.yaml`:
 
@@ -127,4 +131,8 @@ docker build -t <your-image-name> .
 docker run --rm -p 8000:8000 -p 9000:9000 \
   -v </path/to/your/configs>:/data/conf \
   <your-image-name>
+
+# same image, worker process
+docker run --rm -v </path/to/your/configs>:/data/conf \
+  <your-image-name> ./server worker -conf /data/conf
 ```

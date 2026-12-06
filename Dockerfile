@@ -32,4 +32,5 @@ USER appuser
 
 EXPOSE 8000 9000
 
+# API by default; the worker deployment runs: ./server worker -conf /data/conf
 CMD ["./server", "-conf", "/data/conf"]

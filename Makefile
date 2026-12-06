@@ -26,6 +26,9 @@ build:
 .PHONY: generate
 # generate
 generate:
+	# tidy first: wire type-checks the injectors and needs every new
+	# dependency in go.sum, otherwise it emits "invalid type" placeholders.
+	go mod tidy
 	go generate ./...
 	go mod tidy
 

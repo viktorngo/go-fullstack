@@ -5,6 +5,20 @@ server:
   grpc:
     addr: 0.0.0.0:9000
     timeout: 1s
+  # Used by the worker mode only.
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS:127.0.0.1:9092}
+    group: ${KAFKA_GROUP:todo-worker}
+    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    max_poll_records: 500
+    max_retries: 3
+    retry_backoff: 0.2s
+    # Failed records go to "<topic>.dlq" (todo.events.dlq). Create it with the
+    # same partition count as the source topic.
+    dlq_suffix: .dlq
+  temporal:
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
 data:
   database:
     driver: mysql
@@ -17,3 +31,14 @@ data:
     addr: ${REDIS_ADDR:127.0.0.1:6379}
     read_timeout: 0.2s
     write_timeout: 0.2s
+  # Producer. Leave brokers empty to run the API without Kafka (events are
+  # then dropped with a warning at startup).
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS:127.0.0.1:9092}
+    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+  temporal:
+    host_port: ${TEMPORAL_HOST_PORT:127.0.0.1:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+    reminder_delay: ${TODO_REMINDER_DELAY:86400s}

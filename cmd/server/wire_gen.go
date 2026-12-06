@@ -22,19 +22,45 @@ import (
 
 // Injectors from wire.go:
 
-// wireApp init kratos application.
-func wireApp(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) (*kratos.App, func(), error) {
-	dataData, cleanup, err := data.NewData(confData)
+// wireAPI builds the HTTP/gRPC application.
+func wireAPI(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) (*kratos.App, func(), error) {
+	dataData, cleanup, err := data.NewData(confData, logger)
 	if err != nil {
 		return nil, nil, err
 	}
 	todoRepo := data.NewTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
+	todoEventPublisher := data.NewTodoEventPublisher(dataData)
+	todoUsecase := biz.NewTodoUsecase(todoRepo, todoEventPublisher, logger)
 	todoService := service.NewTodoService(todoUsecase)
 	grpcServer := server.NewGRPCServer(confServer, todoService)
 	httpServer := server.NewHTTPServer(confServer, todoService)
-	app := newApp(logger, grpcServer, httpServer)
+	app := newAPIApp(logger, grpcServer, httpServer)
 	return app, func() {
+		cleanup()
+	}, nil
+}
+
+// wireWorker builds the Kafka consumer and Temporal worker application.
+func wireWorker(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) (*kratos.App, func(), error) {
+	dataData, cleanup, err := data.NewData(confData, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	todoRepo := data.NewTodoRepo(dataData)
+	client, cleanup2, err := data.NewTemporalClient(confData, logger)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	todoReminderScheduler := data.NewTodoReminderScheduler(confData, client)
+	todoEventUsecase := biz.NewTodoEventUsecase(todoRepo, todoReminderScheduler, logger)
+	todoEventHandler := service.NewTodoEventHandler(todoEventUsecase)
+	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler)
+	todoActivities := service.NewTodoActivities(todoEventUsecase)
+	temporalServer := server.NewTemporalServer(confServer, client, todoActivities)
+	app := newWorkerApp(logger, kafkaServer, temporalServer)
+	return app, func() {
+		cleanup2()
 		cleanup()
 	}, nil
 }

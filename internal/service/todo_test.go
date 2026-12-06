@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -16,9 +17,14 @@ import (
 )
 
 func newTestTodoService() *TodoService {
-	uc := biz.NewTodoUsecase(newFakeTodoRepo())
+	uc := biz.NewTodoUsecase(newFakeTodoRepo(), nopTodoEventPublisher{}, slog.New(slog.DiscardHandler))
 	return NewTodoService(uc)
 }
+
+// nopTodoEventPublisher drops events: service tests do not cover publishing.
+type nopTodoEventPublisher struct{}
+
+func (nopTodoEventPublisher) PublishTodoEvent(context.Context, *biz.TodoEvent) error { return nil }
 
 // fakeTodoRepo is an in-memory biz.TodoRepo used to test the service layer in
 // isolation from the storage boundary. It preserves insertion order so list

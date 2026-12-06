@@ -2,25 +2,39 @@ package data
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
 
-	"github.com/go-kratos/kratos/v3/log"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/google/wire"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/plugin/kotel"
 )
 
 // ProviderSet is data providers.
-var ProviderSet = wire.NewSet(NewData, NewTodoRepo)
+var ProviderSet = wire.NewSet(
+	NewData,
+	NewTodoRepo,
+	NewTodoEventPublisher,
+	NewTemporalClient,
+	NewTodoReminderScheduler,
+)
 
 // Data holds the long-lived storage clients shared by repos.
 type Data struct {
 	db *ent.Client
+
+	// producer is nil when no Kafka broker is configured.
+	producer        *kgo.Client
+	todoEventsTopic string
 }
 
-// NewData opens the database client and returns it with a cleanup function.
-func NewData(c *conf.Data) (*Data, func(), error) {
+// NewData opens the database client and the Kafka producer and returns them
+// with a cleanup function.
+func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	dc := c.GetDatabase()
 	db, err := ent.Open(dc.GetDriver(), dc.GetSource())
 	if err != nil {
@@ -37,11 +51,49 @@ func NewData(c *conf.Data) (*Data, func(), error) {
 			return nil, nil, err
 		}
 	}
+
+	producer, err := newProducer(c.GetKafka())
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	if producer == nil {
+		logger.Warn("data.kafka.brokers is empty: todo events will not be published")
+	}
+
 	cleanup := func() {
-		log.Info("closing the data resources")
+		logger.Info("closing the data resources")
+		if producer != nil {
+			// Close flushes buffered records before returning.
+			producer.Close()
+		}
 		if err := db.Close(); err != nil {
-			log.Error("failed closing the database", "err", err)
+			logger.Error("failed closing the database", "err", err)
 		}
 	}
-	return &Data{db: db}, cleanup, nil
+	return &Data{
+		db:              db,
+		producer:        producer,
+		todoEventsTopic: c.GetKafka().GetTodoEventsTopic(),
+	}, cleanup, nil
+}
+
+// newProducer builds the shared producer. franz-go defaults to acks=all and
+// an idempotent producer, so retries do not duplicate or reorder records
+// within a partition. The kotel hook injects the caller's trace context into
+// record headers so consumers continue the same trace.
+func newProducer(c *conf.Data_Kafka) (*kgo.Client, error) {
+	if len(c.GetBrokers()) == 0 {
+		return nil, nil
+	}
+	tracer := kotel.NewTracer()
+	client, err := kgo.NewClient(
+		kgo.SeedBrokers(c.GetBrokers()...),
+		kgo.ProducerBatchCompression(kgo.ZstdCompression(), kgo.NoCompression()),
+		kgo.WithHooks(kotel.NewKotel(kotel.WithTracer(tracer)).Hooks()...),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("kafka producer: %w", err)
+	}
+	return client, nil
 }

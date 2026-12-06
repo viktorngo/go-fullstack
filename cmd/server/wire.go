@@ -18,7 +18,12 @@ import (
 	"github.com/google/wire"
 )
 
-// wireApp init kratos application.
-func wireApp(*conf.Server, *conf.Data, *slog.Logger) (*kratos.App, func(), error) {
-	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newApp))
+// wireAPI builds the HTTP/gRPC application.
+func wireAPI(*conf.Server, *conf.Data, *slog.Logger) (*kratos.App, func(), error) {
+	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newAPIApp))
+}
+
+// wireWorker builds the Kafka consumer and Temporal worker application.
+func wireWorker(*conf.Server, *conf.Data, *slog.Logger) (*kratos.App, func(), error) {
+	panic(wire.Build(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet, newWorkerApp))
 }
