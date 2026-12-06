@@ -30,11 +30,12 @@ func (nopTodoEventPublisher) PublishTodoEvent(context.Context, *biz.TodoEvent) e
 // isolation from the storage boundary. It preserves insertion order so list
 // pagination is deterministic.
 type fakeTodoRepo struct {
-	order []uuid.UUID
-	todos map[uuid.UUID]*biz.Todo
+	order     []uuid.UUID
+	todos     map[uuid.UUID]*biz.Todo
+	createCtx context.Context
 }
 
-func newFakeTodoRepo() biz.TodoRepo {
+func newFakeTodoRepo() *fakeTodoRepo {
 	return &fakeTodoRepo{todos: make(map[uuid.UUID]*biz.Todo)}
 }
 
@@ -69,7 +70,8 @@ func (r *fakeTodoRepo) ListTodos(_ context.Context, opts ...biz.ListOption) ([]*
 	return todos[options.Offset:end], nil
 }
 
-func (r *fakeTodoRepo) CreateTodo(_ context.Context, todo *biz.Todo) (*biz.Todo, error) {
+func (r *fakeTodoRepo) CreateTodo(ctx context.Context, todo *biz.Todo) (*biz.Todo, error) {
+	r.createCtx = ctx
 	now := time.Now()
 	todo = cloneTodo(todo)
 	todo.ID = uuid.Must(uuid.NewV7())
@@ -109,6 +111,24 @@ func cloneTodo(todo *biz.Todo) *biz.Todo {
 	}
 	clone := *todo
 	return &clone
+}
+
+func TestTodoServiceCreateTodoPropagatesContext(t *testing.T) {
+	repo := newFakeTodoRepo()
+	uc := biz.NewTodoUsecase(repo, nopTodoEventPublisher{}, slog.New(slog.DiscardHandler))
+	svc := NewTodoService(uc)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	_, err := svc.CreateTodo(ctx, &v1.CreateTodoRequest{
+		Todo: &v1.Todo{Title: "check context propagation"},
+	})
+	if err != nil {
+		t.Fatalf("CreateTodo() error = %v", err)
+	}
+	if repo.createCtx != ctx {
+		t.Fatal("CreateTodo did not forward the caller context to the repository")
+	}
 }
 
 func TestTodoServiceCRUD(t *testing.T) {
