@@ -12,6 +12,8 @@ context="$context
 Codex resources: $root/.agents/instructions and $root/.agents/references.
 Read codex-capabilities.md for the actual MCP operations and worker limitations.
 Use gopls MCP for Go semantics; ghk_source supplies bounded source reads.
+For Go changes across packages, run go-explorer in the foreground. Use the agent
+wait tool until go-explorer finishes with its final gopls report before editing.
 When invoking go-explorer or go-reviewer, set fork_turns to none and supply the
 bounded task, module root, relevant instructions, diff/evidence and response language.
 Semantic readiness is unverified until a real query succeeds."

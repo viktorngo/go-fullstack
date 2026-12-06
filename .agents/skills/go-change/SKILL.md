@@ -6,8 +6,9 @@ description: Implement an understood Go feature, refactor, or diagnosed bug fix,
 
 Read [principles](../../instructions/principles.md), the request/plan, and project
 instructions. Trace the existing implementation and affected callers using
-[semantic navigation](../../references/code-navigation.md). Use go-explorer only
-when a bounded but substantial exploration will help.
+[semantic navigation](../../references/code-navigation.md). For changes that
+modify Go code in multiple packages, follow the [workflow's pre-edit exploration
+step](../../instructions/workflow.md) before editing code or tests.
 
 Reuse existing patterns and dependencies. Make the smallest complete change and
 update all affected callers, tests, fixtures, contracts, and configuration. Preserve

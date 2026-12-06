@@ -6,6 +6,10 @@ question/diff, module root and response language explicitly; wait for the report
 Use `fork_turns="none"` for the two named workers. On the tested CLI, implicit
 history-fork attempts failed before worker start; fresh-context retries succeeded.
 Supply the complete bounded handoff so the worker does not need the parent chat.
+For a Go edit across packages, ask go-explorer to use `go_symbol_references` on
+the affected boundary symbol. Call the agent wait tool for the worker and wait
+for its completed status and final response before editing. Confirm that the
+report contains the actual gopls result and source locations.
 Workers inherit the parent model. Their shell/apps/plugins are disabled. They
 must not edit or delegate; this is not a separate read-only sandbox: Codex custom
 agents inherit the parent's permissions. Verify actual tools and source snapshots.

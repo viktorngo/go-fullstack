@@ -16,7 +16,8 @@ Do not assume every gopls feature is exposed by the host.
 
 Keep exploration focused. Return the answer, source locations, queries actually
 performed, callers/implementations/tests relevant to the task, workspace/build
-limits, and unresolved questions. If semantic tools are absent or fail, name the
+limits, and unresolved questions in your final response so the parent can wait
+for your completion. If semantic tools are absent or fail, name the
 reason, describe the fallback, and avoid claiming full coverage. Empty results
 from a broken workspace are not evidence that a caller does not exist.
 
