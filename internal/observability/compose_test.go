@@ -283,6 +283,30 @@ func (tr smokeTrace) prometheusExemplars(ctx context.Context, outcome string) (m
 	return exemplars, nil
 }
 
+func waitForPrometheus(t *testing.T, query string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		var response struct {
+			Status string
+			Data   struct{ Result []json.RawMessage }
+		}
+		err := grafanaJSON(ctx, "prometheus/api/v1/query", url.Values{"query": {query}}, &response)
+		if err == nil && response.Status == "success" && len(response.Data.Result) > 0 {
+			t.Logf("Prometheus matched %s", query)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("Prometheus query %q never matched (status %q, error %v)", query, response.Status, err)
+		case <-ticker.C:
+		}
+	}
+}
+
 func grafanaJSON(ctx context.Context, path string, params url.Values, result any) error {
 	endpoint := "http://" + localAddress("TODO_GRAFANA_PORT", "3000") + "/api/datasources/proxy/uid/" + path
 	if len(params) != 0 {

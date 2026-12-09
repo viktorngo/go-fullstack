@@ -246,8 +246,10 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("kafka: new client: %w", err)
 	}
 	s.client.Store(client)
+	stopMetrics := s.registerMetrics(workCtx, client, topics)
 
 	defer func() {
+		stopMetrics()
 		s.client.Store(nil)
 		client.AllowRebalance()
 		leaveCtx, cancel := context.WithTimeout(workCtx, shutdownTimeout)
@@ -487,7 +489,12 @@ func (s *Server) deadLetter(ctx context.Context, client pollClient, rec *kgo.Rec
 	// An in-flight idempotent produce can outlive its context. Only an
 	// acknowledgement received before cancellation lets the poll commit.
 	result := make(chan error, 1)
-	client.Produce(ctx, dlq, func(_ *kgo.Record, err error) { result <- err })
+	client.Produce(ctx, dlq, func(_ *kgo.Record, err error) {
+		if err == nil {
+			s.recordDLQ(ctx, rec.Topic)
+		}
+		result <- err
+	})
 	var err error
 	select {
 	case err = <-result:

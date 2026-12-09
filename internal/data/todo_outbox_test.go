@@ -110,6 +110,33 @@ func TestOutboxRetryKeepsEventIDAndOrderPerTodo(t *testing.T) {
 	}
 }
 
+func TestOldestOutboxAgeUsesEnqueueTimeAfterRetry(t *testing.T) {
+	ctx := t.Context()
+	d := newTestData(t)
+	id := uuid.MustParse("01890a5d-ac96-774b-bc9d-22451bcdf5a4")
+	sec, nsec := id.Time().UnixTime()
+	now := time.Unix(sec, nsec).Add(10 * time.Minute)
+	if age, err := oldestOutboxAge(ctx, d.db, now); err != nil || age != 0 {
+		t.Fatalf("empty outbox age = %v, error = %v", age, err)
+	}
+	if err := d.db.TodoOutbox.Create().
+		SetEventID(id).
+		SetTodoID(uuid.New()).
+		SetEventType("todo.created").
+		SetPayload([]byte("event")).
+		SetTraceHeaders(map[string]string{}).
+		SetAvailableAt(time.Now().Add(time.Hour)).
+		Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewTodoRepo(d).CreateTodo(ctx, &biz.Todo{Title: "new event ready immediately"}); err != nil {
+		t.Fatal(err)
+	}
+	if age, err := oldestOutboxAge(ctx, d.db, now); err != nil || age != 10*time.Minute {
+		t.Fatalf("outbox age = %v, error = %v, want 10 minutes", age, err)
+	}
+}
+
 func TestOutboxShutdownDuringDelivery(t *testing.T) {
 	t.Run("waits for acknowledgement", func(t *testing.T) { testOutboxStop(t, true) })
 	t.Run("deadline retains the event", func(t *testing.T) { testOutboxStop(t, false) })

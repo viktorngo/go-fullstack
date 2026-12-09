@@ -53,6 +53,8 @@ func testSyncTodosOutbox(t *testing.T) {
 		t.Fatalf("outbox traceparent = %q, want trace %s", stored, trace.id)
 	}
 	t.Logf("MySQL committed todo.created for %s with traceparent %s", todoID, stored)
+	const outboxAge = `todo_outbox_oldest_pending_age_seconds{service_name="todo-api"}`
+	waitForPrometheus(t, outboxAge+" > 0")
 
 	if err := restartWorker(t.Context(), ""); err != nil {
 		t.Fatal(err)
@@ -62,7 +64,7 @@ func testSyncTodosOutbox(t *testing.T) {
 	const syncSpan = v1.TodoService_SyncTodos_FullMethodName
 	workflowID := "todo-reminder-" + todoID.String()
 	spans := trace.waitForSignals(t, todoReminderPath(syncSpan), "ok",
-		map[string]string{"kafka": processSpan, "temporal": activitySpan},
+		map[string]string{"grpc_stream": syncSpan, "kafka": processSpan, "temporal": activitySpan},
 		func(ctx context.Context, _ map[string]*tracepb.Span, _ []smokeLog) error {
 			return checkReminderCompleted(ctx, workflowID)
 		})
@@ -73,6 +75,7 @@ func testSyncTodosOutbox(t *testing.T) {
 	if pending := queryOutbox(fmt.Sprintf("SELECT COUNT(*) FROM todo_outbox WHERE todo_id = '%s'", todoID)); pending != "0" {
 		t.Fatalf("remaining outbox rows for %s = %q, want 0", todoID, pending)
 	}
+	waitForPrometheus(t, outboxAge+" == 0")
 	t.Logf("Temporal completed workflow %s and its reminder activity, outbox row removed", workflowID)
 }
 

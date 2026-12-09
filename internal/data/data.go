@@ -61,7 +61,9 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 		db.Close()
 		return nil, nil, err
 	}
+	stopOutboxMetrics := registerOutboxMetrics(db, logger)
 	cleanup := func() {
+		stopOutboxMetrics()
 		logger.Info("closing the data resources")
 		if producer != nil {
 			producer.Close()

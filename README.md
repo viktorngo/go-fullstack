@@ -191,16 +191,20 @@ exemplar.
 The `SyncTodos` case opens a bidirectional gRPC stream and creates a Todo
 while the worker is stopped. It verifies that MySQL stores `todo.created`
 with the stream's `traceparent`. After restarting the worker, it checks the
-trace through Kafka and Temporal, confirms the reminder workflow and activity
-completed, and verifies that the outbox row was removed.
+trace through Kafka and Temporal and matches the stream, Kafka handler, and
+activity spans with their Loki logs and Prometheus exemplars. It also confirms
+that the workflow and activity completed, the outbox row was removed, and its
+oldest pending age returned to zero.
 
 The suite starts a reminder with an invalid Todo ID to verify the non-retryable
 Temporal activity failure. It also temporarily overrides the worker's scheduler
 queue to trigger three Kafka retries and a write to `todo.events.dlq`. Both
 cases match the failed span to its Loki log and Prometheus error exemplar. The
 Kafka case reads the DLQ record and matches its `traceparent` to the publish
-span. Test cleanup restores the worker with the base Compose configuration,
-including after assertion failures. The HTTP and gRPC checks run afterward.
+span. It verifies lag during retries, the DLQ counter, the lag returning to
+zero after commit, and the firing DLQ alert. Test cleanup restores the worker
+with the base Compose configuration even after assertion failures. The HTTP
+and gRPC checks run afterward.
 Run one smoke suite at a time on the dedicated playground, with other producers
 idle throughout. A full run adds four Todo records, a DLQ record,
 and workflow history for the test executions.
@@ -212,14 +216,38 @@ to filter the logs and show its waterfall. Open a log's details or click a
 Prometheus exemplar to jump to Tempo. Re-run the test to generate more samples.
 Use the [Temporal UI](http://localhost:8233) to inspect the reminder workflow.
 
-The dashboard measures Kratos handlers, Kafka record processing after retries,
-and Temporal activity attempts. An individual trace is carried on sampled
-metric exemplars. The histogram series aggregate by stage and outcome.
+Server middleware measures HTTP and unary gRPC requests. Shared interceptors
+measure the lifetime of each gRPC stream (`grpc_stream`) and each Temporal
+activity attempt (`temporal`). Kafka measures record processing across retries.
+The dashboard aggregates the histogram series by stage and outcome, with
+sampled exemplars linking measurements to individual traces.
 
 Compose binds HTTP, gRPC, Grafana, and the Temporal UI to loopback. Override their
 ports using `TODO_HTTP_PORT`, `TODO_GRPC_PORT`, `TODO_GRAFANA_PORT`, and
 `TODO_TEMPORAL_UI_PORT`. Export the same values if running `go test` directly.
 `docker compose down` stops the playground and retains the MySQL volume.
+
+### Backlog alerts
+
+The Compose Prometheus loads [the Todo alert rules](deploy/observability/alerts.yaml).
+
+| Prometheus metric | Alert condition |
+| --- | --- |
+| `todo_kafka_consumer_lag` | More than 1,000 offsets behind per group and topic for 5 minutes |
+| `todo_kafka_dlq_messages_total`, `todo_kafka_dlq_last_published_timestamp_seconds` | Any broker-acknowledged DLQ write in the last 10 minutes |
+| `todo_outbox_oldest_pending_age_seconds` | Oldest pending event older than 5 minutes for 5 minutes |
+
+Kafka lag uses broker offsets, including retained records on partitions with
+no commit. Workers publish the group-wide gauge, so the alert takes the maximum
+across replicas. Without a running worker, there are no fresh lag samples.
+Both modes report the outbox age from the event's immutable UUIDv7 timestamp,
+including events waiting for retry. An empty outbox reports zero.
+
+Query `ALERTS` in Grafana Explore to see pending and firing alerts. Compose
+evaluates the rules locally. To deliver notifications, load the rules into the
+deployment's Prometheus and configure the receiving route in Alertmanager.
+For an existing playground, apply the new mounts and rebuild the application
+with `docker compose up -d --build --wait` before rerunning the smoke suite.
 
 ### Standalone image
 

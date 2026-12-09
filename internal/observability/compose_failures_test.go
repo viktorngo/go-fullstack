@@ -29,10 +29,11 @@ const (
 )
 
 func testKafkaRetryDLQ(t *testing.T) {
-	// Override only the scheduler's queue. The Temporal worker still polls its
-	// usual queue, and the server rejects the Kafka handler's start requests.
+	// Override the scheduler's queue so Temporal rejects its start requests.
+	// Stretch Kafka retries across metric collections to observe the lag.
 	override := filepath.Join(t.TempDir(), "compose-fault.yaml")
-	config := "services:\n  worker:\n    environment:\n      KRATOS_data.temporal.task_queue: observability-fault-" + strings.Repeat("x", 1100) + "\n"
+	config := "services:\n  worker:\n    environment:\n      KRATOS_data.temporal.task_queue: observability-fault-" + strings.Repeat("x", 1100) + "\n" +
+		"      KRATOS_server.kafka.retry_backoff: 2s\n"
 	if err := os.WriteFile(override, []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -47,9 +48,18 @@ func testKafkaRetryDLQ(t *testing.T) {
 	if err := restartWorker(t.Context(), override); err != nil {
 		t.Fatalf("start worker with scheduler fault: %v", err)
 	}
+	workerCtx, cancelWorker := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancelWorker()
+	hostname, err := compose(workerCtx, "", "exec", "-T", "worker", "cat", "/etc/hostname")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metricLabels := fmt.Sprintf(`{consumer_group="todo-worker",topic="todo.events",service_instance_id=%q}`, strings.TrimSpace(string(hostname)))
+	waitForPrometheus(t, "todo_kafka_dlq_messages_total"+metricLabels+" == 0")
 
 	trace := newSmokeTrace()
 	todoID := createHTTP(t, trace.traceparent(), "Observability smoke Kafka DLQ")
+	waitForPrometheus(t, "todo_kafka_consumer_lag"+metricLabels+" > 0")
 	path := []string{createTodoSpan, "todo.events publish", "todo.events receive", processSpan, dlqSpan}
 	spans := trace.waitForSignals(t, path, "error", map[string]string{"kafka": processSpan}, checkKafkaRetryLogs)
 
@@ -73,6 +83,10 @@ func testKafkaRetryDLQ(t *testing.T) {
 		t.Fatalf("DLQ record for %s: got key %q and headers %v, want traceparent %q and matching source and error", todoID, record.Key, record.Headers, wantTraceparent)
 	}
 	t.Logf("read DLQ record for %s with traceparent %s", todoID, wantTraceparent)
+	waitForPrometheus(t, "todo_kafka_dlq_messages_total"+metricLabels+" == 1")
+	waitForPrometheus(t, "time() - todo_kafka_dlq_last_published_timestamp_seconds"+metricLabels+" < 60")
+	waitForPrometheus(t, "todo_kafka_consumer_lag"+metricLabels+" == 0")
+	waitForPrometheus(t, `ALERTS{alertname="TodoKafkaDLQPublished",alertstate="firing",consumer_group="todo-worker",topic="todo.events"} == 1`)
 }
 
 func checkKafkaRetryLogs(_ context.Context, spans map[string]*tracepb.Span, logs []smokeLog) error {

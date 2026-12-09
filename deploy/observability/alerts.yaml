@@ -1,0 +1,31 @@
+groups:
+  - name: todo-backlog
+    interval: 15s
+    rules:
+      - alert: TodoKafkaConsumerLagHigh
+        expr: max by (k8s_cluster_name, k8s_namespace_name, consumer_group, topic) (todo_kafka_consumer_lag) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Kafka consumer group is falling behind
+          description: 'Group {{ $labels.consumer_group }} on {{ $labels.topic }} has been over 1,000 offsets behind for 5 minutes.'
+
+      - alert: TodoKafkaDLQPublished
+        expr: >-
+          time() - max by (k8s_cluster_name, k8s_namespace_name, consumer_group, topic)
+          (max_over_time(todo_kafka_dlq_last_published_timestamp_seconds[10m])) < 600
+        labels:
+          severity: warning
+        annotations:
+          summary: Kafka records were sent to the dead-letter topic
+          description: 'Group {{ $labels.consumer_group }} sent records from {{ $labels.topic }} to the DLQ in the last 10 minutes.'
+
+      - alert: TodoOutboxOldestPendingHigh
+        expr: max by (k8s_cluster_name, k8s_namespace_name) (todo_outbox_oldest_pending_age_seconds) > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Todo outbox delivery is delayed
+          description: The oldest undelivered Todo event has been over 5 minutes old for 5 minutes.

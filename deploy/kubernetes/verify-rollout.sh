@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 3 || -z $1 || -z $2 || ! $3 =~ ^[[:alnum:]][[:alnum:]./_:@-]*$ ]]; then
-  printf 'Usage: bash %s <test-context> <test-namespace> <next-image-ref>\n' "$0" >&2
+if [[ $# != 4 || -z $1 || -z $2 || ! $3 =~ ^[[:alnum:]][[:alnum:]./_:@-]*$ || -z $4 ]]; then
+  printf 'Usage: bash %s <test-context> <test-namespace> <next-image-ref> <grpc-ingress-host[:port]>\n' "$0" >&2
   exit 2
 fi
 
@@ -17,6 +17,10 @@ fi
 temp=$(mktemp -d)
 
 cleanup() {
+  if [[ -n ${grpc_watch:-} ]]; then
+    touch "$temp/grpc-stop"
+    wait "$grpc_watch" || true
+  fi
   if [[ -n ${pod_watch:-} ]]; then kill "$pod_watch" 2>/dev/null || true; fi
   if [[ -n ${endpoint_watch:-} ]]; then kill "$endpoint_watch" 2>/dev/null || true; fi
   if [[ ${probe_created:-false} == true ]]; then
@@ -35,6 +39,9 @@ if ! "${kube[@]}" get deployment todo-api todo-worker -o json |
   printf 'The next image reference must differ from both deployed images\n' >&2
   exit 1
 fi
+(cd "$directory/../.." && go build -tags rollout_probe -o "$temp/grpc-probe" ./deploy/kubernetes)
+grpc_todo=$("$temp/grpc-probe" "$4" before '')
+printf 'Verified SyncTodos through the gRPC Ingress before rollout\n'
 pods=$("${kube[@]}" get pods -l "$selector" -o json)
 old_pods=$(jq -c '[.items[] | select(.metadata.deletionTimestamp == null) | .metadata.name]' <<< "$pods")
 old_api_pods=$(jq -c '[.items[] | select(.metadata.deletionTimestamp == null and .metadata.labels["app.kubernetes.io/component"] == "api") | .metadata.name]' <<< "$pods")
@@ -95,9 +102,26 @@ if ! "${kube[@]}" logs "pod/$probe" | grep '^LOAD_READY$' >/dev/null; then
   exit 1
 fi
 
+(
+  while [[ ! -e $temp/grpc-stop ]]; do
+    "$temp/grpc-probe" "$4" during "$grpc_todo" >/dev/null || exit 1
+    touch "$temp/grpc-observed"
+    sleep 1
+  done
+) &
+grpc_watch=$!
 bash "$directory/deploy.sh" "$1" "$2" "$3"
 read -r -a old_resources <<< "$(jq -r 'map("pod/" + .) | join(" ")' <<< "$old_pods")"
 "${kube[@]}" wait --for=delete --timeout=50s "${old_resources[@]}"
+touch "$temp/grpc-stop"
+wait "$grpc_watch"
+unset grpc_watch
+if [[ ! -e $temp/grpc-observed ]]; then
+  printf 'No SyncTodos probe completed during rollout\n' >&2
+  exit 1
+fi
+"$temp/grpc-probe" "$4" after "$grpc_todo" >/dev/null
+printf 'Verified SyncTodos through the gRPC Ingress during and after rollout\n'
 "${kube[@]}" exec "$probe" -- touch /tmp/stop
 if ! "${kube[@]}" wait --for=jsonpath='{.status.phase}'=Succeeded --timeout=30s "pod/$probe"; then
   "${kube[@]}" logs "pod/$probe" >&2 || true

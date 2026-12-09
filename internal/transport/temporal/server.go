@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/worker"
 )
 
@@ -34,6 +35,8 @@ type Server struct {
 func NewServer(c client.Client, taskQueue string, opts worker.Options) *Server {
 	s := &Server{client: c, stop: make(chan any)}
 	opts.Plugins = append(slices.Clone(opts.Plugins), readinessPlugin{started: &s.started})
+	// The tracing interceptor from client.Options wraps these worker interceptors.
+	opts.Interceptors = append([]interceptor.WorkerInterceptor{&activityObservability{}}, opts.Interceptors...)
 	onFatal := opts.OnFatalError
 	opts.OnFatalError = func(err error) {
 		s.fatal.Store(true)

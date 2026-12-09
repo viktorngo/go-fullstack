@@ -1,0 +1,58 @@
+rule_files:
+  - alerts.yaml
+evaluation_interval: 15s
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'todo_kafka_consumer_lag{consumer_group="todo-worker",topic="todo.events",instance="worker-a"}'
+        values: '1200+0x6'
+      - series: 'todo_kafka_consumer_lag{consumer_group="todo-worker",topic="spare.events",instance="worker-a"}'
+        values: '600+0x6'
+      - series: 'todo_kafka_consumer_lag{consumer_group="todo-worker",topic="spare.events",instance="worker-b"}'
+        values: '600+0x6'
+      - series: 'todo_kafka_dlq_last_published_timestamp_seconds{consumer_group="todo-worker",topic="todo.events",instance="worker-a"}'
+        values: '_ _ 120+0x10'
+      - series: 'todo_outbox_oldest_pending_age_seconds{instance="api-a"}'
+        values: '350+0x6'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TodoKafkaDLQPublished
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: TodoKafkaConsumerLagHigh
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: TodoOutboxOldestPendingHigh
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: TodoKafkaConsumerLagHigh
+        exp_alerts:
+          - exp_labels:
+              consumer_group: todo-worker
+              topic: todo.events
+              severity: warning
+            exp_annotations:
+              summary: Kafka consumer group is falling behind
+              description: Group todo-worker on todo.events has been over 1,000 offsets behind for 5 minutes.
+      - eval_time: 5m
+        alertname: TodoKafkaDLQPublished
+        exp_alerts:
+          - exp_labels:
+              consumer_group: todo-worker
+              topic: todo.events
+              severity: warning
+            exp_annotations:
+              summary: Kafka records were sent to the dead-letter topic
+              description: Group todo-worker sent records from todo.events to the DLQ in the last 10 minutes.
+      - eval_time: 12m
+        alertname: TodoKafkaDLQPublished
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: TodoOutboxOldestPendingHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Todo outbox delivery is delayed
+              description: The oldest undelivered Todo event has been over 5 minutes old for 5 minutes.

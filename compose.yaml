@@ -127,6 +127,8 @@ services:
     ports:
       - "127.0.0.1:${TODO_GRAFANA_PORT:-3000}:3000"
     volumes:
+      - ./deploy/observability/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - ./deploy/observability/alerts.yaml:/otel-lgtm/todo-alerts.yaml:ro
       - ./deploy/observability/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/todo.yaml:ro
       - ./deploy/observability/dashboards:/otel-lgtm/todo-dashboards:ro
     healthcheck:

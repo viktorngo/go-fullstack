@@ -18,9 +18,12 @@ import (
 // NewGRPCServer new a gRPC server.
 func NewGRPCServer(c *conf.Server, todo *service.TodoService) *grpc.Server {
 	traceMiddleware := tracing.Server()
+	recoverMiddleware := recovery.Recovery()
 	opts := []grpc.ServerOption{
-		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recovery.Recovery()),
-		grpc.StreamInterceptor(todoStreamInterceptor(traceMiddleware)),
+		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware),
+		grpc.StreamInterceptor(grpcStreamInterceptor(middleware.Chain(
+			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware,
+		))),
 	}
 	if c.Grpc.Network != "" {
 		opts = append(opts, grpc.Network(c.Grpc.Network))
@@ -36,22 +39,19 @@ func NewGRPCServer(c *conf.Server, todo *service.TodoService) *grpc.Server {
 	return srv
 }
 
-func todoStreamInterceptor(traceMiddleware middleware.Middleware) ggrpc.StreamServerInterceptor {
+func grpcStreamInterceptor(m middleware.Middleware) ggrpc.StreamServerInterceptor {
 	return func(srv any, stream ggrpc.ServerStream, _ *ggrpc.StreamServerInfo, handler ggrpc.StreamHandler) error {
-		if _, ok := srv.(v1.TodoServiceServer); !ok {
-			return handler(srv, stream)
-		}
-		// Run the middleware around the RPC so writes use its span via stream.Context().
-		_, err := traceMiddleware(func(ctx context.Context, _ any) (any, error) {
-			return nil, handler(srv, grpcTodoStream{ServerStream: stream, ctx: ctx})
+		// Kratos stream middleware runs around messages. This measures the whole RPC.
+		_, err := m(func(ctx context.Context, _ any) (any, error) {
+			return nil, handler(srv, grpcStream{ServerStream: stream, ctx: ctx})
 		})(stream.Context(), nil)
 		return err
 	}
 }
 
-type grpcTodoStream struct {
+type grpcStream struct {
 	ggrpc.ServerStream
 	ctx context.Context
 }
 
-func (s grpcTodoStream) Context() context.Context { return s.ctx }
+func (s grpcStream) Context() context.Context { return s.ctx }
