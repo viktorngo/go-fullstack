@@ -162,6 +162,9 @@ Consumers must tolerate duplicates, including a late retry of an older event.
 The [Kubernetes deployment guide](deploy/kubernetes/README.md) covers
 the migration Job, API and worker Deployments, and the rolling-update test.
 
+Use the [staging handoff checklist](deploy/kubernetes/STAGING-CHECKLIST.md)
+to verify gRPC Ingress, rollback, and alert delivery before the production canary.
+
 ## Docker
 
 ### Observability playground
