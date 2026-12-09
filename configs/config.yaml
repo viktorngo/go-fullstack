@@ -29,10 +29,6 @@ data:
     # changes as a separate reviewed step.
     debug: true
     auto_migrate: true
-  redis:
-    addr: ${REDIS_ADDR:127.0.0.1:6379}
-    read_timeout: 0.2s
-    write_timeout: 0.2s
   # Producer used by the worker's outbox relay. The API writes events to MySQL.
   kafka:
     brokers:

@@ -37,7 +37,7 @@ go test ./...
 - OpenAPI generation.
 - Wire-based dependency injection.
 - Layered `service`, `biz`, and `data` packages.
-- A lightweight in-memory repository for the sample resource.
+- An Ent repository backed by MySQL, with a transactional outbox for Todo events.
 - Unit tests for the service layer.
 - Server-streaming and bidirectional-streaming examples.
 
@@ -45,13 +45,14 @@ go test ./...
 
 ```text
 api/                  Protobuf APIs and generated bindings
-cmd/                  Application entrypoints
+cmd/server/           Entrypoint and Wire injectors for API and worker modes
 configs/              Local configuration
 internal/server/      HTTP and gRPC server construction
 internal/service/     Transport-facing service methods
 internal/biz/         Usecases, entities, errors, repository interfaces
-internal/data/        Repository implementations
-third_party/          Protobuf dependencies
+internal/data/        Repository implementations and storage clients
+internal/transport/   Kafka consumer and Temporal worker adapters
+deploy/               Database migration and deployment manifests
 openapi.yaml          Generated OpenAPI document
 ```
 
@@ -67,9 +68,8 @@ The sample CRUD API demonstrates common conventions for Kratos projects:
 - Partial updates with `google.protobuf.FieldMask` and `fieldmask.Update`.
 - Streaming RPC definitions for one-way and bidirectional streams.
 
-The in-memory data layer intentionally stays simple. It demonstrates flow across
-layers, but does not implement a full query engine. Real repositories can apply
-parsed filters and ordering in SQL, Ent, or another storage layer.
+The Ent repository translates parsed filters and ordering into SQL. List and
+Watch default to 20 Todo items per page and cap requests at 100.
 
 ## Development Commands
 
@@ -111,13 +111,21 @@ go test ./...
 
 ## Run Locally
 
+Both modes need a running MySQL 8.4 server and an existing database. Set
+`KRATOS_DATABASE_SOURCE` to your MySQL DSN with `parseTime=true`. The sample
+config points to the `test` database on `127.0.0.1:3306`. Local automatic
+migration creates the Todo and outbox tables, so the database account needs
+schema creation permissions.
+
+To run the worker, also start Kafka with the `todo.events` and
+`todo.events.dlq` topics and start Temporal with `temporal server start-dev`.
+The [Docker Compose setup](#observability-playground) can start all of these
+dependencies alongside the API and worker.
+
 ```bash
 go run ./cmd/server -conf ./configs          # HTTP/gRPC API
-go run ./cmd/server worker -conf ./configs   # Kafka consumers + Temporal worker
+KRATOS_HEALTH_ADDR=127.0.0.1:8082 go run ./cmd/server worker -conf ./configs
 ```
-
-The worker needs Kafka (topics `todo.events` and `todo.events.dlq`) and a
-Temporal server (`temporal server start-dev`).
 
 Default local ports are configured in `configs/config.yaml`:
 
@@ -162,7 +170,7 @@ Start the API, worker, MySQL, Kafka Native, Temporal, and the Grafana
 OpenTelemetry stack with Docker Compose v2 or later. The `kafka-topics` job
 uses `kafkactl` to initialize `todo.events` and `todo.events.dlq`.
 
-Run all five smoke cases with one command.
+Run all six smoke cases with one command.
 
 ```bash
 make smoke-observability
@@ -180,6 +188,12 @@ and Temporal activity span to its Loki log and Prometheus exemplar. It also
 checks that an HTTP request with an empty title produces an error log and
 exemplar.
 
+The `SyncTodos` case opens a bidirectional gRPC stream and creates a Todo
+while the worker is stopped. It verifies that MySQL stores `todo.created`
+with the stream's `traceparent`. After restarting the worker, it checks the
+trace through Kafka and Temporal, confirms the reminder workflow and activity
+completed, and verifies that the outbox row was removed.
+
 The suite starts a reminder with an invalid Todo ID to verify the non-retryable
 Temporal activity failure. It also temporarily overrides the worker's scheduler
 queue to trigger three Kafka retries and a write to `todo.events.dlq`. Both
@@ -188,7 +202,7 @@ Kafka case reads the DLQ record and matches its `traceparent` to the publish
 span. Test cleanup restores the worker with the base Compose configuration,
 including after assertion failures. The HTTP and gRPC checks run afterward.
 Run one smoke suite at a time on the dedicated playground, with other producers
-idle during the Kafka fault. A full run adds three Todo records, a DLQ record,
+idle throughout. A full run adds four Todo records, a DLQ record,
 and workflow history for the test executions.
 
 Open the [Todo observability dashboard](http://localhost:3000/d/todo-observability/todo-observability).

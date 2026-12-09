@@ -125,14 +125,9 @@ func testTemporalActivityFailure(t *testing.T) {
 }
 
 func checkTemporalHistory(ctx context.Context, workflowID string) error {
-	output, err := compose(ctx, "", "exec", "-T", "temporal", "temporal", "workflow", "show",
-		"--workflow-id", workflowID, "--output", "json")
+	history, err := readWorkflowHistory(ctx, workflowID)
 	if err != nil {
 		return err
-	}
-	var history historypb.History
-	if err := protojson.Unmarshal(output, &history); err != nil {
-		return fmt.Errorf("decode workflow history: %w", err)
 	}
 	for _, event := range history.Events {
 		failed := event.GetActivityTaskFailedEventAttributes()
@@ -142,6 +137,19 @@ func checkTemporalHistory(ctx context.Context, workflowID string) error {
 		}
 	}
 	return fmt.Errorf("workflow %s history is missing the non-retryable InvalidArgument activity failure", workflowID)
+}
+
+func readWorkflowHistory(ctx context.Context, workflowID string) (*historypb.History, error) {
+	output, err := compose(ctx, "", "exec", "-T", "temporal", "temporal", "workflow", "show",
+		"--workflow-id", workflowID, "--output", "json")
+	if err != nil {
+		return nil, err
+	}
+	var history historypb.History
+	if err := protojson.Unmarshal(output, &history); err != nil {
+		return nil, fmt.Errorf("decode workflow history: %w", err)
+	}
+	return &history, nil
 }
 
 func checkErrorSpan(span *tracepb.Span, reason string) error {

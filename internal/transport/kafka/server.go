@@ -6,14 +6,13 @@
 //
 //   - Records of one partition are handled sequentially, in offset order.
 //     Different partitions are handled in parallel.
-//   - Offsets are committed synchronously only after every record of a poll
-//     has been handled (or sent to the dead-letter topic), and before the
-//     group is allowed to rebalance (BlockRebalanceOnPoll). A crash therefore
-//     re-delivers at most the in-flight poll; handlers must be idempotent.
+//   - Offsets are committed synchronously after handling a poll and before the
+//     group is allowed to rebalance (BlockRebalanceOnPoll). If the processing
+//     budget expires, only the completed prefix of each partition is committed
+//     before the consumer exits. Handlers must be idempotent.
 //   - A failing record is retried in place with exponential backoff, then
 //     copied to "<topic><dlq suffix>". Errors wrapped with Permanent skip the
-//     retries. If the dead-letter write itself fails, Start returns the error
-//     without committing, so the process exits and the poll is re-delivered.
+//     retries. A failed dead-letter write leaves that record uncommitted.
 package kafka
 
 import (
@@ -82,7 +81,7 @@ func (m *Message) Header(key string) ([]byte, bool) {
 }
 
 // Handler processes one message. Returning nil acknowledges it. Handlers must
-// be idempotent: a message can be delivered more than once.
+// honor context cancellation and tolerate repeat delivery.
 type Handler func(ctx context.Context, msg *Message) error
 
 type permanentError struct{ err error }
@@ -118,9 +117,7 @@ func Group(group string) Option {
 	return func(s *Server) { s.group = group }
 }
 
-// MaxPollRecords bounds how many records are handled per poll. Rebalances are
-// blocked while a poll is in flight, so keep a poll well below the group's
-// rebalance timeout.
+// MaxPollRecords bounds how many records are handled per poll.
 func MaxPollRecords(n int) Option {
 	return func(s *Server) { s.maxPollRecords = n }
 }
@@ -264,7 +261,8 @@ func (s *Server) Start(ctx context.Context) error {
 	}()
 
 	s.logger.Info("kafka: consumer started", "group", s.group, "topics", topics)
-	return s.run(pollCtx, workCtx, client)
+	rebalanceTimeout := client.OptValue(kgo.RebalanceTimeout).(time.Duration)
+	return s.run(pollCtx, workCtx, client, rebalanceTimeout)
 }
 
 // Ready requires a successful group assignment, even for a member with no
@@ -305,12 +303,12 @@ func (s *Server) Stop(ctx context.Context) error {
 
 type pollClient interface {
 	PollRecords(context.Context, int) kgo.Fetches
-	CommitUncommittedOffsets(context.Context) error
+	CommitRecords(context.Context, ...*kgo.Record) error
 	AllowRebalance()
 	Produce(context.Context, *kgo.Record, func(*kgo.Record, error))
 }
 
-func (s *Server) run(pollCtx, workCtx context.Context, client pollClient) error {
+func (s *Server) run(pollCtx, workCtx context.Context, client pollClient, rebalanceTimeout time.Duration) error {
 	for {
 		fetches := client.PollRecords(pollCtx, s.maxPollRecords)
 		if fetches.IsClientClosed() || pollCtx.Err() != nil {
@@ -319,47 +317,83 @@ func (s *Server) run(pollCtx, workCtx context.Context, client pollClient) error 
 		fetches.EachError(func(topic string, partition int32, err error) {
 			s.logger.Warn("kafka: fetch error", "topic", topic, "partition", partition, "err", err)
 		})
+		var err error
 		if !fetches.Empty() {
-			if err := s.handleFetches(workCtx, client, fetches); err != nil {
-				return err
-			}
-			if err := workCtx.Err(); err != nil {
-				return err
-			}
-			commitCtx, cancel := context.WithTimeout(workCtx, brokerOperationTimeout)
-			err := client.CommitUncommittedOffsets(commitCtx)
-			cancel()
-			if err != nil {
-				return fmt.Errorf("kafka: commit offsets: %w", err)
-			}
+			err = s.processPoll(workCtx, client, fetches, rebalanceTimeout)
 		}
 		client.AllowRebalance()
+		if err != nil {
+			return err
+		}
 	}
 }
 
-// handleFetches handles each partition on its own goroutine, records of one
-// partition in order. Any error leaves the whole poll uncommitted.
-func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches kgo.Fetches) error {
+func (s *Server) processPoll(ctx context.Context, client pollClient, fetches kgo.Fetches, rebalanceTimeout time.Duration) error {
+	// Leave time for the commit and for the group to finish rebalancing.
+	batchCtx, cancelBatch := context.WithTimeout(ctx, rebalanceTimeout*9/10)
+	defer cancelBatch()
+	workCtx, cancelWork := context.WithTimeout(batchCtx, rebalanceTimeout*3/4)
+	defer cancelWork()
+	completed, err := s.handleFetches(workCtx, client, fetches)
+	if err != nil && !errors.Is(workCtx.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	if batchErr := batchCtx.Err(); batchErr != nil {
+		return batchErr
+	}
+	if len(completed) > 0 {
+		commitCtx, cancelCommit := context.WithTimeout(batchCtx, brokerOperationTimeout)
+		commitErr := client.CommitRecords(commitCtx, completed...)
+		cancelCommit()
+		if commitErr != nil {
+			return fmt.Errorf("kafka: commit offsets: %w", commitErr)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("kafka: process poll: %w", err)
+	}
+	return nil
+}
+
+// handleFetches returns the last acknowledged record of each partition.
+func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches kgo.Fetches) ([]*kgo.Record, error) {
+	type topicPartition struct {
+		topic     string
+		partition int32
+	}
+	partitions := make(map[topicPartition][]*kgo.Record)
+	for record := range fetches.RecordsAll() {
+		key := topicPartition{record.Topic, record.Partition}
+		partitions[key] = append(partitions[key], record)
+	}
+
+	completed := make([]*kgo.Record, 0, len(partitions))
+	var mu sync.Mutex
 	var g errgroup.Group
-	fetches.EachPartition(func(p kgo.FetchTopicPartition) {
-		if len(p.Records) == 0 {
-			return
-		}
-		h, ok := s.handlers[p.Topic]
-		if !ok {
-			return
-		}
-		records := p.Records
+	for partition, records := range partitions {
 		g.Go(func() error {
-			for _, rec := range records {
-				if err := s.handleRecord(ctx, client, h, rec); err != nil {
-					return err
-				}
+			h, ok := s.handlers[partition.topic]
+			if !ok {
+				return fmt.Errorf("kafka: no handler for topic %q", partition.topic)
 			}
-			return nil
+			var last *kgo.Record
+			var err error
+			for _, rec := range records {
+				if err = s.handleRecord(ctx, client, h, rec); err != nil {
+					break
+				}
+				last = rec
+			}
+			if last != nil {
+				mu.Lock()
+				completed = append(completed, last)
+				mu.Unlock()
+			}
+			return err
 		})
-	})
-	return g.Wait()
+	}
+	err := g.Wait()
+	return completed, err
 }
 
 func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler, rec *kgo.Record) error {

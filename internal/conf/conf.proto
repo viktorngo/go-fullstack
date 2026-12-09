@@ -64,12 +64,6 @@ message Data {
     // production and apply migrations as a separate, reviewed step.
     bool auto_migrate = 4;
   }
-  message Redis {
-    string network = 1;
-    string addr = 2;
-    google.protobuf.Duration read_timeout = 3;
-    google.protobuf.Duration write_timeout = 4;
-  }
   // Kafka configures the producer used by repos that publish events.
   message Kafka {
     repeated string brokers = 1;
@@ -86,7 +80,8 @@ message Data {
     google.protobuf.Duration reminder_delay = 4;
   }
   Database database = 1;
-  Redis redis = 2;
+  reserved 2;
+  reserved "redis";
   Kafka kafka = 3;
   Temporal temporal = 4;
 }

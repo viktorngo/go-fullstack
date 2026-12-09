@@ -56,14 +56,19 @@ func TestComposeObservability(t *testing.T) {
 			path := []string{createTodoSpan}
 			expected := map[string]string{tc.stage: createTodoSpan}
 			if tc.outcome == "ok" {
-				path = append(path, "todo.events publish", "todo.events receive", processSpan,
-					"StartWorkflow:TodoReminder", "RunWorkflow:TodoReminder", "StartActivity:SendTodoReminder", activitySpan)
+				path = todoReminderPath(createTodoSpan)
 				expected["kafka"] = processSpan
 				expected["temporal"] = activitySpan
 			}
 			trace.waitForSignals(t, path, tc.outcome, expected, nil)
 		})
 	}
+	t.Run("gRPC_SyncTodos", testSyncTodosOutbox)
+}
+
+func todoReminderPath(apiSpan string) []string {
+	return []string{apiSpan, "todo.events publish", "todo.events receive", processSpan,
+		"StartWorkflow:TodoReminder", "RunWorkflow:TodoReminder", "StartActivity:SendTodoReminder", activitySpan}
 }
 
 func createHTTP(t *testing.T, traceparent, title string) string {

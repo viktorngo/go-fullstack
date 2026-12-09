@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"entgo.io/ent/dialect/sql/schema"
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
+	"github.com/go-kratos/kratos-layout/internal/data/ent/migrate"
 )
 
 func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
@@ -27,7 +29,10 @@ func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	// Exercise both the migration and the schema used by application queries.
+	// The release migration runs against an existing Todo table and owns the outbox schema.
+	if err := migrate.Create(ctx, d.db.Schema, []*schema.Table{migrate.TodosTable}); err != nil {
+		t.Fatal(err)
+	}
 	migration, err := os.ReadFile("../../deploy/migrations/001_create_todo_outbox.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +40,7 @@ func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
 	if _, err := d.driver.DB().ExecContext(ctx, string(migration)); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.db.Schema.Create(ctx); err != nil {
+	if err := d.Ready(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if count, err := d.db.TodoOutbox.Query().Count(ctx); err != nil || count != 0 {

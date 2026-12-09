@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	stdsql "database/sql"
+	"errors"
 	"testing"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
@@ -12,6 +13,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"
+	"go.einride.tech/aip/filtering"
 	"go.einride.tech/aip/ordering"
 	_ "modernc.org/sqlite"
 )
@@ -194,6 +196,21 @@ func TestTodoRepoListPagination(t *testing.T) {
 
 	if _, err := repo.ListTodos(ctx, biz.ListLimit(0)); !kratoserrors.IsBadRequest(err) {
 		t.Fatalf("ListTodos(zero limit) error = %v, want bad request", err)
+	}
+}
+
+func TestTodoRepoListRejectsUntranslatableFilter(t *testing.T) {
+	repo, _ := newTestRepo(t)
+	declarations, err := filtering.NewDeclarations(filtering.DeclareStandardFunctions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter, err := filtering.ParseFilterString("1 = 2", declarations)
+	if err != nil {
+		t.Fatalf("expected a filter that parses but cannot be translated: %v", err)
+	}
+	if _, err := repo.ListTodos(t.Context(), biz.ListFilter(filter)); !errors.Is(err, biz.ErrTodoInvalidArgument) {
+		t.Fatalf("ListTodos with constant-only comparison returned %v, want invalid argument", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"strings"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
@@ -20,6 +21,7 @@ import (
 
 const (
 	defaultPageSize = 20
+	maxPageSize     = 100
 )
 
 // TodoService is a todo service.
@@ -58,6 +60,27 @@ func (s *TodoService) GetTodo(ctx context.Context, req *v1.GetTodoRequest) (*v1.
 
 // ListTodos lists todo items.
 func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (*v1.TodoSet, error) {
+	todos, nextPageToken, err := s.listTodosPage(ctx, req, true)
+	if err != nil {
+		return nil, err
+	}
+	set := &v1.TodoSet{
+		Todos:         make([]*v1.Todo, 0, len(todos)),
+		NextPageToken: nextPageToken,
+	}
+	for _, todo := range todos {
+		set.Todos = append(set.Todos, convertTodoReply(todo))
+	}
+	return set, nil
+}
+
+type todoListRequest interface {
+	filtering.Request
+	ordering.Request
+	pagination.Request
+}
+
+func (s *TodoService) listTodosPage(ctx context.Context, req todoListRequest, withNextPage bool) ([]*biz.Todo, string, error) {
 	declarations, err := filtering.NewDeclarations(
 		filtering.DeclareStandardFunctions(),
 		filtering.DeclareIdent("id", filtering.TypeString),
@@ -68,45 +91,48 @@ func (s *TodoService) ListTodos(ctx context.Context, req *v1.ListTodosRequest) (
 		filtering.DeclareIdent("updated_at", filtering.TypeTimestamp),
 	)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	filter, err := filtering.ParseFilter(req, declarations)
 	if err != nil {
-		return nil, err
+		return nil, "", biz.ErrTodoInvalidArgument.WithCause(err)
 	}
 	pageToken, err := pagination.ParsePageToken(req)
 	if err != nil {
-		return nil, err
+		return nil, "", biz.ErrTodoInvalidArgument.WithCause(err)
 	}
 	orderBy, err := ordering.ParseOrderBy(req)
 	if err != nil {
-		return nil, err
+		return nil, "", biz.ErrTodoInvalidArgument.WithCause(err)
 	}
 	if err := orderBy.ValidateForPaths("id", "title", "created_at", "updated_at"); err != nil {
-		return nil, err
+		return nil, "", biz.ErrTodoInvalidArgument.WithCause(err)
 	}
-	if req.PageSize <= 0 {
-		req.PageSize = defaultPageSize
+	pageSize := min(int(req.GetPageSize()), maxPageSize)
+	if pageSize <= 0 {
+		pageSize = defaultPageSize
+	}
+	if pageToken.Offset < 0 || pageToken.Offset > int64(math.MaxInt-pageSize) {
+		return nil, "", biz.ErrTodoInvalidArgument
+	}
+	limit := pageSize
+	if withNextPage {
+		limit++
 	}
 	todos, err := s.uc.ListTodos(ctx,
 		biz.ListFilter(filter),
 		biz.ListOrderBy(orderBy),
-		biz.ListLimit(int(req.PageSize)),
+		biz.ListLimit(limit),
 		biz.ListOffset(int(pageToken.Offset)),
 	)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	set := &v1.TodoSet{
-		Todos: make([]*v1.Todo, 0, len(todos)),
+	if withNextPage && len(todos) > pageSize {
+		pageToken.Offset += int64(pageSize)
+		return todos[:pageSize], pageToken.String(), nil
 	}
-	if len(todos) >= int(req.PageSize) {
-		set.NextPageToken = pageToken.Next(req).String()
-	}
-	for _, todo := range todos {
-		set.Todos = append(set.Todos, convertTodoReply(todo))
-	}
-	return set, nil
+	return todos, "", nil
 }
 
 // UpdateTodo updates a todo item.
@@ -114,10 +140,6 @@ func (s *TodoService) UpdateTodo(ctx context.Context, req *v1.UpdateTodoRequest)
 	mask := req.GetUpdateMask()
 	if req.GetTodo().GetId() == "" || len(mask.GetPaths()) == 0 {
 		return nil, biz.ErrTodoInvalidArgument
-	}
-	current, err := s.GetTodo(ctx, &v1.GetTodoRequest{Id: req.GetTodo().GetId()})
-	if err != nil {
-		return nil, err
 	}
 	var fields biz.TodoUpdateFields
 	if fieldmask.IsFullReplacement(mask) {
@@ -131,8 +153,14 @@ func (s *TodoService) UpdateTodo(ctx context.Context, req *v1.UpdateTodoRequest)
 				fields.Content = true
 			case "completed":
 				fields.Completed = true
+			default:
+				return nil, biz.ErrTodoInvalidArgument
 			}
 		}
+	}
+	current, err := s.GetTodo(ctx, &v1.GetTodoRequest{Id: req.GetTodo().GetId()})
+	if err != nil {
+		return nil, err
 	}
 	fieldmask.Update(mask, current, req.GetTodo())
 	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current), fields)
@@ -156,42 +184,7 @@ func (s *TodoService) DeleteTodo(ctx context.Context, req *v1.DeleteTodoRequest)
 
 // WatchTodos streams todo snapshots from the server to the client.
 func (s *TodoService) WatchTodos(req *v1.WatchTodosRequest, stream v1.TodoService_WatchTodosServer) error {
-	declarations, err := filtering.NewDeclarations(
-		filtering.DeclareStandardFunctions(),
-		filtering.DeclareIdent("id", filtering.TypeString),
-		filtering.DeclareIdent("title", filtering.TypeString),
-		filtering.DeclareIdent("content", filtering.TypeString),
-		filtering.DeclareIdent("completed", filtering.TypeBool),
-		filtering.DeclareIdent("created_at", filtering.TypeTimestamp),
-		filtering.DeclareIdent("updated_at", filtering.TypeTimestamp),
-	)
-	if err != nil {
-		return err
-	}
-	filter, err := filtering.ParseFilter(req, declarations)
-	if err != nil {
-		return err
-	}
-	pageToken, err := pagination.ParsePageToken(req)
-	if err != nil {
-		return err
-	}
-	orderBy, err := ordering.ParseOrderBy(req)
-	if err != nil {
-		return err
-	}
-	if err := orderBy.ValidateForPaths("id", "title", "created_at", "updated_at"); err != nil {
-		return err
-	}
-	if req.PageSize <= 0 {
-		req.PageSize = defaultPageSize
-	}
-	todos, err := s.uc.ListTodos(stream.Context(),
-		biz.ListFilter(filter),
-		biz.ListOrderBy(orderBy),
-		biz.ListLimit(int(req.PageSize)),
-		biz.ListOffset(int(pageToken.Offset)),
-	)
+	todos, _, err := s.listTodosPage(stream.Context(), req, false)
 	if err != nil {
 		return err
 	}

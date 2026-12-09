@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
 	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
@@ -65,13 +66,21 @@ func (r *todoRepo) ListTodos(ctx context.Context, opts ...biz.ListOption) ([]*bi
 	// returned in a different order per query, duplicating or skipping records
 	// across pages. UUIDv7 ids are time-ordered, so id alone is a sensible
 	// default when the caller asks for nothing.
+	applyFilter := ents.ApplyFilter(options.Filter)
+	var filterErr error
 	pos, err := r.data.db.Todo.Query().
 		Where(todo.StatusEQ(biz.TodoStatusActive)).
-		Where(ents.ApplyFilter(options.Filter)).
+		Where(func(selector *entsql.Selector) {
+			applyFilter(selector)
+			filterErr = selector.Err()
+		}).
 		Order(ents.ApplyOrderBy(options.OrderBy), todo.ByID()).
 		Offset(options.Offset).
 		Limit(options.Limit).
 		All(ctx)
+	if filterErr != nil {
+		return nil, biz.ErrTodoInvalidArgument.WithCause(filterErr)
+	}
 	if err != nil {
 		return nil, err
 	}

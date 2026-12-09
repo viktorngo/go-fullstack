@@ -65,8 +65,10 @@ func (h produceBufferedHook) OnProduceRecordBuffered(*kgo.Record) { close(h) }
 
 type singlePollClient struct {
 	*kgo.Client
-	fetches kgo.Fetches
-	commits int
+	fetches        kgo.Fetches
+	commits        int
+	committed      []*kgo.Record
+	commitDeadline time.Time
 }
 
 func (c *singlePollClient) PollRecords(ctx context.Context, _ int) kgo.Fetches {
@@ -79,8 +81,10 @@ func (c *singlePollClient) PollRecords(ctx context.Context, _ int) kgo.Fetches {
 	return nil
 }
 
-func (c *singlePollClient) CommitUncommittedOffsets(ctx context.Context) error {
+func (c *singlePollClient) CommitRecords(ctx context.Context, records ...*kgo.Record) error {
 	c.commits++
+	c.committed = records
+	c.commitDeadline, _ = ctx.Deadline()
 	return ctx.Err()
 }
 
@@ -100,7 +104,7 @@ func startSinglePoll(t *testing.T, srv *Server, client *kgo.Client) (*singlePoll
 	result := make(chan error, 1)
 	go func() {
 		defer close(srv.done)
-		result <- srv.run(pollCtx, workCtx, poll)
+		result <- srv.run(pollCtx, workCtx, poll, time.Minute)
 	}()
 	return poll, pollCtx, result
 }
@@ -183,6 +187,47 @@ func TestStopDrainsAndCommitsInFlightPoll(t *testing.T) {
 	if poll.commits != 1 {
 		t.Fatalf("commits = %d, want 1 after successful drain", poll.commits)
 	}
+}
+
+func TestPollDeadlineCommitsOnlyCompletedOffsets(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := NewServer(Logger(slog.New(slog.DiscardHandler)))
+		srv.Handle("events", func(ctx context.Context, msg *Message) error {
+			if msg.Offset == 11 {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			if msg.Offset == 12 {
+				t.Error("handler ran past an unacknowledged record in the same partition")
+			}
+			return nil
+		})
+		poll := &singlePollClient{fetches: kgo.Fetches{{Topics: []kgo.FetchTopic{{
+			Topic: "events", Partitions: []kgo.FetchPartition{
+				{Partition: 0, Records: []*kgo.Record{
+					{Topic: "events", Partition: 0, Offset: 10},
+					{Topic: "events", Partition: 0, Offset: 11},
+					{Topic: "events", Partition: 0, Offset: 12},
+				}},
+				{Partition: 1, Records: []*kgo.Record{{Topic: "events", Partition: 1, Offset: 20}}},
+			},
+		}}}}}
+		started := time.Now()
+		err := srv.run(t.Context(), t.Context(), poll, time.Minute)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != 45*time.Second {
+			t.Fatalf("poll returned %v after %s, want deadline exceeded after 45s", err, time.Since(started))
+		}
+		if poll.commits != 1 || len(poll.committed) != 2 || poll.commitDeadline.Sub(started) != 54*time.Second {
+			t.Fatalf("commits = %d, records = %d, deadline = %s, want 1, 2, and 54s", poll.commits, len(poll.committed), poll.commitDeadline.Sub(started))
+		}
+		wantOffsets := map[int32]int64{0: 10, 1: 20}
+		for _, record := range poll.committed {
+			if want, ok := wantOffsets[record.Partition]; !ok || record.Offset != want {
+				t.Errorf("committed unexpected record at %d:%d", record.Partition, record.Offset)
+			}
+			delete(wantOffsets, record.Partition)
+		}
+	})
 }
 
 func TestHandleRecordHonorsConfiguredRetries(t *testing.T) {

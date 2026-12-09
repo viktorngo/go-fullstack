@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +14,9 @@ import (
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
@@ -271,7 +275,7 @@ func TestTodoServiceListTodosPagination(t *testing.T) {
 	ctx := context.Background()
 	svc := newTestTodoService()
 
-	for _, title := range []string{"first", "second", "third"} {
+	for _, title := range []string{"first", "second", "third", "fourth"} {
 		if _, err := svc.CreateTodo(ctx, &v1.CreateTodoRequest{Todo: &v1.Todo{Title: title}}); err != nil {
 			t.Fatalf("CreateTodo(%q) error = %v", title, err)
 		}
@@ -295,14 +299,48 @@ func TestTodoServiceListTodosPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTodos(second page) error = %v", err)
 	}
-	if len(secondPage.GetTodos()) != 1 {
-		t.Fatalf("ListTodos(second page) len = %d, want 1", len(secondPage.GetTodos()))
+	if len(secondPage.GetTodos()) != 2 {
+		t.Fatalf("ListTodos(second page) len = %d, want 2", len(secondPage.GetTodos()))
 	}
 	if secondPage.GetNextPageToken() != "" {
 		t.Fatalf("ListTodos(second page) next_page_token = %q, want empty", secondPage.GetNextPageToken())
 	}
 	if secondPage.GetTodos()[0].GetTitle() != "third" {
 		t.Fatalf("ListTodos(second page) title = %q, want third", secondPage.GetTodos()[0].GetTitle())
+	}
+}
+
+func TestTodoServiceCapsPageSize(t *testing.T) {
+	ctx := t.Context()
+	svc := newTestTodoService()
+	var lastID string
+	for range maxPageSize + 1 {
+		todo, err := svc.CreateTodo(ctx, &v1.CreateTodoRequest{Todo: &v1.Todo{Title: "paged todo"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lastID = todo.GetId()
+	}
+	stream := &watchTodosStream{fakeServerStream: fakeServerStream{ctx: ctx}}
+	if err := svc.WatchTodos(&v1.WatchTodosRequest{PageSize: maxPageSize + 20}, stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.events) != maxPageSize {
+		t.Fatalf("WatchTodos sent %d events, want %d", len(stream.events), maxPageSize)
+	}
+	first, err := svc.ListTodos(ctx, &v1.ListTodosRequest{PageSize: maxPageSize + 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.GetTodos()) != maxPageSize || first.GetNextPageToken() == "" {
+		t.Fatalf("ListTodos returned %d rows and token %q, want %d rows and a token", len(first.GetTodos()), first.GetNextPageToken(), maxPageSize)
+	}
+	last, err := svc.ListTodos(ctx, &v1.ListTodosRequest{PageSize: 1, PageToken: first.GetNextPageToken()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(last.GetTodos()) != 1 || last.GetTodos()[0].GetId() != lastID || last.GetNextPageToken() != "" {
+		t.Fatalf("ListTodos continuation = %v, want the final row and no token", last)
 	}
 }
 
@@ -358,17 +396,42 @@ func TestTodoServiceValidation(t *testing.T) {
 	}); !kratoserrors.IsBadRequest(err) {
 		t.Fatalf("UpdateTodo(empty mask) error = %v, want bad request", err)
 	}
-	if _, err := svc.ListTodos(ctx, &v1.ListTodosRequest{PageToken: "bad-token"}); err == nil {
-		t.Fatal("ListTodos(bad token) error = nil, want error")
-	}
-	if _, err := svc.ListTodos(ctx, &v1.ListTodosRequest{Filter: `unknown:"value"`}); err == nil {
-		t.Fatal("ListTodos(unsupported filter) error = nil, want error")
-	}
-	if _, err := svc.ListTodos(ctx, &v1.ListTodosRequest{OrderBy: "content"}); err == nil {
-		t.Fatal("ListTodos(unsupported order_by) error = nil, want error")
-	}
 	if _, err := svc.DeleteTodo(ctx, &v1.DeleteTodoRequest{Id: missingID}); !kratoserrors.IsNotFound(err) {
 		t.Fatalf("DeleteTodo(missing id) error = %v, want not found", err)
+	}
+}
+
+func TestTodoServiceUpdateRejectsInvalidMaskBeforeLookup(t *testing.T) {
+	svc := newTestTodoService()
+	missingID := uuid.Must(uuid.NewV7()).String()
+	for _, paths := range [][]string{
+		{"titel"}, {"status"}, {"created_at.seconds"}, {"*", "title"}, {"title", "titel"},
+	} {
+		_, err := svc.UpdateTodo(t.Context(), &v1.UpdateTodoRequest{
+			Todo:       &v1.Todo{Id: missingID, Title: "new title"},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+		})
+		if !errors.Is(err, biz.ErrTodoInvalidArgument) {
+			t.Errorf("UpdateTodo(mask = %q) returned %v, want invalid argument before lookup", paths, err)
+		}
+	}
+}
+
+func TestTodoServiceListAndWatchRejectInvalidQueries(t *testing.T) {
+	svc := newTestTodoService()
+	for _, req := range []*v1.ListTodosRequest{
+		{PageToken: "bad-token"}, {Filter: `unknown:"value"`}, {OrderBy: "content"},
+	} {
+		_, listErr := svc.ListTodos(t.Context(), req)
+		stream := &watchTodosStream{fakeServerStream: fakeServerStream{ctx: t.Context()}}
+		watchErr := svc.WatchTodos(&v1.WatchTodosRequest{
+			PageToken: req.GetPageToken(), Filter: req.GetFilter(), OrderBy: req.GetOrderBy(),
+		}, stream)
+		for _, err := range []error{listErr, watchErr} {
+			if !errors.Is(err, biz.ErrTodoInvalidArgument) || kratoserrors.Code(err) != http.StatusBadRequest || status.Code(err) != codes.InvalidArgument {
+				t.Errorf("query %v returned %v, want HTTP 400 and gRPC InvalidArgument", req, err)
+			}
+		}
 	}
 }
 
