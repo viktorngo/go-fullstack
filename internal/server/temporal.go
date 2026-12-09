@@ -1,6 +1,8 @@
 package server
 
 import (
+	"time"
+
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/service"
@@ -14,7 +16,7 @@ import (
 // NewTemporalServer creates the workflow worker and registers workflows and
 // activities.
 func NewTemporalServer(c *conf.Server, tc client.Client, todoActivities *service.TodoActivities) *temporal.Server {
-	srv := temporal.NewServer(tc, c.GetTemporal().GetTaskQueue(), worker.Options{})
+	srv := temporal.NewServer(tc, c.GetTemporal().GetTaskQueue(), worker.Options{WorkerStopTimeout: 5 * time.Second})
 	srv.RegisterWorkflowWithOptions(service.TodoReminderWorkflow, workflow.RegisterOptions{
 		Name: biz.TodoReminderWorkflowName,
 	})

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"io"
-	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -18,7 +17,7 @@ import (
 )
 
 func newTestTodoService() *TodoService {
-	uc := biz.NewTodoUsecase(newFakeTodoRepo(), nopTodoEventPublisher{}, slog.New(slog.DiscardHandler))
+	uc := biz.NewTodoUsecase(newFakeTodoRepo())
 	return NewTodoService(uc)
 }
 
@@ -60,7 +59,7 @@ func TestTodoServiceConcurrentUpdatesPreserveUnmaskedFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewTodoService(biz.NewTodoUsecase(repo, nopTodoEventPublisher{}, slog.New(slog.DiscardHandler)))
+	svc := NewTodoService(biz.NewTodoUsecase(repo))
 	id := created.ID.String()
 	requests := []*v1.UpdateTodoRequest{
 		{Todo: &v1.Todo{Id: id, Title: "after"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"title"}}},
@@ -94,11 +93,6 @@ func TestTodoServiceConcurrentUpdatesPreserveUnmaskedFields(t *testing.T) {
 		t.Fatalf("stored title=%q completed=%v after both updates succeeded, want after/false", got.Title, got.Completed)
 	}
 }
-
-// nopTodoEventPublisher drops events: service tests do not cover publishing.
-type nopTodoEventPublisher struct{}
-
-func (nopTodoEventPublisher) PublishTodoEvent(context.Context, *biz.TodoEvent) error { return nil }
 
 // fakeTodoRepo is an in-memory biz.TodoRepo used to test the service layer in
 // isolation from the storage boundary. It preserves insertion order so list
@@ -195,7 +189,7 @@ func cloneTodo(todo *biz.Todo) *biz.Todo {
 
 func TestTodoServiceCreateTodoPropagatesContext(t *testing.T) {
 	repo := newFakeTodoRepo()
-	uc := biz.NewTodoUsecase(repo, nopTodoEventPublisher{}, slog.New(slog.DiscardHandler))
+	uc := biz.NewTodoUsecase(repo)
 	svc := NewTodoService(uc)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -2,6 +2,7 @@ name: todo-observability
 
 x-app: &app
   image: todo-service:observability
+  stop_grace_period: 25s
   volumes:
     - ./configs:/data/conf:ro
   depends_on: &dependencies
@@ -31,14 +32,23 @@ services:
     ports:
       - "127.0.0.1:${TODO_HTTP_PORT:-8000}:8000"
       - "127.0.0.1:${TODO_GRPC_PORT:-9000}:9000"
-    healthcheck:
-      test: [CMD, bash, -ec, 'exec 3<>/dev/tcp/127.0.0.1/8000']
+    healthcheck: &app-readiness
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8081
+          printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r protocol status rest <&3
+          [[ "$$status" == 200 ]]
       interval: 2s
       timeout: 2s
       retries: 20
 
   worker:
     <<: *app
+    healthcheck: *app-readiness
     pull_policy: never
     command: [./server, worker, -conf, /data/conf]
     environment:

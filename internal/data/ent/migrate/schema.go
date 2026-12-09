@@ -3,6 +3,7 @@
 package migrate
 
 import (
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/dialect/sql/schema"
 	"entgo.io/ent/schema/field"
 )
@@ -36,11 +37,43 @@ var (
 			},
 		},
 	}
+	// TodoOutboxColumns holds the columns for the "todo_outbox" table.
+	TodoOutboxColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "event_id", Type: field.TypeUUID, Unique: true},
+		{Name: "todo_id", Type: field.TypeUUID},
+		{Name: "event_type", Type: field.TypeString},
+		{Name: "payload", Type: field.TypeBytes},
+		{Name: "trace_headers", Type: field.TypeJSON},
+		{Name: "available_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}},
+	}
+	// TodoOutboxTable holds the schema information for the "todo_outbox" table.
+	TodoOutboxTable = &schema.Table{
+		Name:       "todo_outbox",
+		Columns:    TodoOutboxColumns,
+		PrimaryKey: []*schema.Column{TodoOutboxColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "todo_outbox_available_idx",
+				Unique:  false,
+				Columns: []*schema.Column{TodoOutboxColumns[6], TodoOutboxColumns[0]},
+			},
+			{
+				Name:    "todo_outbox_todo_idx",
+				Unique:  false,
+				Columns: []*schema.Column{TodoOutboxColumns[2], TodoOutboxColumns[0]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		TodosTable,
+		TodoOutboxTable,
 	}
 )
 
 func init() {
+	TodoOutboxTable.Annotation = &entsql.Annotation{
+		Table: "todo_outbox",
+	}
 }

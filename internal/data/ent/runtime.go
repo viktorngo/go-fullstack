@@ -8,6 +8,7 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/data/ent/schema"
 	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
+	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
 )
 
@@ -52,4 +53,14 @@ func init() {
 	todoDescID := todoMixinFields0[0].Descriptor()
 	// todo.DefaultID holds the default value on creation for the id field.
 	todo.DefaultID = todoDescID.Default.(func() uuid.UUID)
+	todooutboxFields := schema.TodoOutbox{}.Fields()
+	_ = todooutboxFields
+	// todooutboxDescEventID is the schema descriptor for event_id field.
+	todooutboxDescEventID := todooutboxFields[1].Descriptor()
+	// todooutbox.DefaultEventID holds the default value on creation for the event_id field.
+	todooutbox.DefaultEventID = todooutboxDescEventID.Default.(func() uuid.UUID)
+	// todooutboxDescAvailableAt is the schema descriptor for available_at field.
+	todooutboxDescAvailableAt := todooutboxFields[6].Descriptor()
+	// todooutbox.DefaultAvailableAt holds the default value on creation for the available_at field.
+	todooutbox.DefaultAvailableAt = todooutboxDescAvailableAt.Default.(func() time.Time)
 }

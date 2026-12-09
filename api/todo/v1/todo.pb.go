@@ -523,8 +523,7 @@ func (x *DeleteTodoRequest) GetId() string {
 // It selects which todo items the resulting event stream observes.
 type WatchTodosRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Optional. Maximum number of todo items returned in the initial snapshot
-	// before live events begin streaming.
+	// Optional. Maximum number of todo items returned in the snapshot.
 	PageSize int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Optional. Page token used to resume from a prior snapshot.
 	PageToken string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -673,7 +672,7 @@ func (x *SyncTodoRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 // It is emitted by both WatchTodos and SyncTodos streams.
 type TodoEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The change that occurred. One of `created`, `updated`, or `deleted`.
+	// The event kind. One of `snapshot`, `created`, `updated`, or `deleted`.
 	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
 	// The todo item after the change. For `deleted` events only the id field
 	// is guaranteed to be populated.
@@ -790,19 +789,19 @@ const file_todo_v1_todo_proto_rawDesc = "" +
 	"TodoStatus\x12\x1b\n" +
 	"\x17TODO_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TODO_STATUS_ACTIVE\x10\x01\x12\x17\n" +
-	"\x13TODO_STATUS_DELETED\x10\x022\xe9\x04\n" +
+	"\x13TODO_STATUS_DELETED\x10\x022\xe6\x04\n" +
 	"\vTodoService\x12W\n" +
 	"\n" +
 	"CreateTodo\x12\x1a.todo.v1.CreateTodoRequest\x1a\r.todo.v1.Todo\"\x1e\x82\xd3\xe4\x93\x02\x18:\x04todo\"\x10/v1/todos/create\x12P\n" +
-	"\tListTodos\x12\x19.todo.v1.ListTodosRequest\x1a\x10.todo.v1.TodoSet\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/list\x12I\n" +
-	"\aGetTodo\x12\x17.todo.v1.GetTodoRequest\x1a\r.todo.v1.Todo\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/{id}\x12W\n" +
+	"\tListTodos\x12\x19.todo.v1.ListTodosRequest\x1a\x10.todo.v1.TodoSet\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/list\x12W\n" +
 	"\n" +
 	"WatchTodos\x12\x1a.todo.v1.WatchTodosRequest\x1a\x12.todo.v1.TodoEvent\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/todos/watch0\x01\x12W\n" +
 	"\n" +
 	"UpdateTodo\x12\x1a.todo.v1.UpdateTodoRequest\x1a\r.todo.v1.Todo\"\x1e\x82\xd3\xe4\x93\x02\x18:\x04todo\x1a\x10/v1/todos/update\x12X\n" +
 	"\n" +
-	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"\x16\x82\xd3\xe4\x93\x02\x10*\x0e/v1/todos/{id}\x12X\n" +
-	"\tSyncTodos\x12\x18.todo.v1.SyncTodoRequest\x1a\x12.todo.v1.TodoEvent\"\x19\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/v1/todos/sync(\x010\x01BZ\n" +
+	"DeleteTodo\x12\x1a.todo.v1.DeleteTodoRequest\x1a\x16.google.protobuf.Empty\"\x16\x82\xd3\xe4\x93\x02\x10*\x0e/v1/todos/{id}\x12U\n" +
+	"\tSyncTodos\x12\x18.todo.v1.SyncTodoRequest\x1a\x12.todo.v1.TodoEvent\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/sync(\x010\x01\x12I\n" +
+	"\aGetTodo\x12\x17.todo.v1.GetTodoRequest\x1a\r.todo.v1.Todo\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/todos/{id}BZ\n" +
 	"\x18io.grpc.examples.todo.v1B\tTodoProtoP\x01Z1github.com/go-kratos/kratos-layout/api/todo/v1;v1b\x06proto3"
 
 var (
@@ -849,18 +848,18 @@ var file_todo_v1_todo_proto_depIdxs = []int32{
 	11, // 10: todo.v1.TodoEvent.event_time:type_name -> google.protobuf.Timestamp
 	3,  // 11: todo.v1.TodoService.CreateTodo:input_type -> todo.v1.CreateTodoRequest
 	5,  // 12: todo.v1.TodoService.ListTodos:input_type -> todo.v1.ListTodosRequest
-	4,  // 13: todo.v1.TodoService.GetTodo:input_type -> todo.v1.GetTodoRequest
-	8,  // 14: todo.v1.TodoService.WatchTodos:input_type -> todo.v1.WatchTodosRequest
-	6,  // 15: todo.v1.TodoService.UpdateTodo:input_type -> todo.v1.UpdateTodoRequest
-	7,  // 16: todo.v1.TodoService.DeleteTodo:input_type -> todo.v1.DeleteTodoRequest
-	9,  // 17: todo.v1.TodoService.SyncTodos:input_type -> todo.v1.SyncTodoRequest
+	8,  // 13: todo.v1.TodoService.WatchTodos:input_type -> todo.v1.WatchTodosRequest
+	6,  // 14: todo.v1.TodoService.UpdateTodo:input_type -> todo.v1.UpdateTodoRequest
+	7,  // 15: todo.v1.TodoService.DeleteTodo:input_type -> todo.v1.DeleteTodoRequest
+	9,  // 16: todo.v1.TodoService.SyncTodos:input_type -> todo.v1.SyncTodoRequest
+	4,  // 17: todo.v1.TodoService.GetTodo:input_type -> todo.v1.GetTodoRequest
 	1,  // 18: todo.v1.TodoService.CreateTodo:output_type -> todo.v1.Todo
 	2,  // 19: todo.v1.TodoService.ListTodos:output_type -> todo.v1.TodoSet
-	1,  // 20: todo.v1.TodoService.GetTodo:output_type -> todo.v1.Todo
-	10, // 21: todo.v1.TodoService.WatchTodos:output_type -> todo.v1.TodoEvent
-	1,  // 22: todo.v1.TodoService.UpdateTodo:output_type -> todo.v1.Todo
-	13, // 23: todo.v1.TodoService.DeleteTodo:output_type -> google.protobuf.Empty
-	10, // 24: todo.v1.TodoService.SyncTodos:output_type -> todo.v1.TodoEvent
+	10, // 20: todo.v1.TodoService.WatchTodos:output_type -> todo.v1.TodoEvent
+	1,  // 21: todo.v1.TodoService.UpdateTodo:output_type -> todo.v1.Todo
+	13, // 22: todo.v1.TodoService.DeleteTodo:output_type -> google.protobuf.Empty
+	10, // 23: todo.v1.TodoService.SyncTodos:output_type -> todo.v1.TodoEvent
+	1,  // 24: todo.v1.TodoService.GetTodo:output_type -> todo.v1.Todo
 	18, // [18:25] is the sub-list for method output_type
 	11, // [11:18] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name

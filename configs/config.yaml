@@ -1,4 +1,6 @@
 server:
+  health_addr: ${HEALTH_ADDR:0.0.0.0:8081}
+  stop_timeout: 15s
   http:
     addr: 0.0.0.0:8000
     timeout: 1s
@@ -31,8 +33,7 @@ data:
     addr: ${REDIS_ADDR:127.0.0.1:6379}
     read_timeout: 0.2s
     write_timeout: 0.2s
-  # Producer. Leave brokers empty to run the API without Kafka (events are
-  # then dropped with a warning at startup).
+  # Producer used by the worker's outbox relay. The API writes events to MySQL.
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}

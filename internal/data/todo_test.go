@@ -21,18 +21,25 @@ import (
 // driver registers itself as "sqlite", so the ent dialect is set explicitly.
 func newTestRepo(t *testing.T) (biz.TodoRepo, *ent.Client) {
 	t.Helper()
+	d := newTestData(t)
+	return NewTodoRepo(d), d.db
+}
+
+func newTestData(t *testing.T) *Data {
+	t.Helper()
 	db, err := stdsql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, db)))
+	driver := entsql.OpenDB(dialect.SQLite, db)
+	client := ent.NewClient(ent.Driver(driver))
 	t.Cleanup(func() {
 		client.Close()
 	})
 	if err := client.Schema.Create(context.Background()); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
-	return NewTodoRepo(&Data{db: client}), client
+	return &Data{db: client, driver: driver}
 }
 
 // orderByCreatedAt keeps list assertions deterministic.

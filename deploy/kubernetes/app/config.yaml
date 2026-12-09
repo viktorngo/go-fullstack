@@ -1,0 +1,35 @@
+server:
+  health_addr: 0.0.0.0:8081
+  stop_timeout: 15s
+  http:
+    addr: 0.0.0.0:8000
+    timeout: 1s
+  grpc:
+    addr: 0.0.0.0:9000
+    timeout: 1s
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS}
+    group: ${KAFKA_GROUP:todo-worker}
+    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    max_poll_records: 32
+    max_retries: 3
+    retry_backoff: 0.2s
+    dlq_suffix: .dlq
+  temporal:
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+data:
+  database:
+    driver: mysql
+    source: ${DATABASE_SOURCE}
+    debug: false
+    auto_migrate: false
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS}
+    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+  temporal:
+    host_port: ${TEMPORAL_HOST_PORT}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+    reminder_delay: ${TODO_REMINDER_DELAY:86400s}

@@ -29,12 +29,11 @@ func wireAPI(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) 
 		return nil, nil, err
 	}
 	todoRepo := data.NewTodoRepo(dataData)
-	todoEventPublisher := data.NewTodoEventPublisher(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo, todoEventPublisher, logger)
+	todoUsecase := biz.NewTodoUsecase(todoRepo)
 	todoService := service.NewTodoService(todoUsecase)
 	grpcServer := server.NewGRPCServer(confServer, todoService)
 	httpServer := server.NewHTTPServer(confServer, todoService)
-	app := newAPIApp(logger, grpcServer, httpServer)
+	app := newAPIApp(confServer, logger, dataData, grpcServer, httpServer)
 	return app, func() {
 		cleanup()
 	}, nil
@@ -58,7 +57,13 @@ func wireWorker(confServer *conf.Server, confData *conf.Data, logger *slog.Logge
 	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler)
 	todoActivities := service.NewTodoActivities(todoEventUsecase)
 	temporalServer := server.NewTemporalServer(confServer, client, todoActivities)
-	app := newWorkerApp(logger, kafkaServer, temporalServer)
+	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	app := newWorkerApp(confServer, logger, dataData, kafkaServer, temporalServer, todoOutboxRelay)
 	return app, func() {
 		cleanup2()
 		cleanup()

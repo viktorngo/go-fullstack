@@ -36,17 +36,7 @@ service TodoService {
     };
   }
 
-  // GetTodo returns a single todo item by its id.
-  // Returns NOT_FOUND if no todo exists with the supplied id.
-  rpc GetTodo (GetTodoRequest) returns (Todo) {
-    option (google.api.http) = {
-      get: "/v1/todos/{id}"
-    };
-  }
-
-  // WatchTodos opens a server-side stream that emits a TodoEvent for every
-  // create, update, or delete that matches the supplied filter and ordering.
-  // The stream remains open until the client cancels or the server terminates it.
+  // WatchTodos streams the current page of matching todos as snapshot events.
   rpc WatchTodos (WatchTodosRequest) returns (stream TodoEvent) {
     option (google.api.http) = {
       get: "/v1/todos/watch"
@@ -80,8 +70,16 @@ service TodoService {
   // The stream stays open until either side closes it.
   rpc SyncTodos (stream SyncTodoRequest) returns (stream TodoEvent) {
     option (google.api.http) = {
-      post: "/v1/todos/sync"
-      body: "*"
+      get: "/v1/todos/sync"
+    };
+  }
+
+  // GetTodo returns a single todo item by its id.
+  // Returns NOT_FOUND if no todo exists with the supplied id.
+  // Keep this GET route after static collection routes for first-match routers.
+  rpc GetTodo (GetTodoRequest) returns (Todo) {
+    option (google.api.http) = {
+      get: "/v1/todos/{id}"
     };
   }
 }
@@ -183,8 +181,7 @@ message DeleteTodoRequest {
 // WatchTodosRequest is the input for TodoService.WatchTodos.
 // It selects which todo items the resulting event stream observes.
 message WatchTodosRequest {
-  // Optional. Maximum number of todo items returned in the initial snapshot
-  // before live events begin streaming.
+  // Optional. Maximum number of todo items returned in the snapshot.
   int32 page_size = 1;
   // Optional. Page token used to resume from a prior snapshot.
   string page_token = 2;
@@ -211,7 +208,7 @@ message SyncTodoRequest {
 // TodoEvent is a server-sent message describing a change to a todo item.
 // It is emitted by both WatchTodos and SyncTodos streams.
 message TodoEvent {
-  // The change that occurred. One of `created`, `updated`, or `deleted`.
+  // The event kind. One of `snapshot`, `created`, `updated`, or `deleted`.
   string action = 1;
   // The todo item after the change. For `deleted` events only the id field
   // is guaranteed to be populated.

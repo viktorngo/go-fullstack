@@ -2,7 +2,6 @@ package biz
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -53,7 +52,8 @@ type TodoUpdateFields struct {
 	Completed bool
 }
 
-// TodoRepo is a todo repo.
+// TodoRepo is a todo repo. Mutations atomically record the corresponding
+// change event for delivery.
 type TodoRepo interface {
 	FindByID(context.Context, uuid.UUID) (*Todo, error)
 	ListTodos(context.Context, ...ListOption) ([]*Todo, error)
@@ -103,14 +103,12 @@ func ListLimit(limit int) ListOption {
 
 // TodoUsecase is a Todo usecase.
 type TodoUsecase struct {
-	repo   TodoRepo
-	events TodoEventPublisher
-	log    *slog.Logger
+	repo TodoRepo
 }
 
 // NewTodoUsecase new a Todo usecase.
-func NewTodoUsecase(repo TodoRepo, events TodoEventPublisher, logger *slog.Logger) *TodoUsecase {
-	return &TodoUsecase{repo: repo, events: events, log: logger}
+func NewTodoUsecase(repo TodoRepo) *TodoUsecase {
+	return &TodoUsecase{repo: repo}
 }
 
 // GetTodo returns a todo by ID.
@@ -131,12 +129,7 @@ func (uc *TodoUsecase) CreateTodo(ctx context.Context, todo *Todo) (*Todo, error
 	if err := validateTodo(todo); err != nil {
 		return nil, err
 	}
-	created, err := uc.repo.CreateTodo(ctx, todo)
-	if err != nil {
-		return nil, err
-	}
-	uc.publish(ctx, TodoActionCreated, created)
-	return created, nil
+	return uc.repo.CreateTodo(ctx, todo)
 }
 
 // UpdateTodo updates a todo.
@@ -147,12 +140,7 @@ func (uc *TodoUsecase) UpdateTodo(ctx context.Context, todo *Todo, fields TodoUp
 	if err := validateTodo(todo); err != nil {
 		return nil, err
 	}
-	updated, err := uc.repo.UpdateTodo(ctx, todo, fields)
-	if err != nil {
-		return nil, err
-	}
-	uc.publish(ctx, TodoActionUpdated, updated)
-	return updated, nil
+	return uc.repo.UpdateTodo(ctx, todo, fields)
 }
 
 // DeleteTodo soft-deletes a todo.
@@ -160,28 +148,7 @@ func (uc *TodoUsecase) DeleteTodo(ctx context.Context, id uuid.UUID) error {
 	if id == uuid.Nil {
 		return ErrTodoInvalidArgument
 	}
-	if err := uc.repo.DeleteTodo(ctx, id); err != nil {
-		return err
-	}
-	uc.publish(ctx, TodoActionDeleted, &Todo{ID: id, Status: TodoStatusDeleted})
-	return nil
-}
-
-// publish emits a change event after the write has been committed.
-//
-// This is a dual write: if the process dies or the broker is unreachable
-// between the commit and the publish, the event is lost while the change is
-// kept. A failed publish is logged rather than returned, because the change is
-// already durable and failing the request would make clients retry a write
-// that succeeded. Where losing an event is not acceptable, replace this with a
-// transactional outbox: write the event in the same transaction as the change
-// and let a relay publish it.
-func (uc *TodoUsecase) publish(ctx context.Context, action TodoAction, todo *Todo) {
-	event := &TodoEvent{Action: action, Todo: todo, OccurredAt: time.Now()}
-	if err := uc.events.PublishTodoEvent(ctx, event); err != nil {
-		uc.log.ErrorContext(ctx, "publish todo event failed",
-			"action", action, "todo_id", todo.ID, "err", err)
-	}
+	return uc.repo.DeleteTodo(ctx, id)
 }
 
 func validateTodo(todo *Todo) error {

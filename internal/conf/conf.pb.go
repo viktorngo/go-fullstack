@@ -75,11 +75,15 @@ func (x *Bootstrap) GetData() *Data {
 }
 
 type Server struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Http          *Server_HTTP           `protobuf:"bytes,1,opt,name=http,proto3" json:"http,omitempty"`
-	Grpc          *Server_GRPC           `protobuf:"bytes,2,opt,name=grpc,proto3" json:"grpc,omitempty"`
-	Kafka         *Server_Kafka          `protobuf:"bytes,3,opt,name=kafka,proto3" json:"kafka,omitempty"`
-	Temporal      *Server_Temporal       `protobuf:"bytes,4,opt,name=temporal,proto3" json:"temporal,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Http     *Server_HTTP           `protobuf:"bytes,1,opt,name=http,proto3" json:"http,omitempty"`
+	Grpc     *Server_GRPC           `protobuf:"bytes,2,opt,name=grpc,proto3" json:"grpc,omitempty"`
+	Kafka    *Server_Kafka          `protobuf:"bytes,3,opt,name=kafka,proto3" json:"kafka,omitempty"`
+	Temporal *Server_Temporal       `protobuf:"bytes,4,opt,name=temporal,proto3" json:"temporal,omitempty"`
+	// Separate HTTP address for liveness and readiness probes.
+	HealthAddr string `protobuf:"bytes,5,opt,name=health_addr,json=healthAddr,proto3" json:"health_addr,omitempty"`
+	// Transport drain budget. Allow extra time for cleanup and telemetry in the pod.
+	StopTimeout   *durationpb.Duration `protobuf:"bytes,6,opt,name=stop_timeout,json=stopTimeout,proto3" json:"stop_timeout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,6 +142,20 @@ func (x *Server) GetKafka() *Server_Kafka {
 func (x *Server) GetTemporal() *Server_Temporal {
 	if x != nil {
 		return x.Temporal
+	}
+	return nil
+}
+
+func (x *Server) GetHealthAddr() string {
+	if x != nil {
+		return x.HealthAddr
+	}
+	return ""
+}
+
+func (x *Server) GetStopTimeout() *durationpb.Duration {
+	if x != nil {
+		return x.StopTimeout
 	}
 	return nil
 }
@@ -749,12 +767,15 @@ const file_conf_conf_proto_rawDesc = "" +
 	"kratos.api\x1a\x1egoogle/protobuf/duration.proto\"]\n" +
 	"\tBootstrap\x12*\n" +
 	"\x06server\x18\x01 \x01(\v2\x12.kratos.api.ServerR\x06server\x12$\n" +
-	"\x04data\x18\x02 \x01(\v2\x10.kratos.api.DataR\x04data\"\xdc\x05\n" +
+	"\x04data\x18\x02 \x01(\v2\x10.kratos.api.DataR\x04data\"\xbb\x06\n" +
 	"\x06Server\x12+\n" +
 	"\x04http\x18\x01 \x01(\v2\x17.kratos.api.Server.HTTPR\x04http\x12+\n" +
 	"\x04grpc\x18\x02 \x01(\v2\x17.kratos.api.Server.GRPCR\x04grpc\x12.\n" +
 	"\x05kafka\x18\x03 \x01(\v2\x18.kratos.api.Server.KafkaR\x05kafka\x127\n" +
-	"\btemporal\x18\x04 \x01(\v2\x1b.kratos.api.Server.TemporalR\btemporal\x1ai\n" +
+	"\btemporal\x18\x04 \x01(\v2\x1b.kratos.api.Server.TemporalR\btemporal\x12\x1f\n" +
+	"\vhealth_addr\x18\x05 \x01(\tR\n" +
+	"healthAddr\x12<\n" +
+	"\fstop_timeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\vstopTimeout\x1ai\n" +
 	"\x04HTTP\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x12\n" +
 	"\x04addr\x18\x02 \x01(\tR\x04addr\x123\n" +
@@ -835,21 +856,22 @@ var file_conf_conf_proto_depIdxs = []int32{
 	4,  // 3: kratos.api.Server.grpc:type_name -> kratos.api.Server.GRPC
 	5,  // 4: kratos.api.Server.kafka:type_name -> kratos.api.Server.Kafka
 	6,  // 5: kratos.api.Server.temporal:type_name -> kratos.api.Server.Temporal
-	7,  // 6: kratos.api.Data.database:type_name -> kratos.api.Data.Database
-	8,  // 7: kratos.api.Data.redis:type_name -> kratos.api.Data.Redis
-	9,  // 8: kratos.api.Data.kafka:type_name -> kratos.api.Data.Kafka
-	10, // 9: kratos.api.Data.temporal:type_name -> kratos.api.Data.Temporal
-	11, // 10: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
-	11, // 11: kratos.api.Server.GRPC.timeout:type_name -> google.protobuf.Duration
-	11, // 12: kratos.api.Server.Kafka.retry_backoff:type_name -> google.protobuf.Duration
-	11, // 13: kratos.api.Data.Redis.read_timeout:type_name -> google.protobuf.Duration
-	11, // 14: kratos.api.Data.Redis.write_timeout:type_name -> google.protobuf.Duration
-	11, // 15: kratos.api.Data.Temporal.reminder_delay:type_name -> google.protobuf.Duration
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	11, // 6: kratos.api.Server.stop_timeout:type_name -> google.protobuf.Duration
+	7,  // 7: kratos.api.Data.database:type_name -> kratos.api.Data.Database
+	8,  // 8: kratos.api.Data.redis:type_name -> kratos.api.Data.Redis
+	9,  // 9: kratos.api.Data.kafka:type_name -> kratos.api.Data.Kafka
+	10, // 10: kratos.api.Data.temporal:type_name -> kratos.api.Data.Temporal
+	11, // 11: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
+	11, // 12: kratos.api.Server.GRPC.timeout:type_name -> google.protobuf.Duration
+	11, // 13: kratos.api.Server.Kafka.retry_backoff:type_name -> google.protobuf.Duration
+	11, // 14: kratos.api.Data.Redis.read_timeout:type_name -> google.protobuf.Duration
+	11, // 15: kratos.api.Data.Redis.write_timeout:type_name -> google.protobuf.Duration
+	11, // 16: kratos.api.Data.Temporal.reminder_delay:type_name -> google.protobuf.Duration
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_conf_conf_proto_init() }

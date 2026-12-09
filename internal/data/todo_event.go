@@ -2,12 +2,13 @@ package data
 
 import (
 	"context"
-	"errors"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/go-kratos/kratos-layout/internal/data/ent"
 
-	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -15,45 +16,32 @@ import (
 // Header keys set on every todo event record.
 const (
 	headerContentType = "content-type"
+	headerEventID     = "event-id"
+	headerEventSeq    = "event-sequence"
 	headerEventType   = "event-type"
 	contentTypeProto  = "application/x-protobuf"
 )
 
-var errTodoEventInvalid = errors.New("todo event without todo id")
+var _ biz.TodoEventPublisher = todoOutboxWriter{}
 
-type todoEventPublisher struct {
-	data *Data
+type todoOutboxWriter struct {
+	table *ent.TodoOutboxClient
 }
 
-// NewTodoEventPublisher creates the Kafka-backed biz.TodoEventPublisher.
-func NewTodoEventPublisher(data *Data) biz.TodoEventPublisher {
-	return &todoEventPublisher{data: data}
-}
-
-// PublishTodoEvent writes the event keyed by todo id, so every change of one
-// todo lands on the same partition and is consumed in order. It waits for the
-// broker acknowledgement.
-func (p *todoEventPublisher) PublishTodoEvent(ctx context.Context, e *biz.TodoEvent) error {
-	if p.data.producer == nil {
-		return nil
-	}
-	if e == nil || e.Todo == nil {
-		return errTodoEventInvalid
-	}
+// PublishTodoEvent enqueues the Kafka record on the transaction's outbox table.
+func (p todoOutboxWriter) PublishTodoEvent(ctx context.Context, e *biz.TodoEvent) error {
 	value, err := proto.Marshal(newTodoEventMessage(e))
 	if err != nil {
 		return err
 	}
-	rec := &kgo.Record{
-		Topic: p.data.todoEventsTopic,
-		Key:   []byte(e.Todo.ID.String()),
-		Value: value,
-		Headers: []kgo.RecordHeader{
-			{Key: headerContentType, Value: []byte(contentTypeProto)},
-			{Key: headerEventType, Value: []byte("todo." + string(e.Action))},
-		},
-	}
-	return p.data.producer.ProduceSync(ctx, rec).FirstErr()
+	headers := make(propagation.MapCarrier)
+	otel.GetTextMapPropagator().Inject(ctx, headers)
+	return p.table.Create().
+		SetTodoID(e.Todo.ID).
+		SetEventType("todo." + string(e.Action)).
+		SetPayload(value).
+		SetTraceHeaders(headers).
+		Exec(ctx)
 }
 
 // newTodoEventMessage converts the DO into the record value. The schema is the

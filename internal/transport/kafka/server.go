@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-kratos/kratos-layout/internal/observability"
@@ -167,6 +168,8 @@ type Server struct {
 
 	tracer *kotel.Tracer
 
+	joined     atomic.Bool
+	client     atomic.Pointer[kgo.Client]
 	mu         sync.Mutex
 	stopping   bool
 	cancelPoll context.CancelFunc
@@ -234,9 +237,9 @@ func (s *Server) Start(ctx context.Context) error {
 		kgo.ConsumeTopics(topics...),
 		kgo.DisableAutoCommit(),
 		kgo.BlockRebalanceOnPoll(),
-		kgo.OnPartitionsAssigned(s.logPartitions("kafka: partitions assigned")),
-		kgo.OnPartitionsRevoked(s.logPartitions("kafka: partitions revoked")),
-		kgo.OnPartitionsLost(s.logPartitions("kafka: partitions lost")),
+		kgo.OnPartitionsAssigned(s.trackPartitions(true, "kafka: partitions assigned")),
+		kgo.OnPartitionsRevoked(s.trackPartitions(false, "kafka: partitions revoked")),
+		kgo.OnPartitionsLost(s.trackPartitions(false, "kafka: partitions lost")),
 		kgo.WithHooks(hooks...),
 	}
 	opts = append(opts, s.clientOpts...)
@@ -245,8 +248,10 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("kafka: new client: %w", err)
 	}
+	s.client.Store(client)
 
 	defer func() {
+		s.client.Store(nil)
 		client.AllowRebalance()
 		leaveCtx, cancel := context.WithTimeout(workCtx, shutdownTimeout)
 		defer cancel()
@@ -260,6 +265,19 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.logger.Info("kafka: consumer started", "group", s.group, "topics", topics)
 	return s.run(pollCtx, workCtx, client)
+}
+
+// Ready requires a successful group assignment, even for a member with no
+// partitions, and current connectivity to a broker.
+func (s *Server) Ready(ctx context.Context) error {
+	s.mu.Lock()
+	stopping := s.stopping
+	s.mu.Unlock()
+	cl := s.client.Load()
+	if stopping || cl == nil || !s.joined.Load() {
+		return errors.New("kafka: consumer group not ready")
+	}
+	return cl.Ping(ctx)
 }
 
 // Stop stops polling and gives the in-flight batch time to finish and commit.
@@ -454,8 +472,9 @@ func (s *Server) deadLetter(ctx context.Context, client pollClient, rec *kgo.Rec
 	return nil
 }
 
-func (s *Server) logPartitions(msg string) func(context.Context, *kgo.Client, map[string][]int32) {
+func (s *Server) trackPartitions(assigned bool, msg string) func(context.Context, *kgo.Client, map[string][]int32) {
 	return func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
+		s.joined.Store(assigned)
 		s.logger.Info(msg, "group", s.group, "partitions", partitions)
 	}
 }

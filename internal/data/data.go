@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
 
@@ -18,14 +20,15 @@ import (
 var ProviderSet = wire.NewSet(
 	NewData,
 	NewTodoRepo,
-	NewTodoEventPublisher,
+	NewTodoOutboxRelay,
 	NewTemporalClient,
 	NewTodoReminderScheduler,
 )
 
 // Data holds the long-lived storage clients shared by repos.
 type Data struct {
-	db *ent.Client
+	db     *ent.Client
+	driver *entsql.Driver
 
 	// producer is nil when no Kafka broker is configured.
 	producer        *kgo.Client
@@ -36,10 +39,11 @@ type Data struct {
 // with a cleanup function.
 func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	dc := c.GetDatabase()
-	db, err := ent.Open(dc.GetDriver(), dc.GetSource())
+	driver, err := entsql.Open(dc.GetDriver(), dc.GetSource())
 	if err != nil {
 		return nil, nil, err
 	}
+	db := ent.NewClient(ent.Driver(driver))
 	if dc.GetDebug() {
 		db = db.Debug()
 	}
@@ -57,14 +61,9 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 		db.Close()
 		return nil, nil, err
 	}
-	if producer == nil {
-		logger.Warn("data.kafka.brokers is empty: todo events will not be published")
-	}
-
 	cleanup := func() {
 		logger.Info("closing the data resources")
 		if producer != nil {
-			// Close flushes buffered records before returning.
 			producer.Close()
 		}
 		if err := db.Close(); err != nil {
@@ -73,9 +72,20 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	}
 	return &Data{
 		db:              db,
+		driver:          driver,
 		producer:        producer,
 		todoEventsTopic: c.GetKafka().GetTodoEventsTopic(),
 	}, cleanup, nil
+}
+
+// Ready checks connectivity and both tables required by a Todo write.
+func (d *Data) Ready(ctx context.Context) error {
+	empty := func(s *entsql.Selector) { s.Where(entsql.ExprP("1 = 0")) }
+	if _, err := d.db.Todo.Query().Where(empty).All(ctx); err != nil {
+		return fmt.Errorf("todo schema: %w", err)
+	}
+	_, err := d.db.TodoOutbox.Query().Where(empty).All(ctx)
+	return err
 }
 
 // newProducer builds the shared producer. franz-go defaults to acks=all and
@@ -90,6 +100,7 @@ func newProducer(c *conf.Data_Kafka) (*kgo.Client, error) {
 	client, err := kgo.NewClient(
 		kgo.SeedBrokers(c.GetBrokers()...),
 		kgo.ProducerBatchCompression(kgo.ZstdCompression(), kgo.NoCompression()),
+		kgo.RecordDeliveryTimeout(5*time.Second),
 		kgo.WithHooks(kotel.NewKotel(kotel.WithTracer(tracer)).Hooks()...),
 	)
 	if err != nil {

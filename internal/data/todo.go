@@ -2,6 +2,8 @@ package data
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
@@ -81,52 +83,74 @@ func (r *todoRepo) ListTodos(ctx context.Context, opts ...biz.ListOption) ([]*bi
 }
 
 func (r *todoRepo) CreateTodo(ctx context.Context, t *biz.Todo) (*biz.Todo, error) {
-	po, err := r.data.db.Todo.Create().
-		SetTitle(t.Title).
-		SetContent(t.Content).
-		SetCompleted(t.Completed).
-		SetStatus(biz.TodoStatusActive).
-		Save(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return toBiz(po), nil
+	return r.writeTodo(ctx, biz.TodoActionCreated, func(tx *ent.Tx) (*biz.Todo, error) {
+		po, err := tx.Todo.Create().
+			SetTitle(t.Title).
+			SetContent(t.Content).
+			SetCompleted(t.Completed).
+			SetStatus(biz.TodoStatusActive).
+			Save(ctx)
+		return toBiz(po), err
+	})
 }
 
 func (r *todoRepo) UpdateTodo(ctx context.Context, t *biz.Todo, fields biz.TodoUpdateFields) (*biz.Todo, error) {
-	// status is not updatable here: it moves only through DeleteTodo.
-	update := r.data.db.Todo.UpdateOneID(t.ID).Where(todo.StatusEQ(biz.TodoStatusActive))
-	if fields.Title {
-		update.SetTitle(t.Title)
-	}
-	if fields.Content {
-		update.SetContent(t.Content)
-	}
-	if fields.Completed {
-		update.SetCompleted(t.Completed)
-	}
-	po, err := update.Save(ctx)
-	if err != nil {
+	return r.writeTodo(ctx, biz.TodoActionUpdated, func(tx *ent.Tx) (*biz.Todo, error) {
+		// Only DeleteTodo changes status.
+		update := tx.Todo.UpdateOneID(t.ID).Where(todo.StatusEQ(biz.TodoStatusActive))
+		if fields.Title {
+			update.SetTitle(t.Title)
+		}
+		if fields.Content {
+			update.SetContent(t.Content)
+		}
+		if fields.Completed {
+			update.SetCompleted(t.Completed)
+		}
+		po, err := update.Save(ctx)
 		if ent.IsNotFound(err) {
 			return nil, biz.ErrTodoNotFound
 		}
-		return nil, err
-	}
-	return toBiz(po), nil
+		return toBiz(po), err
+	})
 }
 
 // DeleteTodo soft-deletes a todo by flipping its status to deleted. The row is
 // kept so it stays auditable, and every read path filters it out.
 func (r *todoRepo) DeleteTodo(ctx context.Context, id uuid.UUID) error {
-	affected, err := r.data.db.Todo.Update().
-		Where(todo.IDEQ(id), todo.StatusEQ(biz.TodoStatusActive)).
-		SetStatus(biz.TodoStatusDeleted).
-		Save(ctx)
+	_, err := r.writeTodo(ctx, biz.TodoActionDeleted, func(tx *ent.Tx) (*biz.Todo, error) {
+		affected, err := tx.Todo.Update().
+			Where(todo.IDEQ(id), todo.StatusEQ(biz.TodoStatusActive)).
+			SetStatus(biz.TodoStatusDeleted).
+			Save(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if affected == 0 {
+			return nil, biz.ErrTodoNotFound
+		}
+		return &biz.Todo{ID: id, Status: biz.TodoStatusDeleted}, nil
+	})
+	return err
+}
+
+func (r *todoRepo) writeTodo(ctx context.Context, action biz.TodoAction, write func(*ent.Tx) (*biz.Todo, error)) (*biz.Todo, error) {
+	tx, err := r.data.db.Tx(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if affected == 0 {
-		return biz.ErrTodoNotFound
+	defer tx.Rollback()
+
+	updated, err := write(tx)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	publisher := todoOutboxWriter{table: tx.TodoOutbox}
+	if err := publisher.PublishTodoEvent(ctx, &biz.TodoEvent{Action: action, Todo: updated, OccurredAt: time.Now()}); err != nil {
+		return nil, fmt.Errorf("enqueue todo event: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit todo and outbox event: %w", err)
+	}
+	return updated, nil
 }

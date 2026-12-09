@@ -1,0 +1,61 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: todo-outbox-001-
+  labels:
+    app.kubernetes.io/name: todo-service
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: todo-service
+        app.kubernetes.io/component: migration
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: mysql:8.4
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mysql_cli() { mysql --defaults-extra-file=/run/mysql/client.cnf --connect-timeout=5 "$@"; }
+              mysql_cli -e 'SELECT id FROM todos WHERE 1 = 0'
+              mysql_cli < /migration/001_create_todo_outbox.sql
+              mysql_cli -e 'SELECT id, event_id, todo_id, event_type, payload, trace_headers, available_at FROM todo_outbox WHERE 1 = 0'
+              echo 'Outbox migration 001 completed'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: sql
+              mountPath: /migration
+              readOnly: true
+            - name: mysql
+              mountPath: /run/mysql
+              readOnly: true
+      volumes:
+        - name: sql
+          configMap:
+            name: todo-outbox-001-sql
+        - name: mysql
+          secret:
+            secretName: todo-migration-db

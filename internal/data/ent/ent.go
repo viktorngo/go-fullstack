@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
+	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -73,7 +74,8 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			todo.Table: todo.ValidColumn,
+			todo.Table:       todo.ValidColumn,
+			todooutbox.Table: todooutbox.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

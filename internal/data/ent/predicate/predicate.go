@@ -8,3 +8,6 @@ import (
 
 // Todo is the predicate function for todo builders.
 type Todo func(*sql.Selector)
+
+// TodoOutbox is the predicate function for todooutbox builders.
+type TodoOutbox func(*sql.Selector)

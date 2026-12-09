@@ -8,7 +8,7 @@ Use this repository as a starting point for a new service. The included sample
 resource is only reference code for API shape, layering, code generation, and
 testing. Replace it with your own domain model when creating a real project.
 
-Requires Go 1.27.1 or later.
+Requires Go 1.27.4 or later.
 
 ## Create a New Project
 
@@ -123,6 +123,36 @@ Default local ports are configured in `configs/config.yaml`:
 
 - HTTP: `0.0.0.0:8000`
 - gRPC: `0.0.0.0:9000`
+- Health: `0.0.0.0:8081` for both modes. Set a different `KRATOS_HEALTH_ADDR`
+  for one mode when running both on the same host.
+
+### Readiness, shutdown, and outbox deployment
+
+Use the health port for Kubernetes HTTP probes. `/livez` checks that the
+process responds. `/readyz` checks the Todo and outbox schemas in MySQL. Worker mode
+also checks Kafka group assignment, broker connectivity, and Temporal.
+
+On SIGTERM, readiness changes to unavailable and the transports drain within
+`server.stop_timeout` (15 seconds by default). HTTP WebSockets are closed
+and their handler contexts canceled. Allow at least 25 seconds for pod
+termination with the default configuration, including teardown and telemetry
+flush. Compose uses the same grace period.
+
+Apply [the outbox migration](deploy/migrations/001_create_todo_outbox.sql)
+to the existing MySQL 8+ schema before deploying the new API or worker.
+Disable `data.database.auto_migrate` and `data.database.debug` in production.
+API writes commit the Todo and its event in one transaction. The worker
+publishes the pending event to Kafka and deletes the row after acknowledgement.
+When Kafka is unavailable, writes still queue events durably if MySQL is ready.
+Delivery is at-least-once. The `event-id` record header stays the same on
+retries, the key is still the Todo ID, and the `event-sequence` header
+records the outbox order. Pending records for a Todo are claimed in order.
+Consumers must tolerate duplicates, including a late retry of an older event.
+
+## Kubernetes
+
+The [Kubernetes deployment guide](deploy/kubernetes/README.md) covers
+the migration Job, API and worker Deployments, and the rolling-update test.
 
 ## Docker
 
@@ -144,7 +174,7 @@ Grafana URL even when a test fails. On macOS or a Linux desktop with `xdg-open`,
 it also opens the dashboard in your browser.
 
 The test sends a W3C `traceparent` with each HTTP or gRPC request. A valid
-`CreateTodo` publishes to Kafka and triggers a Temporal reminder after two
+`CreateTodo` is relayed from the outbox to Kafka and triggers a Temporal reminder after two
 seconds. The test checks the parent chain in Tempo and matches each API, Kafka,
 and Temporal activity span to its Loki log and Prometheus exemplar. It also
 checks that an HTTP request with an empty title produces an error log and

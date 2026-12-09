@@ -1,6 +1,9 @@
 package server
 
 import (
+	"context"
+	"errors"
+
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/observability"
@@ -14,9 +17,22 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+type HTTPServer struct {
+	*http.Server
+	streams *webSockets
+}
+
 // NewHTTPServer new an HTTP server.
-func NewHTTPServer(c *conf.Server, todo *service.TodoService) *http.Server {
+func NewHTTPServer(c *conf.Server, todo *service.TodoService) *HTTPServer {
+	srv := newHTTPServer(c)
+	srv.registerTodo(todo)
+	return srv
+}
+
+func newHTTPServer(c *conf.Server) *HTTPServer {
+	streams := newWebSockets()
 	var opts = []http.ServerOption{
+		http.Filter(streams.track),
 		http.Middleware(
 			// Starts the server span (continuing any incoming traceparent);
 			// its context flows into usecases and on to Kafka and Temporal.
@@ -42,7 +58,26 @@ func NewHTTPServer(c *conf.Server, todo *service.TodoService) *http.Server {
 	if c.Http.Timeout != nil {
 		opts = append(opts, http.Timeout(c.Http.Timeout.AsDuration()))
 	}
-	srv := http.NewServer(opts...)
-	v1.RegisterTodoServiceHTTPServer(srv, todo)
-	return srv
+	return &HTTPServer{Server: http.NewServer(opts...), streams: streams}
+}
+
+func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {
+	v1.RegisterTodoServiceHTTPServer(s.Server, httpTodoService{TodoServiceHTTPServer: todo, closing: s.streams.ctx})
+}
+
+func (s *HTTPServer) Stop(ctx context.Context) error {
+	// net/http shutdown does not own the connections hijacked by WebSocket handlers.
+	s.streams.drain()
+	err := s.Server.Stop(ctx)
+	select {
+	case <-s.streams.done:
+		return err
+	case <-ctx.Done():
+		select {
+		case <-s.streams.done:
+			return err
+		default:
+			return errors.Join(err, ctx.Err())
+		}
+	}
 }

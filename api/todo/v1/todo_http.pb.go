@@ -37,6 +37,7 @@ type TodoServiceHTTPServer interface {
 	DeleteTodo(context.Context, *DeleteTodoRequest) (*emptypb.Empty, error)
 	// GetTodo GetTodo returns a single todo item by its id.
 	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// Keep this GET route after static collection routes for first-match routers.
 	GetTodo(context.Context, *GetTodoRequest) (*Todo, error)
 	// ListTodos ListTodos returns a page of todo items, optionally filtered and ordered.
 	// Use the next_page_token from TodoSet to retrieve subsequent pages.
@@ -53,9 +54,7 @@ type TodoServiceHTTPServer interface {
 	// Returns NOT_FOUND if the target todo does not exist, or
 	// INVALID_ARGUMENT if update_mask references unknown fields.
 	UpdateTodo(context.Context, *UpdateTodoRequest) (*Todo, error)
-	// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-	// create, update, or delete that matches the supplied filter and ordering.
-	// The stream remains open until the client cancels or the server terminates it.
+	// WatchTodos WatchTodos streams the current page of matching todos as snapshot events.
 	WatchTodos(*WatchTodosRequest, TodoService_WatchTodosServer) error
 }
 
@@ -63,11 +62,11 @@ func RegisterTodoServiceHTTPServer(s *http.Server, srv TodoServiceHTTPServer) {
 	r := s.Route("/")
 	r.Handle("POST", "/v1/todos/create", _TodoService_CreateTodo0_HTTP_Handler(srv))
 	r.Handle("GET", "/v1/todos/list", _TodoService_ListTodos0_HTTP_Handler(srv))
-	r.Handle("GET", "/v1/todos/{id}", _TodoService_GetTodo0_HTTP_Handler(srv))
 	r.Handle("GET", "/v1/todos/watch", _TodoService_WatchTodos0_HTTP_Handler(srv))
 	r.Handle("PUT", "/v1/todos/update", _TodoService_UpdateTodo0_HTTP_Handler(srv))
 	r.Handle("DELETE", "/v1/todos/{id}", _TodoService_DeleteTodo0_HTTP_Handler(srv))
 	r.Handle("GET", "/v1/todos/sync", _TodoService_SyncTodos0_HTTP_Handler(srv))
+	r.Handle("GET", "/v1/todos/{id}", _TodoService_GetTodo0_HTTP_Handler(srv))
 }
 
 type TodoService_SyncTodosHTTPServer struct {
@@ -130,28 +129,6 @@ func _TodoService_ListTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx ht
 			return err
 		}
 		reply := out.(*TodoSet)
-		return ctx.Result(200, reply)
-	}
-}
-
-func _TodoService_GetTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
-	return func(ctx http.Context) error {
-		var in GetTodoRequest
-		if err := ctx.BindQuery(&in); err != nil {
-			return err
-		}
-		if err := ctx.BindVars(&in); err != nil {
-			return err
-		}
-		http.SetOperation(ctx, OperationTodoServiceGetTodo)
-		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.GetTodo(ctx, req.(*GetTodoRequest))
-		})
-		out, err := h(ctx, &in)
-		if err != nil {
-			return err
-		}
-		reply := out.(*Todo)
 		return ctx.Result(200, reply)
 	}
 }
@@ -233,6 +210,28 @@ func _TodoService_SyncTodos0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx ht
 	}
 }
 
+func _TodoService_GetTodo0_HTTP_Handler(srv TodoServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetTodoRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationTodoServiceGetTodo)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetTodo(ctx, req.(*GetTodoRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*Todo)
+		return ctx.Result(200, reply)
+	}
+}
+
 type TodoServiceHTTPClient interface {
 	// CreateTodo CreateTodo creates a new todo item and returns the persisted record
 	// with the server-assigned id, created_at, and updated_at populated.
@@ -244,6 +243,7 @@ type TodoServiceHTTPClient interface {
 	DeleteTodo(ctx context.Context, req *DeleteTodoRequest, opts ...http.CallOption) (rsp *emptypb.Empty, err error)
 	// GetTodo GetTodo returns a single todo item by its id.
 	// Returns NOT_FOUND if no todo exists with the supplied id.
+	// Keep this GET route after static collection routes for first-match routers.
 	GetTodo(ctx context.Context, req *GetTodoRequest, opts ...http.CallOption) (rsp *Todo, err error)
 	// ListTodos ListTodos returns a page of todo items, optionally filtered and ordered.
 	// Use the next_page_token from TodoSet to retrieve subsequent pages.
@@ -260,9 +260,7 @@ type TodoServiceHTTPClient interface {
 	// Returns NOT_FOUND if the target todo does not exist, or
 	// INVALID_ARGUMENT if update_mask references unknown fields.
 	UpdateTodo(ctx context.Context, req *UpdateTodoRequest, opts ...http.CallOption) (rsp *Todo, err error)
-	// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-	// create, update, or delete that matches the supplied filter and ordering.
-	// The stream remains open until the client cancels or the server terminates it.
+	// WatchTodos WatchTodos streams the current page of matching todos as snapshot events.
 	WatchTodos(ctx context.Context, req *WatchTodosRequest, opts ...http.CallOption) (TodoService_WatchTodosClient, error)
 }
 
@@ -287,7 +285,7 @@ func (x *TodoService_SyncTodosHTTPClient) open(m *SyncTodoRequest) error {
 		return nil
 	}
 	opts := x.opts
-	path := http.BuildPath(x.pattern, m)
+	path := http.BuildPath(x.pattern, m, http.WithQueryParams())
 	stream, err := x.cc.WebSocket(x.ctx, path, opts...)
 	if err != nil {
 		return err
@@ -373,6 +371,7 @@ func (c *TodoServiceHTTPClientImpl) DeleteTodo(ctx context.Context, in *DeleteTo
 
 // GetTodo GetTodo returns a single todo item by its id.
 // Returns NOT_FOUND if no todo exists with the supplied id.
+// Keep this GET route after static collection routes for first-match routers.
 func (c *TodoServiceHTTPClientImpl) GetTodo(ctx context.Context, in *GetTodoRequest, opts ...http.CallOption) (*Todo, error) {
 	var out Todo
 	pattern := "/v1/todos/{id}"
@@ -445,9 +444,7 @@ func (c *TodoServiceHTTPClientImpl) UpdateTodo(ctx context.Context, in *UpdateTo
 	return &out, nil
 }
 
-// WatchTodos WatchTodos opens a server-side stream that emits a TodoEvent for every
-// create, update, or delete that matches the supplied filter and ordering.
-// The stream remains open until the client cancels or the server terminates it.
+// WatchTodos WatchTodos streams the current page of matching todos as snapshot events.
 func (c *TodoServiceHTTPClientImpl) WatchTodos(ctx context.Context, in *WatchTodosRequest, opts ...http.CallOption) (TodoService_WatchTodosClient, error) {
 	pattern := "/v1/todos/watch"
 	path := http.BuildPath(pattern, in, http.WithQueryParams())

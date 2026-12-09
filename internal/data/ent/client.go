@@ -16,6 +16,7 @@ import (
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
+	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 )
 
 // Client is the client that holds all ent builders.
@@ -25,6 +26,8 @@ type Client struct {
 	Schema *migrate.Schema
 	// Todo is the client for interacting with the Todo builders.
 	Todo *TodoClient
+	// TodoOutbox is the client for interacting with the TodoOutbox builders.
+	TodoOutbox *TodoOutboxClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -37,6 +40,7 @@ func NewClient(opts ...Option) *Client {
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.Todo = NewTodoClient(c.config)
+	c.TodoOutbox = NewTodoOutboxClient(c.config)
 }
 
 type (
@@ -127,9 +131,10 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:    ctx,
-		config: cfg,
-		Todo:   NewTodoClient(cfg),
+		ctx:        ctx,
+		config:     cfg,
+		Todo:       NewTodoClient(cfg),
+		TodoOutbox: NewTodoOutboxClient(cfg),
 	}, nil
 }
 
@@ -147,9 +152,10 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:    ctx,
-		config: cfg,
-		Todo:   NewTodoClient(cfg),
+		ctx:        ctx,
+		config:     cfg,
+		Todo:       NewTodoClient(cfg),
+		TodoOutbox: NewTodoOutboxClient(cfg),
 	}, nil
 }
 
@@ -179,12 +185,14 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	c.Todo.Use(hooks...)
+	c.TodoOutbox.Use(hooks...)
 }
 
 // Intercept adds the query interceptors to all the entity clients.
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	c.Todo.Intercept(interceptors...)
+	c.TodoOutbox.Intercept(interceptors...)
 }
 
 // Mutate implements the ent.Mutator interface.
@@ -192,6 +200,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
 	case *TodoMutation:
 		return c.Todo.mutate(ctx, m)
+	case *TodoOutboxMutation:
+		return c.TodoOutbox.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -330,12 +340,145 @@ func (c *TodoClient) mutate(ctx context.Context, m *TodoMutation) (Value, error)
 	}
 }
 
+// TodoOutboxClient is a client for the TodoOutbox schema.
+type TodoOutboxClient struct {
+	config
+}
+
+// NewTodoOutboxClient returns a client for the TodoOutbox from the given config.
+func NewTodoOutboxClient(c config) *TodoOutboxClient {
+	return &TodoOutboxClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `todooutbox.Hooks(f(g(h())))`.
+func (c *TodoOutboxClient) Use(hooks ...Hook) {
+	c.hooks.TodoOutbox = append(c.hooks.TodoOutbox, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `todooutbox.Intercept(f(g(h())))`.
+func (c *TodoOutboxClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TodoOutbox = append(c.inters.TodoOutbox, interceptors...)
+}
+
+// Create returns a builder for creating a TodoOutbox entity.
+func (c *TodoOutboxClient) Create() *TodoOutboxCreate {
+	mutation := newTodoOutboxMutation(c.config, OpCreate)
+	return &TodoOutboxCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TodoOutbox entities.
+func (c *TodoOutboxClient) CreateBulk(builders ...*TodoOutboxCreate) *TodoOutboxCreateBulk {
+	return &TodoOutboxCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TodoOutboxClient) MapCreateBulk(slice any, setFunc func(*TodoOutboxCreate, int)) *TodoOutboxCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TodoOutboxCreateBulk{err: fmt.Errorf("calling to TodoOutboxClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TodoOutboxCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TodoOutboxCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TodoOutbox.
+func (c *TodoOutboxClient) Update() *TodoOutboxUpdate {
+	mutation := newTodoOutboxMutation(c.config, OpUpdate)
+	return &TodoOutboxUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TodoOutboxClient) UpdateOne(_m *TodoOutbox) *TodoOutboxUpdateOne {
+	mutation := newTodoOutboxMutation(c.config, OpUpdateOne, withTodoOutbox(_m))
+	return &TodoOutboxUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TodoOutboxClient) UpdateOneID(id int64) *TodoOutboxUpdateOne {
+	mutation := newTodoOutboxMutation(c.config, OpUpdateOne, withTodoOutboxID(id))
+	return &TodoOutboxUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TodoOutbox.
+func (c *TodoOutboxClient) Delete() *TodoOutboxDelete {
+	mutation := newTodoOutboxMutation(c.config, OpDelete)
+	return &TodoOutboxDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TodoOutboxClient) DeleteOne(_m *TodoOutbox) *TodoOutboxDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TodoOutboxClient) DeleteOneID(id int64) *TodoOutboxDeleteOne {
+	builder := c.Delete().Where(todooutbox.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TodoOutboxDeleteOne{builder}
+}
+
+// Query returns a query builder for TodoOutbox.
+func (c *TodoOutboxClient) Query() *TodoOutboxQuery {
+	return &TodoOutboxQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTodoOutbox},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TodoOutbox entity by its id.
+func (c *TodoOutboxClient) Get(ctx context.Context, id int64) (*TodoOutbox, error) {
+	return c.Query().Where(todooutbox.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TodoOutboxClient) GetX(ctx context.Context, id int64) *TodoOutbox {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *TodoOutboxClient) Hooks() []Hook {
+	return c.hooks.TodoOutbox
+}
+
+// Interceptors returns the client interceptors.
+func (c *TodoOutboxClient) Interceptors() []Interceptor {
+	return c.inters.TodoOutbox
+}
+
+func (c *TodoOutboxClient) mutate(ctx context.Context, m *TodoOutboxMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TodoOutboxCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TodoOutboxUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TodoOutboxUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TodoOutboxDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TodoOutbox mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Todo []ent.Hook
+		Todo, TodoOutbox []ent.Hook
 	}
 	inters struct {
-		Todo []ent.Interceptor
+		Todo, TodoOutbox []ent.Interceptor
 	}
 )

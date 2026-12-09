@@ -35,7 +35,7 @@ type TodoEvent struct {
 	OccurredAt time.Time
 }
 
-// TodoEventPublisher publishes todo change events to the event stream.
+// TodoEventPublisher records a change event for durable delivery.
 type TodoEventPublisher interface {
 	PublishTodoEvent(context.Context, *TodoEvent) error
 }

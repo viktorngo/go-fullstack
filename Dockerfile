@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM golang:1.27.1 AS builder
+FROM golang:1.27.4 AS builder
 
 ARG GOPROXY=https://proxy.golang.org,direct
 ENV GOPROXY=${GOPROXY}
@@ -31,7 +31,7 @@ RUN mkdir -p /data/conf && chown -R appuser:appuser /data/conf
 
 USER appuser
 
-EXPOSE 8000 9000
+EXPOSE 8000 8081 9000
 
 # API by default; the worker deployment runs: ./server worker -conf /data/conf
 CMD ["./server", "-conf", "/data/conf"]

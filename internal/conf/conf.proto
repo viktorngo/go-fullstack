@@ -46,6 +46,10 @@ message Server {
   GRPC grpc = 2;
   Kafka kafka = 3;
   Temporal temporal = 4;
+  // Separate HTTP address for liveness and readiness probes.
+  string health_addr = 5;
+  // Transport drain budget. Allow extra time for cleanup and telemetry in the pod.
+  google.protobuf.Duration stop_timeout = 6;
 }
 
 message Data {

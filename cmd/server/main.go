@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/go-kratos/kratos-layout/internal/data"
+	"github.com/go-kratos/kratos-layout/internal/server"
 	"github.com/go-kratos/kratos-layout/internal/transport/kafka"
 	"github.com/go-kratos/kratos-layout/internal/transport/temporal"
 
@@ -30,7 +32,6 @@ import (
 	"github.com/go-kratos/kratos/v3/log"
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
-	"github.com/go-kratos/kratos/v3/transport/http"
 
 	_ "go.uber.org/automaxprocs"
 )
@@ -119,23 +120,34 @@ func loadConfig(path string) (*conf.Bootstrap, func()) {
 	return &bc, func() { c.Close() }
 }
 
-func newApp(logger *slog.Logger, servers ...transport.Server) *kratos.App {
+func newApp(c *conf.Server, logger *slog.Logger, health *server.HealthServer, servers ...transport.Server) *kratos.App {
+	stopTimeout := c.GetStopTimeout().AsDuration()
+	if stopTimeout <= 0 {
+		stopTimeout = 15 * time.Second
+	}
 	return kratos.New(
 		kratos.ID(id),
 		kratos.Name(Name),
 		kratos.Version(Version),
 		kratos.Metadata(map[string]string{}),
 		kratos.Logger(logger),
-		kratos.Server(servers...),
+		kratos.StopTimeout(stopTimeout),
+		kratos.BeforeStop(func(context.Context) error {
+			health.BeginDrain()
+			return nil
+		}),
+		kratos.Server(append(servers, health)...),
 	)
 }
 
 // newAPIApp is the root provider of the api injector.
-func newAPIApp(logger *slog.Logger, gs *grpc.Server, hs *http.Server) *kratos.App {
-	return newApp(logger, gs, hs)
+func newAPIApp(c *conf.Server, logger *slog.Logger, d *data.Data, gs *grpc.Server, hs *server.HTTPServer) *kratos.App {
+	health := server.NewHealthServer(c.GetHealthAddr(), d.Ready)
+	return newApp(c, logger, health, gs, hs)
 }
 
 // newWorkerApp is the root provider of the worker injector.
-func newWorkerApp(logger *slog.Logger, ks *kafka.Server, ts *temporal.Server) *kratos.App {
-	return newApp(logger, ks, ts)
+func newWorkerApp(c *conf.Server, logger *slog.Logger, d *data.Data, ks *kafka.Server, ts *temporal.Server, relay *data.TodoOutboxRelay) *kratos.App {
+	health := server.NewHealthServer(c.GetHealthAddr(), d.Ready, ks.Ready, ts.Ready, relay.Ready)
+	return newApp(c, logger, health, ks, ts, relay)
 }
