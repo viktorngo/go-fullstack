@@ -1,0 +1,2 @@
+server:
+  stop_timeout: 15s

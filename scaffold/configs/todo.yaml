@@ -1,0 +1,5 @@
+data:
+  database:
+    driver: mysql
+    source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=Local&charset=utf8mb4}
+    auto_migrate: true

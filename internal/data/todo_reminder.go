@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/go-kratos/kratos-layout/internal/biz"
@@ -15,6 +16,19 @@ import (
 )
 
 const defaultReminderDelay = 24 * time.Hour
+
+// NewOptionalTodoReminderScheduler enables workflow starters when Temporal
+// has been configured alongside the consumer.
+func NewOptionalTodoReminderScheduler(c *conf.Data, logger *slog.Logger) (biz.TodoReminderScheduler, func(), error) {
+	if c.GetTemporal().GetTaskQueue() == "" {
+		return nil, func() {}, nil
+	}
+	tc, cleanup, err := NewTemporalClient(c, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	return NewTodoReminderScheduler(c, tc), cleanup, nil
+}
 
 type todoReminderScheduler struct {
 	client    client.Client

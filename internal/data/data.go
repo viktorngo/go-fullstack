@@ -11,18 +11,8 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/data/ent"
 
 	_ "github.com/go-sql-driver/mysql"
-	"github.com/google/wire"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/plugin/kotel"
-)
-
-// ProviderSet is data providers.
-var ProviderSet = wire.NewSet(
-	NewData,
-	NewTodoRepo,
-	NewTodoOutboxRelay,
-	NewTemporalClient,
-	NewTodoReminderScheduler,
 )
 
 // Data holds the long-lived storage clients shared by repos.

@@ -1,0 +1,208 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-kratos/kratos-layout"
+	"golang.org/x/mod/modfile"
+)
+
+const templateModule = "github.com/go-kratos/kratos-layout"
+
+type component struct {
+	name, description string
+	files             []string
+}
+
+var catalog = []component{
+	{"rest", "REST API", []string{
+		"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
+	}},
+	{"grpc", "gRPC API", []string{
+		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
+	}},
+	{"consumer", "Kafka consumer and outbox relay", []string{
+		"scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
+		"internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
+		"internal/transport/kafka", "deploy/migrations",
+	}},
+	{"worker", "Temporal worker", []string{
+		"scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
+	}},
+	{"cronjob", "One-shot scheduled job", []string{"internal/biz/maintenance.go"}},
+	{"frontend", "Web frontend", []string{"internal/server/frontend.go", "internal/server/frontend"}},
+}
+
+var base = []string{
+	".gitignore", ".dockerignore", "LICENSE", "scaffold/README.md", "scaffold/Dockerfile", "scaffold/Makefile",
+	"scaffold/configs/config.yaml", "scaffold/buf.yaml", "buf.gen.config.yaml",
+	"cmd/server/main.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
+	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
+}
+
+var todo = []string{
+	"buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
+	"scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
+	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
+	"internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go",
+	"internal/service/todo.go", "internal/service/todo_test.go",
+}
+
+func sourcePaths(names []string) []string {
+	var files []string
+	hasTodo, hasTemporal := false, false
+	for _, item := range catalog {
+		if !slices.Contains(names, item.name) {
+			continue
+		}
+		files = append(files, item.files...)
+		files = append(files, "cmd/server/components/"+item.name)
+		switch item.name {
+		case "consumer", "worker":
+			hasTemporal = true
+			hasTodo = true
+		case "rest", "grpc":
+			hasTodo = true
+		}
+	}
+	if hasTodo {
+		files = append(files, todo...)
+	}
+	if hasTemporal {
+		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
+	}
+	return files
+}
+
+func render(files []string, names []string, module string) (map[string][]byte, error) {
+	result := make(map[string][]byte)
+	for _, source := range files {
+		err := fs.WalkDir(boilerplate.Files, source, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			content, err := boilerplate.Files.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			target := strings.TrimPrefix(name, "scaffold/")
+			switch {
+			case target == "README.md":
+				content = bytes.ReplaceAll(content, []byte("{{MODULE}}"), []byte(module))
+			case target == "cmd/server/telemetry.go":
+				content = bytes.ReplaceAll(content, []byte(`"todo-service"`), []byte(strconv.Quote(path.Base(module))))
+			case strings.HasSuffix(target, ".go"), strings.HasSuffix(target, ".proto"):
+				content = bytes.ReplaceAll(content, []byte(templateModule+"/"), []byte(module+"/"))
+			}
+			result[target] = content
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	for _, name := range names {
+		file := fmt.Sprintf(`package main
+
+import (
+	"log/slog"
+
+	component "%s/cmd/server/components/%s"
+	"%s/internal/conf"
+	"github.com/go-kratos/kratos/v3"
+)
+
+func init() {
+	modes[%q] = func(c *conf.Server, d *conf.Data, logger *slog.Logger) (*kratos.App, func(), error) {
+		return component.Build(c, d, logger, newApp)
+	}
+}
+`, module, name, module, name)
+		result["cmd/server/"+name+"_mode.go"] = []byte(file)
+	}
+	return result, nil
+}
+
+// generateProtos regenerates descriptors from the renamed sources in a private
+// directory. It never executes the generated project's own Makefile.
+func generateProtos(dir string, files map[string][]byte, config, api bool) error {
+	if !config && !api {
+		return nil
+	}
+	if _, present := files["Makefile"]; !present {
+		data, err := boilerplate.Files.ReadFile("scaffold/Makefile")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "Makefile"), data, 0644); err != nil {
+			return err
+		}
+	}
+	args := []string{}
+	var generated []string
+	if config {
+		args = append(args, "config")
+		generated = append(generated, "internal/conf/conf.pb.go")
+	}
+	if api {
+		args = append(args, "api")
+		generated = append(generated,
+			"api/todo/v1/error_reason.pb.go", "api/todo/v1/todo.pb.go", "api/todo/v1/todo_grpc.pb.go",
+			"api/todo/v1/todo_http.pb.go", "openapi.yaml",
+		)
+	}
+	cmd := exec.Command("make", args...)
+	cmd.Dir = dir
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("generate protobufs (GNU Make, Buf and Go required): %w\n%s", err, output)
+	}
+	for _, name := range generated {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		files[name] = data
+	}
+	return nil
+}
+
+func writeStage(dir string, files map[string][]byte) error {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		target := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, files[name], 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func pinnedMod() (*modfile.File, []byte, error) {
+	content, err := boilerplate.Files.ReadFile("go.mod")
+	if err != nil {
+		return nil, nil, err
+	}
+	mod, err := modfile.Parse("template/go.mod", content, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := mod.DropRequire("golang.org/x/term"); err != nil {
+		return nil, nil, err
+	}
+	mod.Cleanup()
+	sum, err := boilerplate.Files.ReadFile("go.sum")
+	return mod, sum, err
+}

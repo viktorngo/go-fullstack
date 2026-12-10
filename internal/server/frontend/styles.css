@@ -1,0 +1,19 @@
+:root {
+  font: 1rem/1.5 system-ui, sans-serif;
+  color: #1b2925;
+  background: #f0f5f1;
+}
+main {
+  max-width: 36rem;
+  margin: clamp(1rem, 8vw, 5rem) auto;
+  padding: 2rem;
+  background: #fff;
+  border-radius: 1rem;
+}
+h1 { margin-top: 0; }
+.field { display: flex; gap: .5rem; }
+input, button { font: inherit; padding: .65rem; border-radius: .35rem; }
+input { min-width: 0; flex: 1; border: 1px solid #627570; }
+button { background: #195143; color: #fff; border: 1px solid #195143; }
+button:disabled { opacity: .65; }
+li { margin-block: .5rem; overflow-wrap: anywhere; }

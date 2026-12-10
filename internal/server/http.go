@@ -49,14 +49,15 @@ func newHTTPServer(c *conf.Server) *HTTPServer {
 			}),
 		),
 	}
-	if c.Http.Network != "" {
-		opts = append(opts, http.Network(c.Http.Network))
+	settings := c.GetHttp()
+	if settings.GetNetwork() != "" {
+		opts = append(opts, http.Network(settings.GetNetwork()))
 	}
-	if c.Http.Addr != "" {
-		opts = append(opts, http.Address(c.Http.Addr))
+	if settings.GetAddr() != "" {
+		opts = append(opts, http.Address(settings.GetAddr()))
 	}
-	if c.Http.Timeout != nil {
-		opts = append(opts, http.Timeout(c.Http.Timeout.AsDuration()))
+	if settings.GetTimeout() != nil {
+		opts = append(opts, http.Timeout(settings.GetTimeout().AsDuration()))
 	}
 	return &HTTPServer{Server: http.NewServer(opts...), streams: streams}
 }

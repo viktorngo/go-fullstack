@@ -23,6 +23,11 @@ api:
 build:
 	mkdir -p bin/ && go build -ldflags "-X main.Version=$(VERSION)" -o ./bin/ ./...
 
+.PHONY: cli
+# build the project boilerplate CLI
+cli:
+	mkdir -p bin/ && go build -o bin/boilerplate ./cmd/boilerplate
+
 .PHONY: generate
 # generate
 generate:

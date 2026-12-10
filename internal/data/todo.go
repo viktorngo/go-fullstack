@@ -32,12 +32,18 @@ func toBiz(po *ent.Todo) *biz.Todo {
 }
 
 type todoRepo struct {
-	data *Data
+	data   *Data
+	outbox bool
 }
 
 // NewTodoRepo creates a new TodoRepo instance.
 func NewTodoRepo(data *Data) biz.TodoRepo {
-	return &todoRepo{data: data}
+	return &todoRepo{data: data, outbox: true}
+}
+
+// NewConfiguredTodoRepo enables the outbox when a Kafka topic is configured.
+func NewConfiguredTodoRepo(data *Data) biz.TodoRepo {
+	return &todoRepo{data: data, outbox: data.todoEventsTopic != ""}
 }
 
 func (r *todoRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Todo, error) {
@@ -154,12 +160,14 @@ func (r *todoRepo) writeTodo(ctx context.Context, action biz.TodoAction, write f
 	if err != nil {
 		return nil, err
 	}
-	publisher := todoOutboxWriter{table: tx.TodoOutbox}
-	if err := publisher.PublishTodoEvent(ctx, &biz.TodoEvent{Action: action, Todo: updated, OccurredAt: time.Now()}); err != nil {
-		return nil, fmt.Errorf("enqueue todo event: %w", err)
+	if r.outbox {
+		publisher := todoOutboxWriter{table: tx.TodoOutbox}
+		if err := publisher.PublishTodoEvent(ctx, &biz.TodoEvent{Action: action, Todo: updated, OccurredAt: time.Now()}); err != nil {
+			return nil, fmt.Errorf("enqueue todo event: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit todo and outbox event: %w", err)
+		return nil, fmt.Errorf("commit todo transaction: %w", err)
 	}
 	return updated, nil
 }

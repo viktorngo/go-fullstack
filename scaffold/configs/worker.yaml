@@ -1,0 +1,9 @@
+server:
+  temporal:
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+data:
+  temporal:
+    host_port: ${TEMPORAL_HOST_PORT:127.0.0.1:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+    reminder_delay: ${TODO_REMINDER_DELAY:86400s}

@@ -60,6 +60,11 @@ func NewTodoEventUsecase(repo TodoRepo, scheduler TodoReminderScheduler, logger 
 	return &TodoEventUsecase{repo: repo, scheduler: scheduler, log: logger}
 }
 
+// NewTodoReminderUsecase builds the workflow side without a workflow starter.
+func NewTodoReminderUsecase(repo TodoRepo, logger *slog.Logger) *TodoEventUsecase {
+	return NewTodoEventUsecase(repo, nil, logger)
+}
+
 // HandleTodoEvent applies the side effects of a change event. A newly created,
 // unfinished todo gets a reminder scheduled.
 func (uc *TodoEventUsecase) HandleTodoEvent(ctx context.Context, event *TodoEvent) error {
@@ -68,7 +73,7 @@ func (uc *TodoEventUsecase) HandleTodoEvent(ctx context.Context, event *TodoEven
 	}
 	switch event.Action {
 	case TodoActionCreated:
-		if event.Todo.Completed {
+		if event.Todo.Completed || uc.scheduler == nil {
 			return nil
 		}
 		return uc.scheduler.ScheduleTodoReminder(ctx, event.Todo.ID)

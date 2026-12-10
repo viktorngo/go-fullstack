@@ -12,23 +12,45 @@ Requires Go 1.27.4 or later.
 
 ## Create a New Project
 
-1. Copy or generate a repository from this template.
-2. Update the Go module path:
+Build or install the CLI from this repository with Go 1.27.4 or later. Project
+generation also uses Make and [Buf](https://buf.build/docs/installation/) to
+generate protobuf bindings with your module path. Go downloads the pinned
+generator plugins on first use.
 
 ```bash
-go mod edit -module github.com/your-org/your-service
+go install ./cmd/boilerplate
+boilerplate new my-service --module github.com/your-org/my-service
 ```
 
-3. Replace existing import paths that reference this template module.
-4. Rename the command, service metadata, and sample API package to match your
-   service.
-5. Replace the sample CRUD resource with your own resource.
-6. Regenerate code and verify the project:
+Keep `$(go env GOPATH)/bin` on your PATH, or use `make cli` and run
+`./bin/boilerplate`. The CLI binary embeds its templates and can be run
+outside this checkout.
+
+Use ↑/↓ to move, Space to toggle each component, and Enter to create the
+project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
+`worker` (Temporal), `cronjob`, and `frontend`. For scripts, pass a comma-separated
+list with `--components`.
 
 ```bash
-make all
-go test ./...
+boilerplate new my-service --module github.com/your-org/my-service --components rest,frontend
+cd my-service
+boilerplate list
+boilerplate add grpc worker
+go run ./cmd/server -h
 ```
+
+Run `boilerplate add` with no arguments to choose from the uninstalled
+components. The CLI adds new source, Wire, and config files and preserves
+existing application files. It updates the project manifest and can restore
+dependencies removed by `go mod tidy`. Repeating an add is safe. The generated
+README lists the runtime dependencies and commands for each component.
+
+```bash
+go run ./cmd/server rest       # MySQL-backed REST API
+go run ./cmd/server frontend   # Todo UI at http://127.0.0.1:3000
+```
+
+The sections below describe running this repository's complete Todo example.
 
 ## What Is Included
 
