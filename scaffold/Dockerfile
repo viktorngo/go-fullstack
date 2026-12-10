@@ -5,7 +5,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/server ./cmd/server
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -13,3 +13,47 @@ COPY --from=builder /out/server ./server
 COPY configs ./configs
 USER 65532:65532
 ENTRYPOINT ["./server"]
+
+FROM node:24-bookworm-slim AS spa-source
+WORKDIR /src
+COPY clients/typescript/ ./clients/typescript/
+COPY web/todo.css web/todos.ts web/tsconfig.json ./web/
+
+FROM spa-source AS vanilla-build
+WORKDIR /src/web/frontend
+COPY web/frontend/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/frontend/ ./
+RUN npm run build
+
+FROM spa-source AS react-build
+WORKDIR /src/web/frontend-react
+COPY web/frontend-react/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/frontend-react/ ./
+RUN npm run build
+
+FROM spa-source AS vue-build
+WORKDIR /src/web/frontend-vue
+COPY web/frontend-vue/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/frontend-vue/ ./
+RUN npm run build
+
+FROM runtime AS frontend-runtime
+ENV FRONTEND_ADDR=0.0.0.0:3000
+EXPOSE 3000
+
+FROM frontend-runtime AS frontend
+COPY --from=vanilla-build /src/web/frontend/dist/ ./web/frontend/dist/
+CMD ["frontend"]
+
+FROM frontend-runtime AS frontend-react
+COPY --from=react-build /src/web/frontend-react/dist/ ./web/frontend-react/dist/
+CMD ["frontend-react"]
+
+FROM frontend-runtime AS frontend-vue
+COPY --from=vue-build /src/web/frontend-vue/dist/ ./web/frontend-vue/dist/
+CMD ["frontend-vue"]
+
+FROM runtime AS backend

@@ -1,0 +1,87 @@
+package main
+
+import (
+	"maps"
+	"slices"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+func TestRenderComposeServiceSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		modes []string
+		want  []string
+	}{
+		{"cronjob", []string{"cronjob"}, []string{"cronjob"}},
+		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
+		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
+		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "mysql", "rest"}},
+		{"gRPC", []string{"grpc"}, []string{"grpc", "mysql"}},
+		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "mysql"}},
+		{"worker", []string{"worker"}, []string{"mysql", "temporal", "worker"}},
+		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "mysql", "rest"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := readComposeModel(t, tc.modes)
+			if services := slices.Sorted(maps.Keys(model.Services)); !slices.Equal(services, tc.want) {
+				t.Fatalf("services = %v, want %v", services, tc.want)
+			}
+			for _, mode := range tc.modes {
+				if isFrontendComponent(mode) {
+					testFrontendCompose(t, model.Services[mode], mode, slices.Contains(tc.modes, "rest"))
+				}
+			}
+		})
+	}
+}
+
+func TestRenderComposeOrdersDatabaseStartup(t *testing.T) {
+	model := readComposeModel(t, []string{"rest", "grpc", "consumer", "worker"})
+	for _, test := range []struct{ service, dependency, condition string }{
+		{"rest", "mysql", "service_healthy"},
+		{"grpc", "rest", "service_healthy"},
+		{"consumer", "rest", "service_healthy"},
+		{"consumer", "kafka-topics", "service_completed_successfully"},
+		{"consumer", "temporal", "service_healthy"},
+		{"worker", "temporal", "service_healthy"},
+		{"worker", "rest", "service_healthy"},
+	} {
+		deps, _ := model.Services[test.service]["depends_on"].(map[string]any)
+		dependency, _ := deps[test.dependency].(map[string]any)
+		if dependency["condition"] != test.condition {
+			t.Errorf("%s depends_on %s = %v, want %s", test.service, test.dependency, dependency, test.condition)
+		}
+	}
+}
+
+func readComposeModel(t *testing.T, names []string) composeModel {
+	t.Helper()
+	data, err := renderCompose(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model composeModel
+	if err := yaml.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	return model
+}
+
+func testFrontendCompose(t *testing.T, service map[string]any, mode string, withREST bool) {
+	t.Helper()
+	build, _ := service["build"].(map[string]any)
+	if build["target"] != mode {
+		t.Fatalf("frontend build target = %v, want %s", build["target"], mode)
+	}
+	env, _ := service["environment"].(map[string]any)
+	deps, _ := service["depends_on"].(map[string]any)
+	if withREST {
+		if env["FRONTEND_TODO_API"] != "http://rest:8000" || deps["rest"] == nil {
+			t.Fatalf("frontend environment = %v, dependencies = %v", env, deps)
+		}
+	} else if env["FRONTEND_TODO_API"] != "${FRONTEND_TODO_API:-http://host.docker.internal:8000}" || len(deps) != 0 {
+		t.Fatalf("standalone frontend environment = %v, dependencies = %v", env, deps)
+	}
+}

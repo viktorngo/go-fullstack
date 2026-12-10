@@ -1,6 +1,6 @@
 //go:build wireinject
 
-package frontend
+package spa
 
 import (
 	"log/slog"
@@ -12,9 +12,6 @@ import (
 	"github.com/google/wire"
 )
 
-func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*kratos.App, func(), error) {
-	panic(wire.Build(
-		server.NewFrontendServer,
-		newFrontendApp,
-	))
+func build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory, string) (*kratos.App, func(), error) {
+	panic(wire.Build(server.NewSPAServer, newFrontendApp))
 }

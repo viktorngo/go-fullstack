@@ -31,6 +31,8 @@ Thumbs.db
 *.key
 *.log
 bin/
+web/*/node_modules/
+web/*/dist/
 
 # Develop tools
 .vscode/

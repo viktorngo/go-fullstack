@@ -19,14 +19,80 @@ Run an installed component using `go run ./cmd/server <mode>`. If you omit the m
 | `consumer` | Kafka Todo events and outbox relay | MySQL, Kafka and topics `todo.events` and `todo.events.dlq` |
 | `worker` | Temporal Todo reminder workflow and activity | MySQL, Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
-| `frontend` | Todo UI at http://127.0.0.1:3000 | REST mode for Todo data |
+| `frontend` | Vanilla TypeScript Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
+| `frontend-react` | React Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
+| `frontend-vue` | Vue Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 
-Configure the database using `DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true`. The development config expects a local `test` database and migrates the schema at startup. For example, run `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`. Use reviewed migrations and disable auto-migration for production. The starter credentials are for local development.
+## Run the selected stack with Docker Compose
+
+Use Docker Compose v2.20.0 or newer.
+
+```sh
+docker compose up --build
+```
+
+Compose runs the selected modes and their infrastructure. Todo services use
+MySQL, the consumer adds Kafka and initializes its topics, and the worker adds
+Temporal. The `cronjob` mode runs once per start. `boilerplate add` updates
+`compose.boilerplate.yaml` to match the installed components. Put Compose
+overrides in `compose.override.yaml`. An existing custom Compose entry point
+can include `./compose.boilerplate.yaml` to load the generated services.
+
+| Installed SPA | Compose URL | Port override |
+| --- | --- | --- |
+| `frontend-react` | http://localhost:3000 | `TODO_FRONTEND_REACT_PORT` |
+| `frontend-vue` | http://localhost:3001 | `TODO_FRONTEND_VUE_PORT` |
+| `frontend` | http://localhost:3002 | `TODO_FRONTEND_PORT` |
+
+Compose builds each installed SPA using its Dockerfile target. With `rest`
+installed, the Go frontend proxies REST calls to `http://rest:8000` on the
+Compose network. For a frontend-only project set `FRONTEND_TODO_API` to a
+reachable API URL, or run the API on the host at port `8000`.
+
+## Run components directly
+
+Configure the database using `KRATOS_DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true`. The development config expects a local `test` database and migrates the schema at startup. For example, run `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`. Use reviewed migrations and disable auto-migration for production. The starter credentials are for local development.
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 
 When the consumer is configured, Todo writes enqueue events in MySQL. The consumer relays them to Kafka and invokes the event handler. When Temporal is also configured, the handler starts the `TodoReminder` workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
 
-The frontend serves HTML, CSS, and JavaScript with no Node build step. `FRONTEND_ADDR` changes its listener and `FRONTEND_TODO_API` changes the REST origin (default `http://127.0.0.1:8000`). Set `FRONTEND_ADDR=0.0.0.0:3000` to listen on a Docker container's published port.
+Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. Set `KRATOS_TODO_REMINDER_DELAY=1s` on the consumer to exercise the reminder without waiting for the default delay.
+
+## Build and serve the Todo SPA
+
+Pick an installed frontend mode. With Node.js 22.18 or later, build it first:
+
+```sh
+make frontend-react
+go run ./cmd/server frontend-react
+```
+
+Use `frontend` or `frontend-vue` in both commands for the other variants.
+Go serves `web/<mode>/dist/`. The browser renders the app and calls the Todo
+REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
+alongside the frontend or set `FRONTEND_TODO_API` to the URL of a running REST
+backend. The default backend is `http://127.0.0.1:8000`.
+
+For deployment, keep the build at `web/<mode>/dist/` relative to the Go
+process's working directory or set `FRONTEND_DIST` to its path.
+`FRONTEND_ADDR` changes the listener. Set
+`FRONTEND_ADDR=0.0.0.0:3000` to listen on a Docker container's published port.
+
+To build the installed frontend inside Docker, select `--target frontend-react`
+or `--target frontend-vue`. The selected image starts the Go frontend with
+the static bundle already in place.
+
+```sh
+docker build --target frontend-react -t todo-react .
+docker run --rm -p 3000:3000 \
+  --add-host host.docker.internal:host-gateway \
+  -e FRONTEND_TODO_API=http://host.docker.internal:8000 todo-react
+```
+
+Use the REST service URL as `FRONTEND_TODO_API` when it runs on the same
+Docker network. A Docker build without a target uses the project's default mode.
+
+With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewTodoServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `todoServiceListTodos`.
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.

@@ -3,3 +3,5 @@
 .codex
 .idea
 bin
+web/*/node_modules
+web/*/dist

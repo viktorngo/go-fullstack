@@ -5,5 +5,6 @@ import "embed"
 
 // Files is the source of the scaffold, including the shared Kratos example.
 //
-//go:embed .gitignore .dockerignore LICENSE go.mod go.sum buf.gen.yaml buf.gen.config.yaml buf.lock api cmd/server/main.go cmd/server/telemetry.go cmd/server/components deploy/migrations internal scaffold
+//go:embed .gitignore .dockerignore LICENSE go.mod go.sum compose.yaml buf.gen.yaml buf.gen.config.yaml buf.lock api openapi-ts.config.mjs clients/typescript/config.ts clients/typescript/generated cmd/server/main.go cmd/server/telemetry.go cmd/server/components deploy/migrations internal scaffold
+//go:embed web/todo.css web/todos.ts web/tsconfig.json web/*/package.json web/*/package-lock.json web/*/index.html web/*/tsconfig.json web/*/src web/frontend-vue/vite.config.ts
 var Files embed.FS

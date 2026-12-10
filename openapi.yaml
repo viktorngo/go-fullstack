@@ -142,7 +142,11 @@ paths:
                     Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
                      item to TODO_STATUS_DELETED.
                   schema:
-                    type: integer
+                    enum:
+                        - TODO_STATUS_UNSPECIFIED
+                        - TODO_STATUS_ACTIVE
+                        - TODO_STATUS_DELETED
+                    type: string
                     format: enum
                 - name: id
                   in: query
@@ -300,7 +304,11 @@ components:
                     description: Time at which the todo item was last modified. Server-assigned, read-only.
                     format: date-time
                 status:
-                    type: integer
+                    enum:
+                        - TODO_STATUS_UNSPECIFIED
+                        - TODO_STATUS_ACTIVE
+                        - TODO_STATUS_DELETED
+                    type: string
                     description: |-
                         Lifecycle state. Server-assigned, read-only: call DeleteTodo to move an
                          item to TODO_STATUS_DELETED.

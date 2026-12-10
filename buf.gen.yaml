@@ -16,4 +16,5 @@ plugins:
     strategy: all
     opt:
       - fq_schema_naming=true
+      - enum_type=string
       - default_response=false

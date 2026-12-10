@@ -4,7 +4,7 @@
 //go:build !wireinject
 // +build !wireinject
 
-package frontend
+package spa
 
 import (
 	"github.com/go-kratos/kratos-layout/cmd/server/components"
@@ -16,8 +16,8 @@ import (
 
 // Injectors from wire.go:
 
-func Build(confServer *conf.Server, data *conf.Data, logger *slog.Logger, appFactory components.AppFactory) (*kratos.App, func(), error) {
-	httpServer, err := server.NewFrontendServer()
+func build(confServer *conf.Server, data *conf.Data, logger *slog.Logger, appFactory components.AppFactory, string2 string) (*kratos.App, func(), error) {
+	httpServer, err := server.NewSPAServer(string2)
 	if err != nil {
 		return nil, nil, err
 	}

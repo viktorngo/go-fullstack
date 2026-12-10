@@ -27,6 +27,7 @@ type component struct {
 var catalog = []component{
 	{"rest", "REST API", []string{
 		"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
+		"openapi-ts.config.mjs", "clients/typescript/config.ts",
 	}},
 	{"grpc", "gRPC API", []string{
 		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
@@ -40,7 +41,23 @@ var catalog = []component{
 		"scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
 	{"cronjob", "One-shot scheduled job", []string{"internal/biz/maintenance.go"}},
-	{"frontend", "Web frontend", []string{"internal/server/frontend.go", "internal/server/frontend"}},
+	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
+	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
+	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
+}
+
+func frontendAppFiles(name string) []string {
+	dir := "web/" + name + "/"
+	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
+}
+
+var frontendShared = []string{
+	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go",
+	"web/todo.css", "web/todos.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated",
+}
+
+func isFrontendComponent(name string) bool {
+	return name == "frontend" || strings.HasPrefix(name, "frontend-")
 }
 
 var base = []string{
@@ -60,12 +77,16 @@ var todo = []string{
 
 func sourcePaths(names []string) []string {
 	var files []string
-	hasTodo, hasTemporal := false, false
+	hasTodo, hasTemporal, hasFrontend := false, false, false
 	for _, item := range catalog {
 		if !slices.Contains(names, item.name) {
 			continue
 		}
 		files = append(files, item.files...)
+		if isFrontendComponent(item.name) {
+			hasFrontend = true
+			continue
+		}
 		files = append(files, "cmd/server/components/"+item.name)
 		switch item.name {
 		case "consumer", "worker":
@@ -80,6 +101,9 @@ func sourcePaths(names []string) []string {
 	}
 	if hasTemporal {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
+	}
+	if hasFrontend {
+		files = append(files, frontendShared...)
 	}
 	return files
 }
@@ -113,6 +137,19 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 	}
 
 	for _, name := range names {
+		if isFrontendComponent(name) {
+			file := fmt.Sprintf(`package main
+
+import "%s/cmd/server/components/spa"
+
+func init() {
+	modes[%q] = spa.Mode(%q, newApp)
+}
+`, module, name, "web/"+name+"/dist")
+			target := "cmd/server/" + strings.ReplaceAll(name, "-", "_") + "_mode.go"
+			result[target] = []byte(file)
+			continue
+		}
 		file := fmt.Sprintf(`package main
 
 import (

@@ -18,6 +18,17 @@ config:
 api:
 	buf generate --template buf.gen.yaml
 
+.PHONY: client-ts
+# Generate the TypeScript REST client
+client-ts: api
+	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
+
+.PHONY: frontend frontend-react frontend-vue
+# Build the selected Todo SPA into web/<mode>/dist
+frontend frontend-react frontend-vue:
+	npm --prefix web/$@ ci
+	npm --prefix web/$@ run build
+
 .PHONY: build
 # build
 build:
@@ -43,6 +54,11 @@ all:
 	make api
 	make config
 	make generate
+
+.PHONY: smoke-boilerplate
+# Smoke-test generated Todo delivery and React and Vue Compose stacks
+smoke-boilerplate:
+	go test -tags boilerplate_e2e -run '^TestSmokeBoilerplate$$' -count=1 -timeout=15m -v ./cmd/boilerplate
 
 .PHONY: smoke-observability
 # Start the observability stack, run the smoke suite, and open Grafana

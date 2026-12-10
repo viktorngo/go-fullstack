@@ -103,6 +103,11 @@ func newProject(directory, module string, names []string) error {
 	if err != nil {
 		return err
 	}
+	compose, err := renderCompose(names)
+	if err != nil {
+		return err
+	}
+	files[composeFile], files[generatedComposeFile] = []byte(composeEntry), compose
 	state, err := marshalManifest(names)
 	if err != nil {
 		return err
@@ -185,6 +190,17 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	paths := slices.DeleteFunc(sourcePaths(names), func(name string) bool {
 		return slices.Contains(previous, name)
 	})
+	if slices.ContainsFunc(added, isFrontendComponent) {
+		// Reuse SDK files already generated from the project's own contract.
+		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(frontendShared, name) })
+		for _, name := range frontendShared {
+			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+				paths = append(paths, name)
+			} else if err != nil {
+				return nil, err
+			}
+		}
+	}
 	files, err := render(paths, added, mod.Module.Mod.Path)
 	if err != nil {
 		return nil, err
@@ -196,6 +212,11 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	composeUpdates, err := updateCompose(root, files, names)
+	if err != nil {
+		return nil, err
+	}
+	updates = append(updates, composeUpdates...)
 	newManifest, err := marshalManifest(names)
 	if err != nil {
 		return nil, err

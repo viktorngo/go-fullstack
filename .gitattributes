@@ -14,6 +14,7 @@
 *_http.pb.go       linguist-generated=true
 wire_gen.go        linguist-generated=true
 openapi.yaml       linguist-generated=true
+clients/typescript/generated/** linguist-generated=true
 internal/data/ent/** linguist-generated=true
 
 # Binaries.

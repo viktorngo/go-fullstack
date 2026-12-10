@@ -38,13 +38,30 @@ services:
         - bash
         - -ec
         - |
-          exec 3<>/dev/tcp/127.0.0.1/8081
+          exec 3<>"/dev/tcp/127.0.0.1/$${HEALTHCHECK_PORT:-8081}"
           printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
           read -r protocol status rest <&3
           [[ "$$status" == 200 ]]
       interval: 2s
       timeout: 2s
       retries: 20
+
+  frontend:
+    image: todo-service:frontend-${TODO_FRONTEND:-react}
+    build:
+      context: .
+      target: frontend-${TODO_FRONTEND:-react}
+    pull_policy: never
+    stop_grace_period: 25s
+    environment:
+      FRONTEND_TODO_API: http://api:8000
+      HEALTHCHECK_PORT: "8086"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck: *app-readiness
+    ports:
+      - "127.0.0.1:${TODO_FRONTEND_PORT:-3001}:3000"
 
   worker:
     <<: *app

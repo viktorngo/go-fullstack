@@ -21,7 +21,7 @@ const usage = `Usage:
   boilerplate list
   boilerplate add [names...]
 
-Components: rest, grpc, consumer, worker, cronjob, frontend
+Components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
 Use comma-separated names in --components or run new/add for a checklist.`
 
 func main() {
@@ -112,7 +112,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 				if slices.Contains(current.Components, item.name) {
 					mark = "x"
 				}
-				fmt.Fprintf(out, "[%s] %-9s %s\n", mark, item.name, item.description)
+				fmt.Fprintf(out, "[%s] %-14s %s\n", mark, item.name, item.description)
 			}
 			return nil
 		}
@@ -195,7 +195,7 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []component,
 	if !interactive {
 		fmt.Fprintln(out, "Available components:")
 		for _, item := range items {
-			fmt.Fprintf(out, "  %-9s %s\n", item.name, item.description)
+			fmt.Fprintf(out, "  %-14s %s\n", item.name, item.description)
 		}
 		fmt.Fprint(out, "Components (comma-separated): ")
 		line, err := readLine(reader)
@@ -235,7 +235,7 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []component,
 			if selected[i] {
 				mark = "x"
 			}
-			fmt.Fprintf(out, "\r\x1b[2K%s [%s] %-9s %s\r\n", cursor, mark, item.name, item.description)
+			fmt.Fprintf(out, "\r\x1b[2K%s [%s] %-14s %s\r\n", cursor, mark, item.name, item.description)
 		}
 
 		key, err := reader.ReadByte()

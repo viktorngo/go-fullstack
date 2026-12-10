@@ -6,6 +6,20 @@ config:
 api:
 	buf generate --config buf.api.yaml --template buf.gen.yaml
 
+ifneq ($(wildcard openapi-ts.config.mjs),)
+.PHONY: client-ts
+client-ts: api
+	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
+endif
+
+FRONTEND_TARGETS := $(notdir $(patsubst %/package.json,%,$(wildcard web/frontend*/package.json)))
+ifneq ($(FRONTEND_TARGETS),)
+.PHONY: $(FRONTEND_TARGETS)
+$(FRONTEND_TARGETS):
+	npm --prefix web/$@ ci
+	npm --prefix web/$@ run build
+endif
+
 build:
 	go build -o bin/server ./cmd/server
 

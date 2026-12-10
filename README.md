@@ -28,11 +28,11 @@ outside this checkout.
 
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
-`worker` (Temporal), `cronjob`, and `frontend`. For scripts, pass a comma-separated
-list with `--components`.
+`worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
+For scripts, pass a comma-separated list with `--components`.
 
 ```bash
-boilerplate new my-service --module github.com/your-org/my-service --components rest,frontend
+boilerplate new my-service --module github.com/your-org/my-service --components rest,frontend-react
 cd my-service
 boilerplate list
 boilerplate add grpc worker
@@ -45,10 +45,76 @@ existing application files. It updates the project manifest and can restore
 dependencies removed by `go mod tidy`. Repeating an add is safe. The generated
 README lists the runtime dependencies and commands for each component.
 
+In a generated project, `docker compose up --build` runs the installed
+components and their infrastructure. With `rest` and a frontend installed,
+Go forwards the SPA's REST requests to `http://rest:8000` on the Compose
+network. Compose builds the frontend selected at scaffold time.
+`boilerplate add` updates the generated Compose model as components are installed.
+
+### Todo frontend
+
+The options `frontend`, `frontend-react`, and `frontend-vue` build
+client-rendered Todo SPAs with vanilla TypeScript, React, and Vue respectively.
+All three use the generated TypeScript SDK for same-origin REST requests.
+
+In the generated project above, start `go run ./cmd/server rest` in one terminal.
+In another terminal, build and serve the SPA:
+
 ```bash
-go run ./cmd/server rest       # MySQL-backed REST API
-go run ./cmd/server frontend   # Todo UI at http://127.0.0.1:3000
+make frontend-react
+go run ./cmd/server frontend-react -conf ./configs
 ```
+
+Build with Node.js 22.18 or later. Go serves `web/frontend-react/dist/` at
+`http://127.0.0.1:3000` and proxies `/v1/` to `http://127.0.0.1:8000`.
+Use `frontend` or `frontend-vue` in both commands for the other variants.
+When running the template repo directly, start the REST backend with
+`go run ./cmd/server api -conf ./configs` and set
+`KRATOS_HEALTH_ADDR=127.0.0.1:8086` on the frontend command.
+
+Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_TODO_API`
+to point to another REST backend, or `FRONTEND_DIST` to point Go to the
+deployed directory containing `index.html`. The deployed frontend needs
+the Go process and the build directory.
+After changing the REST contract, run `make client-ts` before rebuilding the SPA.
+
+#### Build the SPA image
+
+Choose `--target frontend-react` or `--target frontend-vue`. Docker builds the
+selected app in a Node.js stage and copies its static bundle into the Go image.
+The image starts the selected frontend on port `3000`.
+
+```bash
+docker build --target frontend-react -t todo-react .
+docker run --rm -p 3000:3000 \
+  --add-host host.docker.internal:host-gateway \
+  -e FRONTEND_TODO_API=http://host.docker.internal:8000 todo-react
+```
+
+This example uses the REST API running on the host. For a REST container on
+the same Docker network, set `FRONTEND_TODO_API` to its service URL.
+The default Docker build produces the API and worker image.
+
+### Run the boilerplate smoke test
+
+```bash
+make smoke-boilerplate
+```
+
+Run this from the template repository with Docker Compose v2.20.0 or newer
+and Buf on your PATH. The suite builds the CLI and generates three projects.
+
+- The delivery case writes a Todo with REST, adds `consumer` and `worker`,
+  and follows the next Todo from the MySQL outbox through Kafka to the Temporal
+  reminder activity with the original REST trace ID.
+- The React and Vue cases each use `docker compose up --build` with the
+  generated configuration. They check that Compose starts the selected frontend,
+  REST and MySQL, and verify the static bundle and Todo create and list calls
+  through the frontend's internal REST proxy.
+
+Each case uses an isolated Compose project with loopback ports. The suite
+stops the processes and removes the test containers and MySQL volumes.
+A failure prints the process and container logs.
 
 The sections below describe running this repository's complete Todo example.
 
@@ -101,10 +167,25 @@ Install generators:
 make init
 ```
 
-Regenerate API bindings and OpenAPI:
+Regenerate Go protobuf bindings, the gRPC client, HTTP handlers, and OpenAPI:
 
 ```bash
 make api
+```
+
+Use `v1.NewTodoServiceClient(conn)` with a gRPC connection in Go.
+To regenerate the TypeScript REST SDK as well, run `make client-ts` with
+Node.js 22.18 or later. It uses `openapi.yaml` and writes to
+`clients/typescript/generated/`. The SDK covers the five Todo CRUD operations.
+
+```ts
+import { todoServiceListTodos } from './clients/typescript/generated/index.js';
+
+const { data } = await todoServiceListTodos({
+  baseUrl: 'http://127.0.0.1:8000',
+  query: { pageSize: 20 },
+  throwOnError: true,
+});
 ```
 
 Regenerate config protobufs:
@@ -189,10 +270,28 @@ to verify gRPC Ingress, rollback, and alert delivery before the production canar
 
 ## Docker
 
+### Todo stack
+
+Start the stack with the React frontend by default.
+
+```bash
+docker compose up --build
+```
+
+Set `TODO_FRONTEND=vue` to build and run the Vue frontend.
+
+```bash
+TODO_FRONTEND=vue docker compose up --build
+```
+
+Open the [Todo frontend](http://localhost:3001). Go serves the SPA and proxies
+its REST requests to `http://api:8000` on the Compose network. Set
+`TODO_FRONTEND_PORT` to change the published frontend port.
+
 ### Observability playground
 
-Start the API, worker, MySQL, Kafka Native, Temporal, and the Grafana
-OpenTelemetry stack with Docker Compose v2 or later. The `kafka-topics` job
+The stack also runs the worker, MySQL, Kafka Native, Temporal, and Grafana
+OpenTelemetry. Use Docker Compose v2 or later. The `kafka-topics` job
 uses `kafkactl` to initialize `todo.events` and `todo.events.dlq`.
 
 Run all six smoke cases with one command.
