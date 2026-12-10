@@ -54,6 +54,8 @@ func frontendAppFiles(name string) []string {
 var frontendShared = []string{
 	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go",
 	"web/todo.css", "web/todos.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated",
+	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+	".github/workflows/frontend-contract.yml",
 }
 
 func isFrontendComponent(name string) bool {

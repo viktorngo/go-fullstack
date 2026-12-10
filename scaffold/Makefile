@@ -12,6 +12,13 @@ client-ts: api
 	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
 endif
 
+ifneq ($(wildcard web/.lint/package.json),)
+.PHONY: lint-frontend
+lint-frontend:
+	npm --prefix web/.lint ci
+	npm --prefix web/.lint run lint
+endif
+
 FRONTEND_TARGETS := $(notdir $(patsubst %/package.json,%,$(wildcard web/frontend*/package.json)))
 ifneq ($(FRONTEND_TARGETS),)
 .PHONY: $(FRONTEND_TARGETS)

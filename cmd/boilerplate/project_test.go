@@ -112,6 +112,8 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 		}
 	}
 	customCompose := "# Compose configuration for this project\n" + composeEntry
+	const workflowPath = ".github/workflows/frontend-contract.yml"
+	const customWorkflow = "name: Team frontend contract\n"
 	for name, contents := range map[string]string{
 		manifestName:                            string(state),
 		composeFile:                             customCompose,
@@ -135,11 +137,21 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 		if _, err := root.Stat("web/" + name + "/package-lock.json"); err != nil {
 			t.Fatal(err)
 		}
+		if name == "frontend-react" {
+			workflow, err := root.ReadFile(workflowPath)
+			if err != nil || !strings.Contains(string(workflow), "make client-ts") {
+				t.Fatalf("workflow = %q, %v", workflow, err)
+			}
+			if err := root.WriteFile(workflowPath, []byte(customWorkflow), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	for name, want := range map[string]string{
 		composeFile:                             customCompose,
 		"cmd/server/frontend_mode.go":           "existing frontend mode",
 		"clients/typescript/generated/index.ts": "existing TypeScript SDK",
+		workflowPath:                            customWorkflow,
 	} {
 		file, err := root.ReadFile(name)
 		if err != nil || string(file) != want {

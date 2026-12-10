@@ -74,6 +74,11 @@ REST backend through the generated TypeScript SDK. Start `go run ./cmd/server re
 alongside the frontend or set `FRONTEND_TODO_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
+Run `make lint-frontend` to check that API calls go through `web/todos.ts` and
+the generated SDK. The Frontend contract workflow runs lint on pushes and pull
+requests. With `rest` installed, it runs `make client-ts` and fails if the OpenAPI
+or SDK differs from the committed version. SPA builds use the committed SDK.
+
 For deployment, keep the build at `web/<mode>/dist/` relative to the Go
 process's working directory or set `FRONTEND_DIST` to its path.
 `FRONTEND_ADDR` changes the listener. Set

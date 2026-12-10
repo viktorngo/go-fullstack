@@ -1,0 +1,48 @@
+name: Frontend contract
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-contract:
+    name: Frontend contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/.lint/package-lock.json
+
+      - name: Lint frontend API usage
+        run: |
+          npm --prefix web/.lint ci
+          npm --prefix web/.lint run lint
+          npm --prefix web/.lint test
+
+      - uses: actions/setup-go@v5.0.0
+        if: hashFiles('openapi-ts.config.mjs') != ''
+        with:
+          go-version-file: go.mod
+
+      - name: Install Buf
+        if: hashFiles('openapi-ts.config.mjs') != ''
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Check generated TypeScript SDK
+        if: hashFiles('openapi-ts.config.mjs') != ''
+        run: |
+          rm -rf clients/typescript/generated
+          rm -f openapi.yaml
+          make client-ts
+          changes=$(git status --porcelain --untracked-files=all -- openapi.yaml clients/typescript/generated)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo 'Run make client-ts and commit the regenerated OpenAPI and TypeScript SDK.'
+            exit 1
+          fi

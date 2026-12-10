@@ -23,6 +23,11 @@ api:
 client-ts: api
 	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
 
+.PHONY: lint-frontend
+lint-frontend:
+	npm --prefix web/.lint ci
+	npm --prefix web/.lint run lint
+
 .PHONY: frontend frontend-react frontend-vue
 # Build the selected Todo SPA into web/<mode>/dist
 frontend frontend-react frontend-vue:

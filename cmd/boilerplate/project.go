@@ -191,7 +191,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		return slices.Contains(previous, name)
 	})
 	if slices.ContainsFunc(added, isFrontendComponent) {
-		// Reuse SDK files already generated from the project's own contract.
+		// Keep shared frontend files that the project already owns.
 		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(frontendShared, name) })
 		for _, name := range frontendShared {
 			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
