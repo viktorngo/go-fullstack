@@ -6,9 +6,12 @@ import {
 
 export type { TodoV1Todo as Todo };
 
-export async function listTodos(): Promise<TodoV1Todo[]> {
-  const { data } = await todoServiceListTodos({ throwOnError: true });
-  return data.todos ?? [];
+export async function listTodos(pageToken?: string) {
+  const { data } = await todoServiceListTodos({
+    query: pageToken ? { pageToken } : undefined,
+    throwOnError: true,
+  });
+  return { items: data.todos ?? [], nextPageToken: data.nextPageToken };
 }
 
 export async function createTodo(title: string): Promise<void> {

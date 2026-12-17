@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 
@@ -19,6 +20,9 @@ var (
 	// ErrTodoInvalidArgument is returned when a todo request is invalid.
 	ErrTodoInvalidArgument = errors.BadRequest(v1.ErrorReason_TODO_INVALID_ARGUMENT.String(), "invalid todo argument")
 )
+
+// Todo title and content use VARCHAR(255) columns in the sample schema.
+const todoTextMaxCharacters = 255
 
 // TodoStatus is the lifecycle state of a todo. Values match the api enum so
 // the two can be mapped without a lookup table.
@@ -126,7 +130,7 @@ func (uc *TodoUsecase) ListTodos(ctx context.Context, opts ...ListOption) ([]*To
 
 // CreateTodo creates a todo.
 func (uc *TodoUsecase) CreateTodo(ctx context.Context, todo *Todo) (*Todo, error) {
-	if err := validateTodo(todo); err != nil {
+	if err := validateTodo(todo, TodoUpdateFields{Title: true, Content: true}); err != nil {
 		return nil, err
 	}
 	return uc.repo.CreateTodo(ctx, todo)
@@ -137,7 +141,7 @@ func (uc *TodoUsecase) UpdateTodo(ctx context.Context, todo *Todo, fields TodoUp
 	if todo == nil || todo.ID == uuid.Nil {
 		return nil, ErrTodoInvalidArgument
 	}
-	if err := validateTodo(todo); err != nil {
+	if err := validateTodo(todo, fields); err != nil {
 		return nil, err
 	}
 	return uc.repo.UpdateTodo(ctx, todo, fields)
@@ -151,8 +155,10 @@ func (uc *TodoUsecase) DeleteTodo(ctx context.Context, id uuid.UUID) error {
 	return uc.repo.DeleteTodo(ctx, id)
 }
 
-func validateTodo(todo *Todo) error {
-	if todo == nil || strings.TrimSpace(todo.Title) == "" {
+func validateTodo(todo *Todo, fields TodoUpdateFields) error {
+	if todo == nil ||
+		(fields.Title && (strings.TrimSpace(todo.Title) == "" || utf8.RuneCountInString(todo.Title) > todoTextMaxCharacters)) ||
+		(fields.Content && utf8.RuneCountInString(todo.Content) > todoTextMaxCharacters) {
 		return ErrTodoInvalidArgument
 	}
 	return nil

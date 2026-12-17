@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/mod/modfile"
 )
@@ -96,6 +102,176 @@ func TestAddRejectsFileCollision(t *testing.T) {
 	}
 }
 
+func TestAddRecoversInterruptedWrites(t *testing.T) {
+	const childRoot = "BOILERPLATE_ADD_CRASH_TEST_ROOT"
+	const created = "internal/biz/maintenance.go"
+	const originalMod = "module example.com/crash-recovery\n\ngo 1.27.4\n"
+	if dir := os.Getenv(childRoot); dir != "" {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer root.Close()
+		lock, err := lockProject(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		_, oldManifest, err := readManifest(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := stageAdd(root, map[string][]byte{
+			created: []byte("package biz\n"), "unpublished/fixture.txt": []byte("staged only"),
+		}, []rewrite{
+			{name: "go.mod", old: []byte(originalMod), next: []byte(originalMod + "\n// Temporary")},
+			{name: "go.sum", next: []byte("temporary checksums")},
+			{name: manifestName, old: oldManifest, next: nextManifest},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range plan.Dirs {
+			if err := root.Mkdir(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for index, change := range plan.Changes {
+			if change.Name != "unpublished/fixture.txt" {
+				if err := publishChange(root, index, change); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		os.Stdout.WriteString("ready to interrupt\n")
+		time.Sleep(time.Minute)
+		t.Fatal("parent did not interrupt the transaction")
+	}
+
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	before, err := marshalManifest([]string{"frontend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{manifestName: before, "go.mod": []byte(originalMod), "README.md": []byte("local documentation")} {
+		if err := root.WriteFile(name, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAddRecoversInterruptedWrites$")
+	child.Env = append(os.Environ(), childRoot+"="+dir)
+	output, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child.Stderr = os.Stderr
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if child.ProcessState == nil {
+			_ = child.Process.Kill()
+			_ = child.Wait()
+		}
+	}()
+	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "ready to interrupt\n" {
+		t.Fatalf("child reported %q, %v", line, err)
+	}
+	if _, err := addComponents(root, []string{"cronjob"}); !errors.Is(err, errProjectLocked) {
+		t.Fatalf("second add while the lock is held: %v", err)
+	}
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err == nil {
+		t.Fatal("child exited without being interrupted")
+	}
+	// The interactive menu must recover before it decides what to offer.
+	t.Chdir(dir)
+	input, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	_, writeErr := writer.WriteString("frontend\n")
+	if err := errors.Join(writeErr, writer.Close()); err != nil {
+		t.Fatal(err)
+	}
+	var menu bytes.Buffer
+	if err := run([]string{"add"}, input, &menu); err == nil || !strings.Contains(err.Error(), "frontend is already installed") {
+		t.Fatalf("add menu after interruption: %v", err)
+	}
+	if !strings.Contains(menu.String(), "cronjob") {
+		t.Fatalf("interrupted component was missing from the add menu: %s", &menu)
+	}
+	for name, want := range map[string][]byte{manifestName: before, "go.mod": []byte(originalMod), "README.md": []byte("local documentation")} {
+		if got, err := root.ReadFile(name); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("recovered %s = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	for _, name := range []string{created, "go.sum", "internal", "unpublished", pendingAdd} {
+		if _, err := root.Lstat(name); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists after recovery: %v", name, err)
+		}
+	}
+	if added, err := addComponents(root, []string{"cronjob"}); err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
+		t.Fatalf("retry after recovery = %v, %v", added, err)
+	}
+}
+
+func TestAddRecoveryPreservesLocalEdits(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	lock, err := lockProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	const file = "fixture.go"
+	generated := []byte("package fixture\n")
+	plan, err := stageAdd(root, map[string][]byte{file: generated}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := publishChange(root, 0, plan.Changes[0]); err != nil {
+		t.Fatal(err)
+	}
+	edited := []byte("package fixture\n// project edit\n")
+	if err := root.WriteFile(file, edited, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverAdd(root); err == nil || !strings.Contains(err.Error(), file+" was edited") {
+		t.Fatalf("recover edited file = %v", err)
+	}
+	if data, err := root.ReadFile(file); err != nil || !bytes.Equal(data, edited) {
+		t.Fatalf("recover changed the edit: %q, %v", data, err)
+	}
+	if err := root.WriteFile(file, generated, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverAdd(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.Lstat(file); !os.IsNotExist(err) {
+		t.Fatalf("interrupted file after resolving edit: %v", err)
+	}
+}
+
 func TestAddAgentHarness(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
@@ -148,6 +324,22 @@ func TestAddAgentHarness(t *testing.T) {
 	} {
 		if data, err := root.ReadFile(name); err != nil || len(data) == 0 {
 			t.Fatalf("missing or empty %s: %v", name, err)
+		}
+	}
+	canonical, err := os.ReadFile("../../" + agentHarnessSource + "/" + claudeCommitGate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat("../../" + agentHarnessSource + "/" + codexCommitGate); !os.IsNotExist(err) {
+		t.Fatalf("a second commit gate source exists: %v", err)
+	}
+	for _, gate := range []string{claudeCommitGate, codexCommitGate} {
+		generated, err := root.ReadFile(gate)
+		if err != nil {
+			t.Fatalf("read %s: %v", gate, err)
+		}
+		if !bytes.Equal(generated, canonical) {
+			t.Fatalf("%s differs from the standalone plugin gate", gate)
 		}
 	}
 	for _, name := range []string{"go.mod", "AGENTS.md"} {

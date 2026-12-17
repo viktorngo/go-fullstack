@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { createTodo, listTodos, type Todo } from '../../todos.js';
+import { readPage } from '../../list-page.js';
 
 const todos = ref<Todo[]>([]);
+const nextPageToken = ref<string>();
 const title = ref('');
 const status = ref('Loading todos…');
 const busy = ref(true);
 
-async function loadTodos(success = '') {
+async function loadTodos(success = '', pageToken?: string) {
+  busy.value = true;
   try {
-    todos.value = await listTodos();
+    const page = await readPage(listTodos, pageToken);
+    todos.value = pageToken ? [...todos.value, ...page.items] : page.items;
+    nextPageToken.value = page.nextPageToken;
     status.value = success || (todos.value.length ? '' : 'No todos yet.');
   } catch {
     status.value = 'Could not load todos. Check that the REST API is running.';
@@ -50,5 +55,6 @@ async function submit() {
     <ul>
       <li v-for="todo in todos" :key="todo.id">{{ todo.completed ? '✓ ' : '' }}{{ todo.title }}</li>
     </ul>
+    <button v-if="nextPageToken" type="button" :disabled="busy" @click="loadTodos('', nextPageToken)">Load more</button>
   </main>
 </template>

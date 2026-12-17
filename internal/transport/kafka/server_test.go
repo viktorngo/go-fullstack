@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -189,43 +190,98 @@ func TestStopDrainsAndCommitsInFlightPoll(t *testing.T) {
 	}
 }
 
-func TestPollDeadlineCommitsOnlyCompletedOffsets(t *testing.T) {
+type retryPollClient struct {
+	singlePollClient
+	next        kgo.Fetches
+	cancel      context.CancelFunc
+	commitLog   [][]*kgo.Record
+	firstCommit time.Time
+	rewound     map[string]map[int32]kgo.EpochOffset
+	operations  []string
+}
+
+func (c *retryPollClient) CommitRecords(ctx context.Context, records ...*kgo.Record) error {
+	c.operations = append(c.operations, "commit")
+	c.commitLog = append(c.commitLog, records)
+	if len(c.commitLog) == 1 {
+		c.firstCommit, _ = ctx.Deadline()
+	}
+	return ctx.Err()
+}
+
+func (c *retryPollClient) SetOffsets(offsets map[string]map[int32]kgo.EpochOffset) {
+	c.operations = append(c.operations, "rewind")
+	c.rewound = offsets
+	c.fetches, c.next = c.next, nil
+}
+
+func (c *retryPollClient) AllowRebalance() {
+	c.operations = append(c.operations, "allow")
+	if len(c.commitLog) == 2 {
+		c.cancel()
+	}
+}
+
+func TestPollDeadlineCommitsPrefixAndRetriesWithoutStopping(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		srv := NewServer(Logger(slog.New(slog.DiscardHandler)))
+		var offsets []int64
 		srv.Handle("events", func(ctx context.Context, msg *Message) error {
-			if msg.Offset == 11 {
+			if msg.Partition != 0 {
+				return nil
+			}
+			offsets = append(offsets, msg.Offset)
+			if msg.Offset == 11 && len(offsets) == 2 {
 				<-ctx.Done()
 				return ctx.Err()
 			}
-			if msg.Offset == 12 {
-				t.Error("handler ran past an unacknowledged record in the same partition")
-			}
 			return nil
 		})
-		poll := &singlePollClient{fetches: kgo.Fetches{{Topics: []kgo.FetchTopic{{
-			Topic: "events", Partitions: []kgo.FetchPartition{
-				{Partition: 0, Records: []*kgo.Record{
-					{Topic: "events", Partition: 0, Offset: 10},
-					{Topic: "events", Partition: 0, Offset: 11},
-					{Topic: "events", Partition: 0, Offset: 12},
-				}},
-				{Partition: 1, Records: []*kgo.Record{{Topic: "events", Partition: 1, Offset: 20}}},
-			},
-		}}}}}
-		started := time.Now()
-		err := srv.run(t.Context(), t.Context(), poll, time.Minute)
-		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != 45*time.Second {
-			t.Fatalf("poll returned %v after %s, want deadline exceeded after 45s", err, time.Since(started))
+		fetches := func(partitions ...kgo.FetchPartition) kgo.Fetches {
+			return kgo.Fetches{{Topics: []kgo.FetchTopic{{Topic: "events", Partitions: partitions}}}}
 		}
-		if poll.commits != 1 || len(poll.committed) != 2 || poll.commitDeadline.Sub(started) != 54*time.Second {
-			t.Fatalf("commits = %d, records = %d, deadline = %s, want 1, 2, and 54s", poll.commits, len(poll.committed), poll.commitDeadline.Sub(started))
+		first := kgo.FetchPartition{Records: []*kgo.Record{
+			{Topic: "events", Offset: 10},
+			{Topic: "events", Offset: 11, LeaderEpoch: 3},
+			{Topic: "events", Offset: 12},
+		}}
+		second := kgo.FetchPartition{Partition: 1, Records: []*kgo.Record{{Topic: "events", Partition: 1, Offset: 20}}}
+		resumed := kgo.FetchPartition{Records: []*kgo.Record{
+			{Topic: "events", Offset: 11, LeaderEpoch: 3},
+			{Topic: "events", Offset: 12},
+		}}
+		pollCtx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		poll := &retryPollClient{
+			singlePollClient: singlePollClient{fetches: fetches(first, second)},
+			next:             fetches(resumed), cancel: cancel,
+		}
+		started := time.Now()
+		if err := srv.run(pollCtx, t.Context(), poll, time.Minute); err != nil || time.Since(started) != 45*time.Second {
+			t.Fatalf("poll returned %v after %s, want successful recovery after the first 45s budget", err, time.Since(started))
+		}
+		if want := []int64{10, 11, 11, 12}; !reflect.DeepEqual(offsets, want) {
+			t.Fatalf("processed %v, want %v", offsets, want)
+		}
+		if want := []string{"commit", "rewind", "allow", "commit", "allow"}; !reflect.DeepEqual(poll.operations, want) {
+			t.Fatalf("operations %v, want %v", poll.operations, want)
+		}
+		wantRewind := map[string]map[int32]kgo.EpochOffset{"events": {0: {Epoch: 3, Offset: 11}}}
+		if !reflect.DeepEqual(poll.rewound, wantRewind) {
+			t.Fatalf("rewound %v, want %v", poll.rewound, wantRewind)
+		}
+		if len(poll.commitLog[0]) != 2 || poll.firstCommit.Sub(started) != 54*time.Second {
+			t.Fatalf("first commit = %v, deadline = %s, want two records and 54s", poll.commitLog[0], poll.firstCommit.Sub(started))
 		}
 		wantOffsets := map[int32]int64{0: 10, 1: 20}
-		for _, record := range poll.committed {
+		for _, record := range poll.commitLog[0] {
 			if want, ok := wantOffsets[record.Partition]; !ok || record.Offset != want {
 				t.Errorf("committed unexpected record at %d:%d", record.Partition, record.Offset)
 			}
 			delete(wantOffsets, record.Partition)
+		}
+		if last := poll.commitLog[1]; len(last) != 1 || last[0].Partition != 0 || last[0].Offset != 12 {
+			t.Fatalf("second commit = %v, want partition 0 at offset 12", last)
 		}
 	})
 }

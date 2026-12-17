@@ -140,27 +140,35 @@ func newProject(directory, module string, names []string) error {
 	return nil
 }
 
-func populateProject(directory string, files map[string][]byte, state []byte) error {
+func populateProject(directory string, files map[string][]byte, state []byte) (err error) {
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	if err := root.Mkdir(lockName, 0700); err != nil {
+	lock, err := lockProject(root)
+	if err != nil {
 		return err
 	}
-	defer root.RemoveAll(lockName)
+	defer func() {
+		err = errors.Join(err, lock.Close())
+		if err != nil {
+			_, pendingErr := root.Lstat(pendingAdd)
+			_, manifestErr := root.Lstat(manifestName)
+			if errors.Is(pendingErr, fs.ErrNotExist) && errors.Is(manifestErr, fs.ErrNotExist) {
+				err = errors.Join(err, root.RemoveAll(lockName))
+			}
+		}
+	}()
 	return applyAdd(root, files, []rewrite{{name: manifestName, next: state}})
 }
 
 func addComponents(root *os.Root, requested []string) ([]string, error) {
-	if err := root.Mkdir(lockName, 0700); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return nil, fmt.Errorf("project is locked by %s", lockName)
-		}
+	lock, err := lockProject(root)
+	if err != nil {
 		return nil, err
 	}
-	defer root.RemoveAll(lockName)
+	defer lock.Close()
 	state, oldManifest, err := readManifest(root)
 	if err != nil {
 		return nil, err
@@ -293,107 +301,4 @@ func dependencies(root *os.Root, mod *modfile.File, oldMod []byte) ([]rewrite, e
 		updates = append(updates, rewrite{"go.sum", oldSums, []byte(next)})
 	}
 	return updates, nil
-}
-
-// applyAdd only creates new component files. The lock also holds backups of
-// shared metadata until every write has succeeded.
-func applyAdd(root *os.Root, files map[string][]byte, updates []rewrite) (err error) {
-	names := slices.Sorted(maps.Keys(files))
-	for _, name := range names {
-		_, err := root.Lstat(name)
-		if !errors.Is(err, fs.ErrNotExist) {
-			if err != nil {
-				return err
-			}
-			return fmt.Errorf("cannot add component: %s already exists", name)
-		}
-	}
-	for _, file := range updates {
-		info, err := root.Lstat(file.name)
-		if file.old == nil && errors.Is(err, fs.ErrNotExist) {
-			err = root.WriteFile(filepath.Join(lockName, file.name+".new"), file.next, 0644)
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("cannot update %s: expected a regular file", file.name)
-		}
-		current, err := root.ReadFile(file.name)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(current, file.old) {
-			return fmt.Errorf("%s changed during generation, retry add", file.name)
-		}
-		if err := root.WriteFile(filepath.Join(lockName, file.name+".old"), file.old, info.Mode().Perm()); err != nil {
-			return err
-		}
-		if err := root.WriteFile(filepath.Join(lockName, file.name+".new"), file.next, info.Mode().Perm()); err != nil {
-			return err
-		}
-	}
-	var added []string
-	var dirs []string
-	var updated []rewrite
-	defer func() {
-		if err == nil {
-			return
-		}
-		for _, file := range slices.Backward(updated) {
-			if file.old == nil {
-				err = errors.Join(err, root.Remove(file.name))
-			} else {
-				err = errors.Join(err, root.Rename(filepath.Join(lockName, file.name+".old"), file.name))
-			}
-		}
-		for _, name := range slices.Backward(added) {
-			err = errors.Join(err, root.Remove(name))
-		}
-		for _, name := range slices.Backward(dirs) {
-			err = errors.Join(err, root.Remove(name))
-		}
-	}()
-	for _, name := range names {
-		if err := mkdirParents(root, filepath.Dir(name), &dirs); err != nil {
-			return err
-		}
-		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-		if err != nil {
-			return err
-		}
-		added = append(added, name)
-		_, writeErr := f.Write(files[name])
-		if err := errors.Join(writeErr, f.Close()); err != nil {
-			return err
-		}
-	}
-	for _, file := range updates {
-		if err := root.Rename(filepath.Join(lockName, file.name+".new"), file.name); err != nil {
-			return err
-		}
-		updated = append(updated, file)
-	}
-	return nil
-}
-
-func mkdirParents(root *os.Root, name string, created *[]string) error {
-	if name == "." {
-		return nil
-	}
-	if err := mkdirParents(root, filepath.Dir(name), created); err != nil {
-		return err
-	}
-	err := root.Mkdir(name, 0755)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-	if err == nil {
-		*created = append(*created, name)
-	}
-	return err
 }

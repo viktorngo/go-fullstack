@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "lint": "cd ../.. && eslint --config web/.lint/eslint.config.mjs --max-warnings 0 web",
-    "test": "node --test eslint.test.mjs"
+    "test": "node --test *.test.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "8.75.0",

@@ -1,19 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTodo, listTodos, type Todo } from '../../todos.js';
+import { readPage } from '../../list-page.js';
 import '../../todo.css';
 
 function App() {
   const [todos, setTodos] = useState<Todo[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string>();
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState('Loading todos…');
   const [busy, setBusy] = useState(true);
 
-  async function loadTodos(success = '') {
+  async function loadTodos(success = '', pageToken?: string) {
+    setBusy(true);
     try {
-      const items = await listTodos();
-      setTodos(items);
-      setStatus(success || (items.length ? '' : 'No todos yet.'));
+      const page = await readPage(listTodos, pageToken);
+      setTodos((current) => pageToken ? [...current, ...page.items] : page.items);
+      setNextPageToken(page.nextPageToken);
+      setStatus(success || (pageToken || page.items.length ? '' : 'No todos yet.'));
     } catch {
       setStatus('Could not load todos. Check that the REST API is running.');
     } finally {
@@ -51,6 +55,7 @@ function App() {
       </form>
       <p role="status">{status}</p>
       <ul>{todos.map(({ id, title, completed }) => <li key={id}>{completed && '✓ '}{title}</li>)}</ul>
+      {nextPageToken && <button type="button" disabled={busy} onClick={() => void loadTodos('', nextPageToken)}>Load more</button>}
     </main>
   );
 }

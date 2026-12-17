@@ -121,3 +121,5 @@ Docker network. A Docker build without a target uses the project's default mode.
 With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewTodoServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `todoServiceListTodos`.
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.
+
+If `boilerplate add` is interrupted, rerun it to recover the pending changes. The CLI keeps its lock and recovery files in `.boilerplate.lock/`. If the CLI reports backups from an older version, inspect and restore those files before removing the old lock directory.

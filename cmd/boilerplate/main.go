@@ -120,6 +120,15 @@ func run(args []string, in *os.File, out io.Writer) error {
 		if len(args) > 1 {
 			requested, err = parseNames(args[1:])
 		} else {
+			// Recover before deciding which components are still available.
+			lock, lockErr := lockProject(root)
+			if lockErr != nil {
+				return lockErr
+			}
+			current, _, err = readManifest(root)
+			if err := errors.Join(err, lock.Close()); err != nil {
+				return err
+			}
 			available := slices.DeleteFunc(slices.Clone(catalog), func(c component) bool {
 				return slices.Contains(current.Components, c.name)
 			})

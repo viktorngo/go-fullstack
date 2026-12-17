@@ -21,6 +21,8 @@ const (
 	templateModule        = "github.com/go-kratos/kratos-layout"
 	agentHarnessComponent = "agent-harness"
 	agentHarnessSource    = "scaffold/agent-harness"
+	claudeCommitGate      = ".claude/go-harness/scripts/commit-gate.sh"
+	codexCommitGate       = ".codex/go-harness/commit-gate.sh"
 )
 
 type component struct {
@@ -62,8 +64,8 @@ func frontendAppFiles(name string) []string {
 
 var frontendShared = []string{
 	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go",
-	"web/todo.css", "web/todos.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated",
-	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+	"web/todo.css", "web/todos.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated",
+	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs",
 	".github/workflows/frontend-contract.yml",
 }
 
@@ -135,6 +137,9 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 			}
 			if target, ok := strings.CutPrefix(name, agentHarnessSource+"/"); ok {
 				result[target] = content
+				if target == claudeCommitGate {
+					result[codexCommitGate] = content
+				}
 				return nil
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
@@ -260,6 +265,13 @@ func pinnedMod() (*modfile.File, []byte, error) {
 	if err := mod.DropRequire("golang.org/x/term"); err != nil {
 		return nil, nil, err
 	}
+	mod.Cleanup()
+	for _, req := range mod.Require {
+		if req.Mod.Path == "golang.org/x/sys" {
+			req.Indirect = true
+		}
+	}
+	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
 	sum, err := boilerplate.Files.ReadFile("go.sum")
 	return mod, sum, err

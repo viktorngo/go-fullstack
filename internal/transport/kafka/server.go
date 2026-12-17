@@ -8,8 +8,9 @@
 //     Different partitions are handled in parallel.
 //   - Offsets are committed synchronously after handling a poll and before the
 //     group is allowed to rebalance (BlockRebalanceOnPoll). If the processing
-//     budget expires, only the completed prefix of each partition is committed
-//     before the consumer exits. Handlers must be idempotent.
+//     budget expires, only completed prefixes are committed and affected
+//     partitions are rewound to their first unacknowledged records.
+//     Handlers must be idempotent.
 //   - A failing record is retried in place with exponential backoff, then
 //     copied to "<topic><dlq suffix>". Errors wrapped with Permanent skip the
 //     retries. A failed dead-letter write leaves that record uncommitted.
@@ -35,7 +36,7 @@ import (
 )
 
 const (
-	defaultMaxPollRecords  = 500
+	defaultMaxPollRecords  = 100
 	defaultMaxRetries      = 3
 	defaultRetryBackoff    = 200 * time.Millisecond
 	maxRetryBackoff        = 10 * time.Second
@@ -306,6 +307,7 @@ func (s *Server) Stop(ctx context.Context) error {
 type pollClient interface {
 	PollRecords(context.Context, int) kgo.Fetches
 	CommitRecords(context.Context, ...*kgo.Record) error
+	SetOffsets(map[string]map[int32]kgo.EpochOffset)
 	AllowRebalance()
 	Produce(context.Context, *kgo.Record, func(*kgo.Record, error))
 }
@@ -336,8 +338,8 @@ func (s *Server) processPoll(ctx context.Context, client pollClient, fetches kgo
 	defer cancelBatch()
 	workCtx, cancelWork := context.WithTimeout(batchCtx, rebalanceTimeout*3/4)
 	defer cancelWork()
-	completed, err := s.handleFetches(workCtx, client, fetches)
-	if err != nil && !errors.Is(workCtx.Err(), context.DeadlineExceeded) {
+	completed, retry, err := s.handleFetches(workCtx, client, fetches)
+	if err != nil {
 		return err
 	}
 	if batchErr := batchCtx.Err(); batchErr != nil {
@@ -351,14 +353,25 @@ func (s *Server) processPoll(ctx context.Context, client pollClient, fetches kgo
 			return fmt.Errorf("kafka: commit offsets: %w", commitErr)
 		}
 	}
-	if err != nil {
-		return fmt.Errorf("kafka: process poll: %w", err)
+	if len(retry) > 0 {
+		offsets := make(map[string]map[int32]kgo.EpochOffset)
+		for _, record := range retry {
+			if offsets[record.Topic] == nil {
+				offsets[record.Topic] = make(map[int32]kgo.EpochOffset)
+			}
+			offsets[record.Topic][record.Partition] = kgo.EpochOffset{Epoch: record.LeaderEpoch, Offset: record.Offset}
+		}
+		// Discard prefetched records for those partitions while the
+		// assignment is still protected by BlockRebalanceOnPoll.
+		client.SetOffsets(offsets)
+		s.logger.Warn("kafka: poll processing budget expired; retrying unacknowledged records", "partitions", len(retry))
 	}
 	return nil
 }
 
-// handleFetches returns the last acknowledged record of each partition.
-func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches kgo.Fetches) ([]*kgo.Record, error) {
+// handleFetches returns acknowledged prefixes and the records to resume from
+// when a partition runs out of processing time.
+func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches kgo.Fetches) ([]*kgo.Record, []*kgo.Record, error) {
 	type topicPartition struct {
 		topic     string
 		partition int32
@@ -370,6 +383,7 @@ func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches k
 	}
 
 	completed := make([]*kgo.Record, 0, len(partitions))
+	var retry []*kgo.Record
 	var mu sync.Mutex
 	var g errgroup.Group
 	for partition, records := range partitions {
@@ -378,24 +392,30 @@ func (s *Server) handleFetches(ctx context.Context, client pollClient, fetches k
 			if !ok {
 				return fmt.Errorf("kafka: no handler for topic %q", partition.topic)
 			}
-			var last *kgo.Record
+			var last, unacknowledged *kgo.Record
 			var err error
 			for _, rec := range records {
 				if err = s.handleRecord(ctx, client, h, rec); err != nil {
+					if ctx.Err() == context.DeadlineExceeded && errors.Is(err, context.DeadlineExceeded) {
+						unacknowledged, err = rec, nil
+					}
 					break
 				}
 				last = rec
 			}
+			mu.Lock()
 			if last != nil {
-				mu.Lock()
 				completed = append(completed, last)
-				mu.Unlock()
 			}
+			if unacknowledged != nil {
+				retry = append(retry, unacknowledged)
+			}
+			mu.Unlock()
 			return err
 		})
 	}
 	err := g.Wait()
-	return completed, err
+	return completed, retry, err
 }
 
 func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler, rec *kgo.Record) error {

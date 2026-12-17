@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -414,6 +415,41 @@ func TestTodoServiceUpdateRejectsInvalidMaskBeforeLookup(t *testing.T) {
 		if !errors.Is(err, biz.ErrTodoInvalidArgument) {
 			t.Errorf("UpdateTodo(mask = %q) returned %v, want invalid argument before lookup", paths, err)
 		}
+	}
+}
+
+func TestTodoServiceTextLength(t *testing.T) {
+	repo := newFakeTodoRepo()
+	svc := NewTodoService(biz.NewTodoUsecase(repo))
+	boundary := strings.Repeat("界", 255)
+	saved, err := svc.CreateTodo(t.Context(), &v1.CreateTodoRequest{Todo: &v1.Todo{Title: boundary, Content: boundary}})
+	if err != nil {
+		t.Fatalf("creating with 255 characters per field: %v", err)
+	}
+	tooLong := boundary + "界"
+	for _, tc := range []struct {
+		field string
+		todo  *v1.Todo
+	}{
+		{"title", &v1.Todo{Title: tooLong}},
+		{"content", &v1.Todo{Title: "valid", Content: tooLong}},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			_, createErr := svc.CreateTodo(t.Context(), &v1.CreateTodoRequest{Todo: tc.todo})
+			tc.todo.Id = saved.GetId()
+			_, updateErr := svc.UpdateTodo(t.Context(), &v1.UpdateTodoRequest{
+				Todo: tc.todo, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{tc.field}},
+			})
+			for _, err := range []error{createErr, updateErr} {
+				if !errors.Is(err, biz.ErrTodoInvalidArgument) || kratoserrors.Code(err) != http.StatusBadRequest || status.Code(err) != codes.InvalidArgument {
+					t.Errorf("got %v, want HTTP 400 and gRPC InvalidArgument", err)
+				}
+			}
+		})
+	}
+	current, err := svc.GetTodo(t.Context(), &v1.GetTodoRequest{Id: saved.GetId()})
+	if err != nil || len(repo.todos) != 1 || current.GetTitle() != boundary || current.GetContent() != boundary {
+		t.Fatalf("rejected mutations changed the repository: %v", err)
 	}
 }
 

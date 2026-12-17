@@ -13,7 +13,7 @@ server:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
     group: ${KAFKA_GROUP:todo-worker}
     todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
-    max_poll_records: 500
+    max_poll_records: 100
     max_retries: 3
     retry_backoff: 0.2s
     # Failed records go to "<topic>.dlq" (todo.events.dlq). Create it with the
