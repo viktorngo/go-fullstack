@@ -1,6 +1,6 @@
 # {{MODULE}}
 
-This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
+Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
 ```sh
 boilerplate list

@@ -1,4 +1,4 @@
-// Command boilerplate creates and extends projects from the Kratos template.
+// Command boilerplate creates and extends projects from the go-fullstack template.
 package main
 
 import (
@@ -16,7 +16,9 @@ import (
 	"golang.org/x/term"
 )
 
-const usage = `Usage:
+const usage = `go-fullstack project generator
+
+Usage:
   boilerplate new <directory> [--module <go-module>] [--components <names>]
   boilerplate list
   boilerplate add [names...]

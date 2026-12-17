@@ -1,8 +1,8 @@
-# Kratos Project Template
+# go-fullstack
 
-A project template for creating new Kratos services with HTTP and gRPC
-transports, protobuf-first APIs, Wire dependency injection, OpenAPI generation,
-and a small CRUD example.
+A full-stack Go template built on Kratos, with HTTP and gRPC transports,
+protobuf-first APIs, Wire dependency injection, OpenAPI generation, and
+optional TypeScript, React, and Vue frontends.
 
 Use this repository as a starting point for a new service. The included sample
 resource is only reference code for API shape, layering, code generation, and

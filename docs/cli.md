@@ -1,6 +1,6 @@
-# Hướng dẫn sử dụng CLI `boilerplate`
+# Hướng dẫn sử dụng CLI của go-fullstack
 
-`boilerplate` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng, cấu hình chạy và mã mẫu để thay bằng nghiệp vụ của bạn.
+CLI `boilerplate` của **go-fullstack** tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng, cấu hình chạy và mã mẫu để thay bằng nghiệp vụ của bạn.
 
 ## 1. Cài CLI
 
