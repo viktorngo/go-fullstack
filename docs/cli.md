@@ -1,0 +1,125 @@
+# Hướng dẫn sử dụng CLI `boilerplate`
+
+`boilerplate` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng, cấu hình chạy và mã mẫu để thay bằng nghiệp vụ của bạn.
+
+## 1. Cài CLI
+
+- Cần Go **1.27.4 trở lên**, Make và Buf trên `PATH`. Nếu chưa có Buf, cài phiên bản dùng trong CI bằng `go install github.com/bufbuild/buf/cmd/buf@v1.76.0`. Lần sinh mã đầu tiên, Go tải các plugin protobuf theo phiên bản đã ghim.
+- Để chạy stack phát triển bằng container, dùng Docker với Docker Compose **v2.20.0 trở lên**.
+- Nếu build frontend trực tiếp trên máy, cần Node.js **22.18 trở lên** và npm. Docker tự cung cấp Node.js khi build frontend trong container.
+
+Trong thư mục gốc của repo template, cài CLI và kiểm tra lệnh:
+
+```sh
+go install ./cmd/boilerplate
+boilerplate --help
+```
+
+Nếu shell chưa tìm thấy `boilerplate`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. Bạn cũng có thể chạy `make cli` trong repo rồi dùng binary `./bin/boilerplate`. Binary chứa sẵn template nên có thể chạy từ thư mục khác.
+
+## 2. Tạo và chạy project đầu tiên
+
+Chạy từ thư mục cha nơi bạn muốn đặt project. Ví dụ này cài REST và React. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.
+
+```sh
+boilerplate new my-service --module example.com/my-service --components rest,frontend-react
+cd my-service
+boilerplate list
+docker compose up --build -d
+docker compose ps
+```
+
+Khi stack sẵn sàng, mở [React SPA](http://127.0.0.1:3000) và thử thêm một mục để kiểm tra frontend gọi được API. Compose chạy REST ở `127.0.0.1:8000`, khởi động MySQL và nối SPA với REST qua mạng nội bộ. Xem log hoặc dừng stack bằng các lệnh sau.
+
+```sh
+docker compose logs -f rest frontend-react
+# Dừng xem log bằng Ctrl+C, rồi dừng stack khi xong.
+docker compose down
+```
+
+Nếu muốn chọn component trong terminal, chạy `boilerplate new my-service`. CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Dùng ↑/↓ để di chuyển, Space để chọn, Enter để xác nhận. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
+
+## 3. Chọn component
+
+Chọn ít nhất một component chạy được. Có thể chọn nhiều mode trong cùng một project.
+
+| Component | Mục đích | Phụ thuộc khi chạy |
+| --- | --- | --- |
+| `rest` | API HTTP với hợp đồng OpenAPI | MySQL |
+| `grpc` | API gRPC với hợp đồng protobuf | MySQL |
+| `consumer` | Đọc Kafka và chuyển sự kiện từ outbox | MySQL và Kafka |
+| `worker` | Chạy workflow và activity của Temporal | MySQL và Temporal |
+| `cronjob` | Chạy tác vụ một lần rồi thoát | Lịch chạy bên ngoài nếu cần chạy định kỳ |
+| `frontend` | SPA dùng TypeScript thuần | REST backend |
+| `frontend-react` | SPA dùng React | REST backend |
+| `frontend-vue` | SPA dùng Vue | REST backend |
+| `agent-harness` | Skill, agent và hook cho Codex và Claude Code | Công cụ agent tương ứng |
+
+Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_TODO_API` đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
+
+### Cổng trên máy khi chạy Compose
+
+| Component | Cổng mặc định | Biến đổi cổng |
+| --- | --- | --- |
+| `rest` | `8000` | `TODO_HTTP_PORT` |
+| `grpc` | `9000` | `TODO_GRPC_PORT` |
+| `frontend-react` | `3000` | `TODO_FRONTEND_REACT_PORT` |
+| `frontend-vue` | `3001` | `TODO_FRONTEND_VUE_PORT` |
+| `frontend` | `3002` | `TODO_FRONTEND_PORT` |
+
+Đặt biến trong môi trường hoặc trong file `.env` của Compose nếu cổng đang được dùng. Ví dụ, đặt `TODO_FRONTEND_REACT_PORT=3100` rồi truy cập React ở `http://127.0.0.1:3100`. Đặt các tùy chỉnh Compose trong `compose.override.yaml`. Nếu project dùng file Compose riêng, thêm `./compose.boilerplate.yaml` vào `include` để dùng các dịch vụ CLI sinh ra.
+
+## 4. Xem và thêm component
+
+Chạy trong project đã sinh hoặc một thư mục con của project.
+
+```sh
+boilerplate list                      # [x] là đã cài, [ ] là chưa cài
+boilerplate add grpc worker           # thêm theo tên
+boilerplate add                       # chọn trong danh sách component còn lại
+go run ./cmd/server -h                 # xem các mode đã cài
+```
+
+`add` nhận tên cách nhau bằng dấu cách hoặc dấu phẩy. Lệnh ghi thêm mã và cấu hình cho component mới, cập nhật `.boilerplate.json` và có thể cập nhật `go.mod`, `go.sum` và `compose.boilerplate.yaml` khi thêm runtime. CLI giữ các file ứng dụng hiện có và báo lỗi nếu file mới bị trùng tên. Chạy lại `add` cho component đã cài là an toàn.
+
+Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
+
+## 5. Chạy trực tiếp trong lúc phát triển
+
+Trong project đã sinh, chạy mỗi mode trong một tiến trình riêng. Giá trị mặc định khi bỏ tên mode là component chạy được đầu tiên theo thứ tự checklist lúc tạo project. Dùng tên mode rõ ràng khi viết script.
+
+Ví dụ với `rest` và `frontend-react` đã cài, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project. DSN cần `parseTime=true`. Sau đó chạy:
+
+```sh
+# Terminal 1
+go run ./cmd/server rest -conf ./configs
+
+# Terminal 2
+make frontend-react
+go run ./cmd/server frontend-react -conf ./configs
+```
+
+SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_TODO_API` để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.
+
+Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent hoặc Wire, dùng `make all` để sinh lại mã. Nếu đã cài REST và cần cập nhật SDK TypeScript theo hợp đồng mới, chạy `make client-ts`.
+
+## 6. Dùng Agent Harness Kit
+
+Thêm `agent-harness` cùng các component lúc tạo project hoặc chạy `boilerplate add agent-harness` sau đó. CLI đặt các file của kit vào `.agents/`, `.codex/` và `.claude/go-harness/`.
+
+Từ thư mục gốc của project, mở Codex bằng `codex` hoặc mở Claude Code bằng `claude --plugin-dir .claude/go-harness`. Xem [Agent Harness Kit trong README mẫu](../scaffold/README.md#agent-harness-kit) để biết công cụ cần cài, cách gọi skill và cách bật commit gate.
+
+## Xử lý lỗi thường gặp
+
+| Hiện tượng | Cách xử lý |
+| --- | --- |
+| Shell báo không tìm thấy `boilerplate` | Kiểm tra `PATH` hoặc chạy binary từ `make cli`. |
+| `no generated project found` khi chạy `list` hoặc `add` | Vào project đã tạo bằng CLI và kiểm tra `.boilerplate.json` còn ở thư mục gốc. |
+| `already exists` khi chạy `new` | Chọn thư mục đích chưa tồn tại. |
+| `already exists` khi chạy `add` | Kiểm tra file bị trùng mà CLI báo. So sánh và tích hợp theo cấu hình của project trước khi thử lại. |
+| `generate protobufs` thất bại | Kiểm tra Make, Buf và Go trên `PATH`, rồi xem lỗi plugin hoặc tải dependency trong output. |
+| `project is locked` hoặc phiên `add` trước bị ngắt | Đợi lệnh đang chạy kết thúc. Nếu tiến trình đã dừng, chạy lại `boilerplate add` để CLI khôi phục từ journal trong `.boilerplate.lock/`. |
+| CLI báo có backup từ phiên bản cũ | Kiểm tra và khôi phục backup trước khi dọn lock cũ. Nếu CLI báo một file đã được sửa sau khi sinh, giữ bản chỉnh sửa và xử lý file được nêu trước khi thử lại. |
+| SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_TODO_API` trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
+
+README trong project được sinh có thêm cấu hình và lệnh cho từng runtime. Xem [README mẫu](../scaffold/README.md) nếu bạn muốn đọc trước khi tạo project.

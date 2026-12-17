@@ -12,6 +12,9 @@ Requires Go 1.27.4 or later.
 
 ## Create a New Project
 
+See the [CLI user guide (Tiếng Việt)](docs/cli.md) for component selection,
+Docker Compose, and recovery after an interrupted add.
+
 Build or install the CLI from this repository with Go 1.27.4 or later. Project
 generation also uses Make and [Buf](https://buf.build/docs/installation/) to
 generate protobuf bindings with your module path. Go downloads the pinned

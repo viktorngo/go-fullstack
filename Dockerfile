@@ -37,7 +37,7 @@ CMD ["./server", "-conf", "/data/conf"]
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
 COPY clients/typescript/ ./clients/typescript/
-COPY web/todo.css web/todos.ts web/tsconfig.json ./web/
+COPY web/todo.css web/todos.ts web/list-page.ts web/tsconfig.json ./web/
 
 FROM spa-source AS react-build
 WORKDIR /src/web/frontend-react
