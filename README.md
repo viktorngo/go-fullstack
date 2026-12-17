@@ -80,6 +80,9 @@ The `agent-harness` alias selects both. Installation preserves existing files
 and reports any collisions. For setup, see the
 [generated project guide](scaffold/README.md#agent-harness-kit).
 
+To check how `go-implementer` handles the template's DDD boundaries, run the
+[Agent Harness Kit evals](evals/go-implementer/README.md).
+
 ### Todo frontend
 
 The options `frontend`, `frontend-react`, and `frontend-vue` build
