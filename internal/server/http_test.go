@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,14 @@ import (
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/gorilla/websocket"
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/typepb"
 )
 
 type streamingTodoService struct {
@@ -43,12 +53,15 @@ func (streamingTodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) err
 	if err != nil {
 		return err
 	}
+	if req.GetAction() == "invalid" {
+		return errors.New("invalid action")
+	}
 	return stream.Send(&v1.TodoEvent{Action: req.GetAction()})
 }
 
 func TestTodoStreamingRoutes(t *testing.T) {
-	srv := kratoshttp.NewServer()
-	v1.RegisterTodoServiceHTTPServer(srv, streamingTodoService{})
+	srv := newHTTPServer(&conf.Server{})
+	srv.registerTodo(streamingTodoService{})
 
 	t.Run("SSE", func(t *testing.T) {
 		recorder := httptest.NewRecorder()
@@ -63,29 +76,197 @@ func TestTodoStreamingRoutes(t *testing.T) {
 	t.Run("WebSocket", func(t *testing.T) {
 		endpoint := httptest.NewServer(srv)
 		defer endpoint.Close()
-		dialer := websocket.Dialer{HandshakeTimeout: time.Second}
-		conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(endpoint.URL, "http")+"/v1/todos/sync", nil)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		client, err := kratoshttp.NewClient(ctx, kratoshttp.WithEndpoint(endpoint.URL))
 		if err != nil {
-			if response != nil {
-				t.Fatalf("sync upgrade returned %d: %v", response.StatusCode, err)
-			}
 			t.Fatal(err)
 		}
-		defer conn.Close()
-		if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		defer client.Close()
+		stream, err := v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := conn.WriteJSON(&v1.SyncTodoRequest{Action: "create"}); err != nil {
+		if err := stream.Send(&v1.SyncTodoRequest{Action: "create"}); err != nil {
 			t.Fatal(err)
 		}
-		var event v1.TodoEvent
-		if err := conn.ReadJSON(&event); err != nil {
+		event, err := stream.Recv()
+		if err != nil {
 			t.Fatal(err)
 		}
 		if event.GetAction() != "create" {
 			t.Fatalf("sync event action = %q, want create", event.GetAction())
 		}
+		if err := stream.CloseSend(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stream.Recv(); err != io.EOF {
+			t.Fatalf("stream ended with %v, want EOF", err)
+		}
+		stream, err = v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Send(&v1.SyncTodoRequest{Action: "invalid"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stream.Recv(); err == nil || err.Error() != "invalid action" {
+			t.Fatalf("invalid action returned %v, want the original service error", err)
+		}
+		stream, err = v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeErr := stream.Send(&v1.SyncTodoRequest{Action: strings.Repeat(" ", maxHTTPPayloadBytes)})
+		if _, err := stream.Recv(); !websocket.IsCloseError(err, websocket.CloseMessageTooBig) {
+			t.Fatalf("oversized message on the generated route: write=%v read=%v, want close code 1009", writeErr, err)
+		}
 	})
+}
+
+type payloadTodoService struct {
+	streamingTodoService
+	calls int
+}
+
+func (s *payloadTodoService) CreateTodo(_ context.Context, req *v1.CreateTodoRequest) (*v1.Todo, error) {
+	s.calls++
+	return req.GetTodo(), nil
+}
+
+func TestHTTPPayloadLimit(t *testing.T) {
+	todo := &payloadTodoService{}
+	srv := newHTTPServer(&conf.Server{})
+	srv.registerTodo(todo)
+	const payload = `{"title":"bounded"}`
+	for _, tc := range []struct {
+		name    string
+		size    int
+		unknown bool
+		want    int
+	}{
+		{"at limit", maxHTTPPayloadBytes, true, http.StatusOK},
+		{"above declared limit", maxHTTPPayloadBytes + 1, false, http.StatusRequestEntityTooLarge},
+		{"above streamed limit", maxHTTPPayloadBytes + 1, true, http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/v1/todos/create", strings.NewReader(payload+strings.Repeat(" ", tc.size-len(payload))))
+			if tc.unknown {
+				req.ContentLength = -1
+			}
+			req.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			before := todo.calls
+			srv.ServeHTTP(response, req)
+			if response.Code != tc.want {
+				t.Fatalf("response = %d, want %d", response.Code, tc.want)
+			}
+			if tc.want == http.StatusOK {
+				if todo.calls != before+1 {
+					t.Fatal("bounded body did not reach the service")
+				}
+			} else if todo.calls != before {
+				t.Fatal("rejected body reached the service")
+			}
+		})
+	}
+}
+
+func TestWebSocketPayloadLimit(t *testing.T) {
+	const readLimit = 128
+	streams := newWebSockets(readLimit)
+	srv := &HTTPServer{Server: kratoshttp.NewServer(kratoshttp.Filter(streams.track)), streams: streams}
+	options := &descriptorpb.MethodOptions{}
+	proto.SetExtension(options, annotations.E_Http, &annotations.HttpRule{
+		Pattern: &annotations.HttpRule_Get{Get: "/fixtures/echo"},
+		Body:    "source_context",
+		AdditionalBindings: []*annotations.HttpRule{{
+			Pattern: &annotations.HttpRule_Get{Get: "/fixtures/{name=workspaces/*}/echo"},
+			Body:    "source_context",
+		}},
+	})
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:       proto.String("fixtures.proto"),
+		Package:    proto.String("fixtures"),
+		Syntax:     proto.String("proto3"),
+		Dependency: []string{"google/protobuf/type.proto"},
+		Service: []*descriptorpb.ServiceDescriptorProto{{
+			Name: proto.String("Echo"),
+			Method: []*descriptorpb.MethodDescriptorProto{{
+				Name:            proto.String("Exchange"),
+				InputType:       proto.String(".google.protobuf.Type"),
+				OutputType:      proto.String(".google.protobuf.Type"),
+				ClientStreaming: proto.Bool(true),
+				ServerStreaming: proto.Bool(true),
+				Options:         options,
+			}},
+		}},
+	}, protoregistry.GlobalFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	method := file.Services().Get(0).Methods().Get(0)
+	if err := registerBoundedWebSocket(srv, method, func(stream grpc.BidiStreamingServer[typepb.Type, typepb.Type]) error {
+		message, err := stream.Recv()
+		if err != nil {
+			return err
+		}
+		return stream.Send(message)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := httptest.NewServer(srv)
+	defer endpoint.Close()
+	dialer := websocket.Dialer{HandshakeTimeout: time.Second, WriteBufferSize: 32}
+	const payload = `{"fileName":"fixture.proto"}`
+	for _, tc := range []struct {
+		name string
+		path string
+		size int
+		want string
+	}{
+		{"primary at limit", "/fixtures/echo?name=from-query", readLimit, "from-query"},
+		{"alias binds path", "/fixtures/workspaces/from-path/echo?name=from-query", readLimit, "workspaces/from-path"},
+		{"primary over limit", "/fixtures/echo", readLimit + 1, ""},
+		{"fragmented alias over limit", "/fixtures/workspaces/from-path/echo", readLimit + 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url := "ws" + strings.TrimPrefix(endpoint.URL, "http") + tc.path
+			conn, _, err := dialer.DialContext(t.Context(), url, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			deadline := time.Now().Add(3 * time.Second)
+			if err := conn.SetReadDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.SetWriteDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			writer, err := conn.NextWriter(websocket.TextMessage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, writeErr := io.WriteString(writer, payload+strings.Repeat(" ", tc.size-len(payload)))
+			closeErr := writer.Close()
+			_, reply, err := conn.ReadMessage()
+			if tc.size > readLimit {
+				if !websocket.IsCloseError(err, websocket.CloseMessageTooBig) {
+					t.Fatalf("oversized message returned %s, %v, want close code 1009", reply, err)
+				}
+				return
+			}
+			if writeErr != nil || closeErr != nil || err != nil {
+				t.Fatalf("bounded message failed: write=%v close=%v read=%v", writeErr, closeErr, err)
+			}
+			var event typepb.Type
+			if err := protojson.Unmarshal(reply, &event); err != nil || event.GetName() != tc.want ||
+				event.GetSourceContext().GetFileName() != "fixture.proto" {
+				t.Fatalf("bounded message returned %s, %v", reply, err)
+			}
+		})
+	}
 }
 
 func TestHTTPShutdownClosesWebSocket(t *testing.T) {

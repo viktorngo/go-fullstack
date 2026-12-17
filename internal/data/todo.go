@@ -43,7 +43,35 @@ func NewTodoRepo(data *Data) biz.TodoRepo {
 
 // NewConfiguredTodoRepo enables the outbox when a Kafka topic is configured.
 func NewConfiguredTodoRepo(data *Data) biz.TodoRepo {
-	return &todoRepo{data: data, outbox: data.todoEventsTopic != ""}
+	return &todoRepo{data: data, outbox: todoOutboxConfigured(data)}
+}
+
+func todoOutboxConfigured(d *Data) bool {
+	return d.todoEventsTopic != ""
+}
+
+// TodoReadiness checks the schema for runtimes that require the outbox.
+func TodoReadiness(d *Data) func(context.Context) error {
+	return todoReadiness(d, true)
+}
+
+// ConfiguredTodoReadiness checks the schema selected by NewConfiguredTodoRepo.
+func ConfiguredTodoReadiness(d *Data) func(context.Context) error {
+	return todoReadiness(d, todoOutboxConfigured(d))
+}
+
+func todoReadiness(d *Data, outbox bool) func(context.Context) error {
+	return func(ctx context.Context) error {
+		empty := func(s *entsql.Selector) { s.Where(entsql.ExprP("1 = 0")) }
+		if _, err := d.db.Todo.Query().Where(empty).All(ctx); err != nil {
+			return fmt.Errorf("todo schema: %w", err)
+		}
+		if !outbox {
+			return nil
+		}
+		_, err := d.db.TodoOutbox.Query().Where(empty).All(ctx)
+		return err
+	}
 }
 
 func (r *todoRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Todo, error) {

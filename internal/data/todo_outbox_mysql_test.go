@@ -40,7 +40,7 @@ func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
 	if _, err := d.driver.DB().ExecContext(ctx, string(migration)); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Ready(ctx); err != nil {
+	if err := TodoReadiness(d)(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if count, err := d.db.TodoOutbox.Query().Count(ctx); err != nil || count != 0 {

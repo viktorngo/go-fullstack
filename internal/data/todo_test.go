@@ -44,6 +44,32 @@ func newTestData(t *testing.T) *Data {
 	return &Data{db: client, driver: driver}
 }
 
+func TestConfiguredTodoReadinessWithoutOutbox(t *testing.T) {
+	ctx := t.Context()
+	d := newTestData(t)
+	if _, err := d.driver.DB().ExecContext(ctx, "DROP TABLE todo_outbox"); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewConfiguredTodoRepo(d)
+	if _, err := repo.CreateTodo(ctx, &biz.Todo{Title: "Standalone write"}); err != nil {
+		t.Fatalf("write without outbox: %v", err)
+	}
+	if err := ConfiguredTodoReadiness(d)(ctx); err != nil {
+		t.Fatalf("readiness without outbox: %v", err)
+	}
+	d.todoEventsTopic = "events"
+	if err := ConfiguredTodoReadiness(d)(ctx); err == nil {
+		t.Fatal("readiness succeeded with a configured but missing outbox")
+	}
+	d.todoEventsTopic = ""
+	if _, err := d.driver.DB().ExecContext(ctx, "DROP TABLE todos"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ConfiguredTodoReadiness(d)(ctx); err == nil {
+		t.Fatal("readiness succeeded without the resource table")
+	}
+}
+
 // orderByCreatedAt keeps list assertions deterministic.
 func orderByCreatedAt() biz.ListOption {
 	return biz.ListOrderBy(ordering.OrderBy{

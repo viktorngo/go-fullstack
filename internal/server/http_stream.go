@@ -2,26 +2,41 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
 	"net"
 	"net/http"
+	"regexp"
+	"strings"
 	"sync"
+	"time"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
+	"github.com/go-kratos/kratos/v3/encoding"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/gorilla/websocket"
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type webSockets struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
-	mu     sync.Mutex
-	open   map[net.Conn]struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
+	done      chan struct{}
+	readLimit int64
+	mu        sync.Mutex
+	open      map[net.Conn]struct{}
 }
 
-func newWebSockets() *webSockets {
+func newWebSockets(readLimit int64) *webSockets {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &webSockets{ctx: ctx, cancel: cancel, done: make(chan struct{}), open: make(map[net.Conn]struct{})}
+	return &webSockets{ctx: ctx, cancel: cancel, done: make(chan struct{}), readLimit: readLimit, open: make(map[net.Conn]struct{})}
 }
 
 func (s *webSockets) track(next http.Handler) http.Handler {
@@ -91,24 +106,188 @@ func (w *webSocketWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return conn, rw, err
 }
 
-type httpTodoService struct {
-	v1.TodoServiceHTTPServer
-	closing context.Context
+// The generated Kratos client uses these control messages to finish sending
+// and receive service errors on the bidirectional stream.
+const (
+	webSocketEnd   = "\x1eend"
+	webSocketError = "\x1eerror:"
+)
+
+// registerBoundedWebSocket uses the HTTP bindings of a bidirectional RPC.
+// Register it before the generated service to intercept every bound route.
+func registerBoundedWebSocket[Req, Res any](s *HTTPServer, method protoreflect.MethodDescriptor, serve func(grpc.BidiStreamingServer[Req, Res]) error) error {
+	if method == nil || !method.IsStreamingClient() || !method.IsStreamingServer() {
+		return errors.New("bounded WebSocket requires a bidirectional protobuf method")
+	}
+	if s.streams.readLimit <= 0 {
+		return errors.New("bounded WebSocket requires a positive read limit")
+	}
+	rule, _ := proto.GetExtension(method.Options(), annotations.E_Http).(*annotations.HttpRule)
+	if rule == nil {
+		return fmt.Errorf("%s has no HTTP binding", method.FullName())
+	}
+	operation := "/" + string(method.Parent().FullName()) + "/" + string(method.Name())
+	handle := func(stream grpc.ServerStream) error {
+		return serve(&grpc.GenericServerStream[Req, Res]{ServerStream: stream})
+	}
+	bindings := append(append([]*annotations.HttpRule(nil), rule.GetAdditionalBindings()...), rule)
+	for _, binding := range bindings {
+		path := binding.GetGet()
+		if custom := binding.GetCustom(); custom.GetKind() == http.MethodGet {
+			path = custom.GetPath()
+		}
+		if !strings.HasPrefix(path, "/") {
+			return fmt.Errorf("%s: bounded WebSocket requires a GET binding", method.FullName())
+		}
+		var bodyField protoreflect.FieldDescriptor
+		if body := binding.GetBody(); body != "" && body != "*" {
+			bodyField = method.Input().Fields().ByName(protoreflect.Name(body))
+			if bodyField == nil || bodyField.Kind() != protoreflect.MessageKind || bodyField.IsList() || bodyField.IsMap() {
+				return fmt.Errorf("%s: WebSocket body %q must be a singular message field", method.FullName(), body)
+			}
+		}
+		s.Route("/").GET(webSocketRoute(path), s.streams.handler(operation, bodyField, handle))
+	}
+	return nil
 }
 
-func (s httpTodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
-	// Kratos detaches the unary HTTP deadline from the WebSocket context.
-	// Keep the trace and cancel DB work as well as socket I/O during shutdown.
-	ctx, cancel := context.WithCancel(stream.Context())
-	defer cancel()
-	stop := context.AfterFunc(s.closing, cancel)
-	defer stop()
-	return s.TodoServiceHTTPServer.SyncTodos(httpTodoSyncStream{TodoService_SyncTodosServer: stream, ctx: ctx})
+var expandedPathVariable = regexp.MustCompile(`\{\s*([a-zA-Z0-9_.]+)\s*=([^{}]*)\}`)
+
+// webSocketRoute maps expanded protobuf path variables to the mux patterns
+// used by the generated Kratos router.
+func webSocketRoute(path string) string {
+	return expandedPathVariable.ReplaceAllStringFunc(path, func(variable string) string {
+		name, template, _ := strings.Cut(variable[1:len(variable)-1], "=")
+		segments := strings.Split(template, "/")
+		for i, segment := range segments {
+			switch segment {
+			case "*":
+				segments[i] = "[^/]+"
+			case "**":
+				segments[i] = ".*"
+			default:
+				segments[i] = regexp.QuoteMeta(segment)
+			}
+		}
+		return "{" + strings.TrimSpace(name) + ":" + strings.Join(segments, "/") + "}"
+	})
 }
 
-type httpTodoSyncStream struct {
-	v1.TodoService_SyncTodosServer
-	ctx context.Context
+func (s *webSockets) handler(operation string, bodyField protoreflect.FieldDescriptor, serve func(grpc.ServerStream) error) kratoshttp.HandlerFunc {
+	return func(ctx kratoshttp.Context) error {
+		req := ctx.Request()
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(ctx.Response(), req, nil)
+		if err != nil {
+			return nil // Gorilla wrote the handshake error.
+		}
+		conn.SetReadLimit(s.readLimit)
+
+		kratoshttp.SetOperation(ctx, operation)
+		handler := ctx.Middleware(func(ctx context.Context, _ any) (any, error) {
+			// Retain middleware values and let the socket and drain signal
+			// govern the stream lifetime, as in Kratos's streaming handler.
+			ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			defer cancel()
+			stop := context.AfterFunc(s.ctx, cancel)
+			defer stop()
+			return nil, serve(&webSocketStream{
+				ctx: ctx, req: req, conn: conn,
+				bodyField: bodyField,
+				encoder:   webSocketCodec(req.Header, "Accept", "Content-Type"),
+				decoder:   webSocketCodec(req.Header, "Content-Type", "Accept"),
+			})
+		})
+		_, err = handler(ctx, nil)
+		// Gorilla already sent close code 1009 when the message exceeded the limit.
+		if errors.Is(err, websocket.ErrReadLimit) {
+			return nil
+		}
+		deadline := time.Now().Add(time.Second)
+		code := websocket.CloseNormalClosure
+		if err != nil {
+			_ = conn.SetWriteDeadline(deadline)
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(webSocketError+err.Error()))
+			code = websocket.CloseInternalServerErr
+		}
+		_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, ""), deadline)
+		return nil
+	}
 }
 
-func (s httpTodoSyncStream) Context() context.Context { return s.ctx }
+func webSocketCodec(header http.Header, names ...string) encoding.Codec {
+	for _, name := range names {
+		for _, values := range header.Values(name) {
+			for value := range strings.SplitSeq(values, ",") {
+				mediaType, _, err := mime.ParseMediaType(strings.TrimSpace(value))
+				if err != nil {
+					continue
+				}
+				_, subtype, _ := strings.Cut(mediaType, "/")
+				if codec := encoding.GetCodec(subtype); codec != nil {
+					return codec
+				}
+			}
+		}
+	}
+	if codec := encoding.GetCodec("protojson"); codec != nil {
+		return codec
+	}
+	return encoding.GetCodec("json")
+}
+
+type webSocketStream struct {
+	ctx       context.Context
+	req       *http.Request
+	conn      *websocket.Conn
+	bodyField protoreflect.FieldDescriptor
+	encoder   encoding.Codec
+	decoder   encoding.Codec
+	writeMu   sync.Mutex
+}
+
+func (s *webSocketStream) Context() context.Context { return s.ctx }
+
+// WebSocket streams do not transmit gRPC headers or trailers after upgrade.
+func (*webSocketStream) SetHeader(metadata.MD) error  { return nil }
+func (*webSocketStream) SendHeader(metadata.MD) error { return nil }
+func (*webSocketStream) SetTrailer(metadata.MD)       {}
+
+func (s *webSocketStream) SendMsg(m any) error {
+	data, err := s.encoder.Marshal(m)
+	if err != nil {
+		return err
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (s *webSocketStream) RecvMsg(m any) error {
+	_, data, err := s.conn.ReadMessage()
+	switch {
+	case websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway):
+		return io.EOF
+	case err != nil:
+		return err
+	case bytes.Equal(data, []byte(webSocketEnd)):
+		return io.EOF
+	case bytes.HasPrefix(data, []byte(webSocketError)):
+		return errors.New(string(data[len(webSocketError):]))
+	}
+	target := m
+	if s.bodyField != nil {
+		message, ok := m.(proto.Message)
+		if !ok || message.ProtoReflect().Descriptor() != s.bodyField.ContainingMessage() {
+			return fmt.Errorf("WebSocket body %q does not match %T", s.bodyField.Name(), m)
+		}
+		target = message.ProtoReflect().Mutable(s.bodyField).Message().Interface()
+	}
+	if err := s.decoder.Unmarshal(data, target); err != nil {
+		return err
+	}
+	if err := kratoshttp.DefaultRequestQuery(s.req, m); err != nil {
+		return err
+	}
+	return kratoshttp.DefaultRequestVars(s.req, m)
+}

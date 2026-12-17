@@ -23,11 +23,11 @@ func init() {
 }
 
 func newAPIApp(c *conf.Server, logger *slog.Logger, d *data.Data, gs *grpc.Server, hs *server.HTTPServer) *kratos.App {
-	health := server.NewHealthServer(c.GetHealthAddr(), d.Ready)
+	health := server.NewHealthServer(c.GetHealthAddr(), data.TodoReadiness(d))
 	return newApp(c, logger, health, gs, hs)
 }
 
 func newWorkerApp(c *conf.Server, logger *slog.Logger, d *data.Data, ks *kafka.Server, ts *temporal.Server, relay *data.TodoOutboxRelay) *kratos.App {
-	health := server.NewHealthServer(c.GetHealthAddr(), d.Ready, ks.Ready, ts.Ready, relay.Ready)
+	health := server.NewHealthServer(c.GetHealthAddr(), data.TodoReadiness(d), ks.Ready, ts.Ready, relay.Ready)
 	return newApp(c, logger, health, ks, ts, relay)
 }

@@ -216,13 +216,14 @@ func TestDataReadinessRequiresWriteSchema(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			d := newTestData(t)
-			if err := d.Ready(ctx); err != nil {
+			ready := TodoReadiness(d)
+			if err := ready(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := d.driver.DB().ExecContext(ctx, tc.breakSchema); err != nil {
 				t.Fatal(err)
 			}
-			if err := d.Ready(ctx); err == nil {
+			if err := ready(ctx); err == nil {
 				t.Fatalf("database reported ready with %s", tc.name)
 			}
 		})

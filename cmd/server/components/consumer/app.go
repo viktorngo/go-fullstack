@@ -11,5 +11,5 @@ import (
 )
 
 func newConsumerApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, ks *kafka.Server, relay *data.TodoOutboxRelay) *kratos.App {
-	return factory(c, logger, components.Health(c, ":8083", d.Ready, ks.Ready, relay.Ready), ks, relay)
+	return factory(c, logger, components.Health(c, ":8083", data.TodoReadiness(d), ks.Ready, relay.Ready), ks, relay)
 }

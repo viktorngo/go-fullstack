@@ -40,10 +40,12 @@ zero-based. Cross-check the numbered source read before citing a one-based file
 location; do not apply an offset blindly to other tools or versions.
 
 Use `ghk_source.read_file`, `find_files` and `search_text` for bounded source
-reading and literal searches. They cannot execute commands or write files and
-reject paths/symlinks outside their configured root. Main can use its normal
-authorized editing/check tools. The gopls allowlist excludes rename and vulncheck;
-the kit does not import the optional upstream mandatory scan workflow.
+reading and literal searches. The reader works on regular files under the
+project root, excludes known credential paths, and respects Git ignore rules
+for untracked files in a worktree. A direct read through a symlink requires both
+the link and its target to be in scope. Main can use its normal
+authorized editing/check tools. The gopls allowlist excludes rename and
+vulncheck; the kit does not import the optional upstream mandatory scan workflow.
 
 SessionStart supplies shared instructions. PostToolUse formats Go paths from a
 successful `apply_patch`; shell-based edits require explicit formatting checks.

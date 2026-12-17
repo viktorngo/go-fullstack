@@ -70,16 +70,6 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	}, cleanup, nil
 }
 
-// Ready checks connectivity and both tables required by a Todo write.
-func (d *Data) Ready(ctx context.Context) error {
-	empty := func(s *entsql.Selector) { s.Where(entsql.ExprP("1 = 0")) }
-	if _, err := d.db.Todo.Query().Where(empty).All(ctx); err != nil {
-		return fmt.Errorf("todo schema: %w", err)
-	}
-	_, err := d.db.TodoOutbox.Query().Where(empty).All(ctx)
-	return err
-}
-
 // newProducer builds the shared producer. franz-go defaults to acks=all and
 // an idempotent producer, so retries do not duplicate or reorder records
 // within a partition. The kotel hook injects the caller's trace context into

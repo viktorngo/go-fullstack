@@ -3,19 +3,28 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	stdhttp "net/http"
+	"strings"
 
 	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos-layout/internal/observability"
 	"github.com/go-kratos/kratos-layout/internal/service"
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/http"
 
 	"go.einride.tech/aip/fieldbehavior"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
+
+const maxHTTPPayloadBytes = 1 << 20
 
 type HTTPServer struct {
 	*http.Server
@@ -30,9 +39,10 @@ func NewHTTPServer(c *conf.Server, todo *service.TodoService) *HTTPServer {
 }
 
 func newHTTPServer(c *conf.Server) *HTTPServer {
-	streams := newWebSockets()
+	streams := newWebSockets(maxHTTPPayloadBytes)
 	var opts = []http.ServerOption{
 		http.Filter(streams.track),
+		http.RequestDecoder(limitHTTPPayload(maxHTTPPayloadBytes)),
 		http.Middleware(
 			// Starts the server span (continuing any incoming traceparent);
 			// its context flows into usecases and on to Kafka and Temporal.
@@ -63,7 +73,50 @@ func newHTTPServer(c *conf.Server) *HTTPServer {
 }
 
 func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {
-	v1.RegisterTodoServiceHTTPServer(s.Server, httpTodoService{TodoServiceHTTPServer: todo, closing: s.streams.ctx})
+	// Kratos v3's generated WebSocket handler does not expose a read limit.
+	// Register the bounded adapter first using the same protobuf binding.
+	operation := v1.OperationTodoServiceSyncTodos
+	name := protoreflect.FullName(strings.ReplaceAll(strings.TrimPrefix(operation, "/"), "/", "."))
+	descriptor, err := protoregistry.GlobalFiles.FindDescriptorByName(name)
+	if err != nil {
+		panic(err)
+	}
+	method, _ := descriptor.(protoreflect.MethodDescriptor)
+	if err := registerBoundedWebSocket(s, method, todo.SyncTodos); err != nil {
+		panic(err)
+	}
+	v1.RegisterTodoServiceHTTPServer(s.Server, todo)
+}
+
+type httpPayloadReader struct {
+	io.ReadCloser
+	tooLarge bool
+}
+
+func (r *httpPayloadReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	var sizeErr *stdhttp.MaxBytesError
+	r.tooLarge = r.tooLarge || errors.As(err, &sizeErr)
+	return n, err
+}
+
+func limitHTTPPayload(limit int64) http.DecodeRequestFunc {
+	return func(r *stdhttp.Request, target any) error {
+		if r.ContentLength > limit {
+			return payloadTooLarge(limit)
+		}
+		body := &httpPayloadReader{ReadCloser: stdhttp.MaxBytesReader(nil, r.Body, limit)}
+		r.Body = body
+		err := http.DefaultRequestDecoder(r, target)
+		if body.tooLarge {
+			return payloadTooLarge(limit)
+		}
+		return err
+	}
+}
+
+func payloadTooLarge(limit int64) error {
+	return kratoserrors.New(stdhttp.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", fmt.Sprintf("request body exceeds %d bytes", limit))
 }
 
 func (s *HTTPServer) Stop(ctx context.Context) error {

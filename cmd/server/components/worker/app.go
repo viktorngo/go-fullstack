@@ -11,5 +11,5 @@ import (
 )
 
 func newWorkerApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, ts *temporal.Server) *kratos.App {
-	return factory(c, logger, components.Health(c, ":8084", d.Ready, ts.Ready), ts)
+	return factory(c, logger, components.Health(c, ":8084", data.ConfiguredTodoReadiness(d), ts.Ready), ts)
 }
