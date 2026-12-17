@@ -43,7 +43,7 @@ func TestSmokeBoilerplate(t *testing.T) {
 	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	t.Setenv("GOWORK", "off")
-	cli := filepath.Join(t.TempDir(), "boilerplate")
+	cli := filepath.Join(t.TempDir(), "go-fullstack")
 	buildSmokeCommand(t, ctx, ".", "go", "build", "-o", cli, ".")
 	t.Run("delivery", func(t *testing.T) {
 		testSmokeDelivery(t, ctx, cli)
@@ -106,7 +106,7 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	current, err := os.ReadFile(override)
 	smokeOK(t, err, "read test config after add")
 	if !bytes.Equal(current, overrideContent) {
-		t.Fatal("boilerplate add changed existing config")
+		t.Fatal("go-fullstack add changed existing config")
 	}
 	buildSmokeCommand(t, ctx, project, "go", "build", "-o", server, "./cmd/server")
 	startSmokeServer(t, ctx, project, server, "rest", apiHealth, filepath.Join(temp, "rest-after.log"), config)

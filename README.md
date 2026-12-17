@@ -21,12 +21,12 @@ generate protobuf bindings with your module path. Go downloads the pinned
 generator plugins on first use.
 
 ```bash
-go install ./cmd/boilerplate
-boilerplate new my-service --module github.com/your-org/my-service
+go install ./cmd/go-fullstack
+go-fullstack new my-service --module github.com/your-org/my-service
 ```
 
 Keep `$(go env GOPATH)/bin` on your PATH, or use `make cli` and run
-`./bin/boilerplate`. The CLI binary embeds its templates and can be run
+`./bin/go-fullstack`. The CLI binary embeds its templates and can be run
 outside this checkout.
 
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
@@ -37,14 +37,14 @@ adds Go development agents. For scripts, pass a comma-separated list with
 `--components`.
 
 ```bash
-boilerplate new my-service --module github.com/your-org/my-service --components rest,frontend-react
+go-fullstack new my-service --module github.com/your-org/my-service --components rest,frontend-react
 cd my-service
-boilerplate list
-boilerplate add grpc worker
+go-fullstack list
+go-fullstack add grpc worker
 go run ./cmd/server -h
 ```
 
-Run `boilerplate add` with no arguments to choose from the uninstalled
+Run `go-fullstack add` with no arguments to choose from the uninstalled
 components. The CLI adds new source, Wire, and config files and preserves
 existing application files. It updates the project manifest and can restore
 dependencies removed by `go mod tidy`. Repeating an add is safe. The generated
@@ -54,7 +54,7 @@ In a generated project, `docker compose up --build` runs the installed
 components and their infrastructure. With `rest` and a frontend installed,
 Go forwards the SPA's REST requests to `http://rest:8000` on the Compose
 network. Compose builds the frontend selected at scaffold time.
-`boilerplate add` updates the generated Compose model as components are installed.
+`go-fullstack add` updates the generated Compose model as components are installed.
 
 ### Agent Harness Kit
 
@@ -62,9 +62,9 @@ Choose `agent-harness` in the checklist, add it to `--components` when creating
 a project, or install it later from a generated project:
 
 ```bash
-boilerplate new my-service --module example.com/my-service --components rest,agent-harness
+go-fullstack new my-service --module example.com/my-service --components rest,agent-harness
 # In an existing generated project:
-boilerplate add agent-harness
+go-fullstack add agent-harness
 ```
 
 The CLI embeds the kit from `scaffold/agent-harness/` and copies its

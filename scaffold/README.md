@@ -3,9 +3,9 @@
 Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
 ```sh
-boilerplate list
-boilerplate add                    # select with the interactive checklist
-boilerplate add grpc consumer      # select by name
+go-fullstack list
+go-fullstack add                    # select with the interactive checklist
+go-fullstack add grpc consumer      # select by name
 go run ./cmd/server -h              # show installed runtime modes
 go test ./...
 ```
@@ -25,7 +25,7 @@ Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mod
 
 ## Agent Harness Kit
 
-If you skipped the kit during project creation, run `boilerplate add agent-harness`.
+If you skipped the kit during project creation, run `go-fullstack add agent-harness`.
 From the project root, start your runtime with the bundled configuration:
 
 ```bash
@@ -53,7 +53,7 @@ docker compose up --build
 
 Compose runs the selected modes and their infrastructure. Todo services use
 MySQL, the consumer adds Kafka and initializes its topics, and the worker adds
-Temporal. The `cronjob` mode runs once per start. `boilerplate add` updates
+Temporal. The `cronjob` mode runs once per start. `go-fullstack add` updates
 `compose.boilerplate.yaml` to match the installed components. Put Compose
 overrides in `compose.override.yaml`. An existing custom Compose entry point
 can include `./compose.boilerplate.yaml` to load the generated services.
@@ -122,4 +122,4 @@ With the `grpc` component, run `make api` to regenerate the Go gRPC client and u
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.
 
-If `boilerplate add` is interrupted, rerun it to recover the pending changes. The CLI keeps its lock and recovery files in `.boilerplate.lock/`. If the CLI reports backups from an older version, inspect and restore those files before removing the old lock directory.
+If `go-fullstack add` is interrupted, rerun it to recover the pending changes. The CLI keeps its lock and recovery files in `.boilerplate.lock/`. If the CLI reports backups from an older version, inspect and restore those files before removing the old lock directory.

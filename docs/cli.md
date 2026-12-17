@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng CLI của go-fullstack
 
-CLI `boilerplate` của **go-fullstack** tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng, cấu hình chạy và mã mẫu để thay bằng nghiệp vụ của bạn.
+`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng, cấu hình chạy và mã mẫu để thay bằng nghiệp vụ của bạn.
 
 ## 1. Cài CLI
 
@@ -11,20 +11,20 @@ CLI `boilerplate` của **go-fullstack** tạo project Go/Kratos từ các compo
 Trong thư mục gốc của repo template, cài CLI và kiểm tra lệnh:
 
 ```sh
-go install ./cmd/boilerplate
-boilerplate --help
+go install ./cmd/go-fullstack
+go-fullstack --help
 ```
 
-Nếu shell chưa tìm thấy `boilerplate`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. Bạn cũng có thể chạy `make cli` trong repo rồi dùng binary `./bin/boilerplate`. Binary chứa sẵn template nên có thể chạy từ thư mục khác.
+Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. Bạn cũng có thể chạy `make cli` trong repo rồi dùng binary `./bin/go-fullstack`. Binary chứa sẵn template nên có thể chạy từ thư mục khác.
 
 ## 2. Tạo và chạy project đầu tiên
 
 Chạy từ thư mục cha nơi bạn muốn đặt project. Ví dụ này cài REST và React. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.
 
 ```sh
-boilerplate new my-service --module example.com/my-service --components rest,frontend-react
+go-fullstack new my-service --module example.com/my-service --components rest,frontend-react
 cd my-service
-boilerplate list
+go-fullstack list
 docker compose up --build -d
 docker compose ps
 ```
@@ -37,7 +37,7 @@ docker compose logs -f rest frontend-react
 docker compose down
 ```
 
-Nếu muốn chọn component trong terminal, chạy `boilerplate new my-service`. CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Dùng ↑/↓ để di chuyển, Space để chọn, Enter để xác nhận. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
+Nếu muốn chọn component trong terminal, chạy `go-fullstack new my-service`. CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Dùng ↑/↓ để di chuyển, Space để chọn, Enter để xác nhận. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
 
 ## 3. Chọn component
 
@@ -74,15 +74,17 @@ Compose khởi động các dịch vụ phụ thuộc cho những component đã
 Chạy trong project đã sinh hoặc một thư mục con của project.
 
 ```sh
-boilerplate list                      # [x] là đã cài, [ ] là chưa cài
-boilerplate add grpc worker           # thêm theo tên
-boilerplate add                       # chọn trong danh sách component còn lại
+go-fullstack list                      # [x] là đã cài, [ ] là chưa cài
+go-fullstack add grpc worker           # thêm theo tên
+go-fullstack add                       # chọn trong danh sách component còn lại
 go run ./cmd/server -h                 # xem các mode đã cài
 ```
 
 `add` nhận tên cách nhau bằng dấu cách hoặc dấu phẩy. Lệnh ghi thêm mã và cấu hình cho component mới, cập nhật `.boilerplate.json` và có thể cập nhật `go.mod`, `go.sum` và `compose.boilerplate.yaml` khi thêm runtime. CLI giữ các file ứng dụng hiện có và báo lỗi nếu file mới bị trùng tên. Chạy lại `add` cho component đã cài là an toàn.
 
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
+
+Với project đã tạo bằng phiên bản CLI trước, chạy lệnh mới trong project hiện có. `go-fullstack` dùng lại manifest `.boilerplate.json`.
 
 ## 5. Chạy trực tiếp trong lúc phát triển
 
@@ -105,7 +107,7 @@ Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent ho�
 
 ## 6. Dùng Agent Harness Kit
 
-Thêm `agent-harness` cùng các component lúc tạo project hoặc chạy `boilerplate add agent-harness` sau đó. CLI đặt các file của kit vào `.agents/`, `.codex/` và `.claude/go-harness/`.
+Thêm `agent-harness` cùng các component lúc tạo project hoặc chạy `go-fullstack add agent-harness` sau đó. CLI đặt các file của kit vào `.agents/`, `.codex/` và `.claude/go-harness/`.
 
 Từ thư mục gốc của project, mở Codex bằng `codex` hoặc mở Claude Code bằng `claude --plugin-dir .claude/go-harness`. Xem [Agent Harness Kit trong README mẫu](../scaffold/README.md#agent-harness-kit) để biết công cụ cần cài, cách gọi skill và cách bật commit gate.
 
@@ -113,12 +115,12 @@ Từ thư mục gốc của project, mở Codex bằng `codex` hoặc mở Claud
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| Shell báo không tìm thấy `boilerplate` | Kiểm tra `PATH` hoặc chạy binary từ `make cli`. |
+| Shell báo không tìm thấy `go-fullstack` | Kiểm tra `PATH` hoặc chạy binary từ `make cli`. |
 | `no generated project found` khi chạy `list` hoặc `add` | Vào project đã tạo bằng CLI và kiểm tra `.boilerplate.json` còn ở thư mục gốc. |
 | `already exists` khi chạy `new` | Chọn thư mục đích chưa tồn tại. |
 | `already exists` khi chạy `add` | Kiểm tra file bị trùng mà CLI báo. So sánh và tích hợp theo cấu hình của project trước khi thử lại. |
 | `generate protobufs` thất bại | Kiểm tra Make, Buf và Go trên `PATH`, rồi xem lỗi plugin hoặc tải dependency trong output. |
-| `project is locked` hoặc phiên `add` trước bị ngắt | Đợi lệnh đang chạy kết thúc. Nếu tiến trình đã dừng, chạy lại `boilerplate add` để CLI khôi phục từ journal trong `.boilerplate.lock/`. |
+| `project is locked` hoặc phiên `add` trước bị ngắt | Đợi lệnh đang chạy kết thúc. Nếu tiến trình đã dừng, chạy lại `go-fullstack add` để CLI khôi phục từ journal trong `.boilerplate.lock/`. |
 | CLI báo có backup từ phiên bản cũ | Kiểm tra và khôi phục backup trước khi dọn lock cũ. Nếu CLI báo một file đã được sửa sau khi sinh, giữ bản chỉnh sửa và xử lý file được nêu trước khi thử lại. |
 | SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_TODO_API` trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
 

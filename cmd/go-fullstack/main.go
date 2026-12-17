@@ -1,4 +1,4 @@
-// Command boilerplate creates and extends projects from the go-fullstack template.
+// Command go-fullstack creates and extends projects from the Kratos template.
 package main
 
 import (
@@ -19,16 +19,16 @@ import (
 const usage = `go-fullstack project generator
 
 Usage:
-  boilerplate new <directory> [--module <go-module>] [--components <names>]
-  boilerplate list
-  boilerplate add [names...]
+  go-fullstack new <directory> [--module <go-module>] [--components <names>]
+  go-fullstack list
+  go-fullstack add [names...]
 
 Components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue, agent-harness
 Use comma-separated names in --components or run new/add for a checklist.`
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "boilerplate: %v\n", err)
+		fmt.Fprintf(os.Stderr, "go-fullstack: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -43,7 +43,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 	switch args[0] {
 	case "new":
 		if len(args) == 1 {
-			return errors.New("usage: boilerplate new <directory> [--module <go-module>] [--components <names>]")
+			return errors.New("usage: go-fullstack new <directory> [--module <go-module>] [--components <names>]")
 		}
 		if args[1] == "--help" || args[1] == "-h" {
 			fmt.Fprintln(out, usage)
@@ -101,7 +101,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 
 	case "list", "add":
 		if args[0] == "list" && len(args) != 1 {
-			return errors.New("usage: boilerplate list")
+			return errors.New("usage: go-fullstack list")
 		}
 		root, current, err := openProject()
 		if err != nil {
@@ -154,7 +154,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q. Run boilerplate --help", args[0])
+		return fmt.Errorf("unknown command %q. Run go-fullstack --help", args[0])
 	}
 }
 
