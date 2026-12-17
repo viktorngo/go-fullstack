@@ -1,0 +1,2 @@
+# Unified diff context has a leading space even before Go indentation.
+*.patch -whitespace

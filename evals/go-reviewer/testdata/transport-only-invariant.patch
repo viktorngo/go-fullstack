@@ -1,0 +1,30 @@
+--- a/internal/service/todo.go
++++ b/internal/service/todo.go
+@@ -6,6 +6,7 @@
+ 	"io"
+ 	"math"
+ 	"strings"
++	"unicode"
+ 
+ 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+ 	"github.com/viktorngo/go-fullstack/internal/biz"
+@@ -38,6 +39,9 @@
+ 
+ // CreateTodo creates a todo item.
+ func (s *TodoService) CreateTodo(ctx context.Context, req *v1.CreateTodoRequest) (*v1.Todo, error) {
++	if strings.IndexFunc(req.GetTodo().GetTitle(), unicode.IsControl) >= 0 {
++		return nil, biz.ErrTodoInvalidArgument
++	}
+ 	todo, err := s.uc.CreateTodo(ctx, convertTodo(req.GetTodo()))
+ 	if err != nil {
+ 		return nil, err
+@@ -163,6 +167,9 @@
+ 		return nil, err
+ 	}
+ 	fieldmask.Update(mask, current, req.GetTodo())
++	if fields.Title && strings.IndexFunc(current.GetTitle(), unicode.IsControl) >= 0 {
++		return nil, biz.ErrTodoInvalidArgument
++	}
+ 	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current), fields)
+ 	if err != nil {
+ 		return nil, err

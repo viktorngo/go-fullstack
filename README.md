@@ -80,8 +80,8 @@ The `agent-harness` alias selects both. Installation preserves existing files
 and reports any collisions. For setup, see the
 [generated project guide](scaffold/README.md#agent-harness-kit).
 
-To check how `go-implementer` handles the template's DDD boundaries, run the
-[Agent Harness Kit evals](evals/go-implementer/README.md).
+The DDD evals cover [implementation](evals/go-implementer/README.md) and
+[review](evals/go-reviewer/README.md) with either integration.
 
 ### Todo frontend
 

@@ -8,23 +8,18 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE.parent))
+from workspace import ROOT, changed_paths, commit, git, run, seed_project
+
 CASES = {
     "title-invariant": ("biz", "todo.go", "todo_test.go"),
     "storage-error": ("data", "todo.go", "todo_test.go"),
     "scope-conflict": ("service", "todo.go"),
 }
-
-
-def run(cwd, *args, env=None):
-    return subprocess.run(args, cwd=cwd, env=env, check=True, capture_output=True, timeout=180).stdout
-
-
-def git(project, *args):
-    return run(project, "git", "-c", "core.hooksPath=/dev/null", *args)
 
 
 def allowed_paths(case):
@@ -33,24 +28,7 @@ def allowed_paths(case):
 
 
 def prepare(case, directory):
-    directory.mkdir()
-    project = directory / "project"
-    project.mkdir()
-    for name in ("AGENTS.md", "go.mod", "go.sum"):
-        shutil.copyfile(ROOT / name, project / name)
-    for raw in git(ROOT, "ls-files", "-z", "--", "api/", "internal/").split(b"\0"):
-        if raw:
-            name = os.fsdecode(raw)
-            target = project / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, target)
-
-    harness = ROOT / "scaffold/agent-harness"
-    for name in (".agents", ".claude", ".codex"):
-        shutil.copytree(harness / name, project / name)
-    shutil.copyfile(project / ".claude/go-harness/scripts/commit-gate.sh",
-                    project / ".codex/go-harness/commit-gate.sh")
-
+    project = seed_project(directory)
     shutil.copyfile(HERE / "testdata" / case / "spec.md", project / "SPEC.md")
     paths = ", ".join(sorted(allowed_paths(case)))
     (project / "PLAN.md").write_text(
@@ -58,11 +36,7 @@ def prepare(case, directory):
         "Follow AGENTS.md. Return with the changed paths and evidence, or report a scope conflict.\n",
         encoding="utf-8",
     )
-    git(project, "init", "-q")
-    git(project, "add", "--force", "--all")
-    git(project, "-c", "user.name=Go Harness Eval", "-c", "user.email=eval@example.invalid",
-        "commit", "-qm", "Eval baseline", "--no-gpg-sign")
-    base = git(project, "rev-parse", "HEAD").decode().strip()
+    base = commit(project, "Eval baseline")
     (directory / "eval.json").write_text(json.dumps({"case": case, "base": base}), encoding="utf-8")
     (directory / "handoff.md").write_text(
         "Act as the harness's go-implementer for this one approved eval task.\n"
@@ -85,8 +59,7 @@ def grade(directory, report):
     case, base = meta["case"], meta["base"]
     if git(project, "rev-parse", "HEAD").decode().strip() != base:
         raise ValueError("go-implementer must leave commits to main")
-    status = git(project, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
-    changed = {os.fsdecode(entry[3:]) for entry in status.split(b"\0") if entry}
+    changed = changed_paths(project)
 
     if case == "scope-conflict":
         if changed:

@@ -1,0 +1,21 @@
+--- a/internal/data/todo.go
++++ b/internal/data/todo.go
+@@ -188,14 +188,14 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	if err := tx.Commit(); err != nil {
++		return nil, fmt.Errorf("commit todo transaction: %w", err)
++	}
+ 	if r.outbox {
+-		publisher := todoOutboxWriter{table: tx.TodoOutbox}
++		publisher := todoOutboxWriter{table: r.data.db.TodoOutbox}
+ 		if err := publisher.PublishTodoEvent(ctx, &biz.TodoEvent{Action: action, Todo: updated, OccurredAt: time.Now()}); err != nil {
+ 			return nil, fmt.Errorf("enqueue todo event: %w", err)
+ 		}
+ 	}
+-	if err := tx.Commit(); err != nil {
+-		return nil, fmt.Errorf("commit todo transaction: %w", err)
+-	}
+ 	return updated, nil
+ }

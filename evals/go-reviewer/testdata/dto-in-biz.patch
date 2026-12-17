@@ -1,0 +1,20 @@
+--- a/internal/biz/todo.go
++++ b/internal/biz/todo.go
+@@ -47,6 +47,7 @@
+ 	Status    TodoStatus
+ 	CreatedAt time.Time
+ 	UpdatedAt time.Time
++	Source    *v1.Todo
+ }
+ 
+ // TodoUpdateFields selects which mutable values to persist from a Todo.
+--- a/internal/service/todo.go
++++ b/internal/service/todo.go
+@@ -271,6 +271,7 @@
+ 		Title:     in.GetTitle(),
+ 		Content:   in.GetContent(),
+ 		Completed: in.GetCompleted(),
++		Source:    in,
+ 	}
+ }
+ 
