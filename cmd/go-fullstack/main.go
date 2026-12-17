@@ -23,7 +23,9 @@ Usage:
   go-fullstack list
   go-fullstack add [names...]
 
-Components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue, agent-harness
+Runtime components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
+Agent harness options: agent-harness-claude-code, agent-harness-codex (choose either or both)
+The agent-harness alias selects both integrations.
 Use comma-separated names in --components or run new/add for a checklist.`
 
 func main() {
@@ -114,7 +116,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 				if slices.Contains(current.Components, item.name) {
 					mark = "x"
 				}
-				fmt.Fprintf(out, "[%s] %-14s %s\n", mark, item.name, item.description)
+				fmt.Fprintf(out, "[%s] %-25s %s\n", mark, item.name, item.description)
 			}
 			return nil
 		}
@@ -173,6 +175,11 @@ func parseNames(args []string) ([]string, error) {
 	for _, part := range args {
 		for _, word := range strings.Split(part, ",") {
 			name := strings.TrimSpace(word)
+			if name == agentHarnessAlias {
+				selected[claudeHarnessComponent] = true
+				selected[codexHarnessComponent] = true
+				continue
+			}
 			if !slices.ContainsFunc(catalog, func(item component) bool { return item.name == name }) {
 				return nil, fmt.Errorf("unknown component %q", name)
 			}
@@ -206,7 +213,7 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []component,
 	if !interactive {
 		fmt.Fprintln(out, "Available components:")
 		for _, item := range items {
-			fmt.Fprintf(out, "  %-14s %s\n", item.name, item.description)
+			fmt.Fprintf(out, "  %-25s %s\n", item.name, item.description)
 		}
 		fmt.Fprint(out, "Components (comma-separated): ")
 		line, err := readLine(reader)
@@ -246,7 +253,7 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []component,
 			if selected[i] {
 				mark = "x"
 			}
-			fmt.Fprintf(out, "\r\x1b[2K%s [%s] %-14s %s\r\n", cursor, mark, item.name, item.description)
+			fmt.Fprintf(out, "\r\x1b[2K%s [%s] %-25s %s\r\n", cursor, mark, item.name, item.description)
 		}
 
 		key, err := reader.ReadByte()

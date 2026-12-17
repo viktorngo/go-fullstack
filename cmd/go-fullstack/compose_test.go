@@ -15,7 +15,7 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		want  []string
 	}{
 		{"cronjob", []string{"cronjob"}, []string{"cronjob"}},
-		{"cronjob with agents", []string{"cronjob", agentHarnessComponent}, []string{"cronjob"}},
+		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
 		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
 		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "mysql", "rest"}},

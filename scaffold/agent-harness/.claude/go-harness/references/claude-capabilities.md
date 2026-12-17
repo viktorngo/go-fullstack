@@ -1,6 +1,6 @@
-# Claude capability mapping
+# Claude Code capability mapping
 
-| Core capability | Claude access |
+| Core capability | Claude Code access |
 | --- | --- |
 | Source/instructions | Read, Glob, Grep |
 | Semantic Go queries | LSP with the official gopls-lsp plugin and gopls on PATH |

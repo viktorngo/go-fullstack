@@ -25,23 +25,30 @@ Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mod
 
 ## Agent Harness Kit
 
-If you skipped the kit during project creation, run `go-fullstack add agent-harness`.
-From the project root, start your runtime with the bundled configuration:
+The kit provides Go development skills, agent roles, and hooks. Check which
+integrations are installed with `go-fullstack list`. To install one later,
+run `go-fullstack add <component>` in the project. You can select either
+component or both. The `agent-harness` alias selects both.
 
-```bash
-codex --model gpt-6.2-sol
-claude --model sonnet --plugin-dir .claude/go-harness
-```
+Run the command for your tool from the project root.
 
-For frontend changes, use `$frontend-change` in Codex or
-`/go-harness:frontend-change` in Claude Code.
+| Tool | Component | Start the tool | Frontend skill |
+| --- | --- | --- | --- |
+| Claude Code | `agent-harness-claude-code` | `claude --plugin-dir .claude/go-harness` | `/go-harness:frontend-change` |
+| Codex | `agent-harness-codex` | `codex` | `$frontend-change` |
 
-Keep Bash, jq, Go/gofmt and gopls on PATH. Codex also uses Python 3 and may
-prompt you to trust the project and its hooks. Claude Code needs the
-`gopls-lsp` plugin for semantic navigation.
+Keep Bash, jq, Go/gofmt, and gopls on PATH for either tool. Claude Code uses
+the `gopls-lsp` plugin for semantic navigation. Codex uses Python 3 for source
+reading and may prompt you to trust the project and its hooks.
 
-In a Git checkout, enable the kit's pre-commit checks by running
-`bash .codex/go-harness/commit-gate.sh install` from the project root.
+To enable the kit's pre-commit checks in a Git checkout, run the command for
+your installed integration from the project root. If both are installed,
+either command sets up the same Git hook.
+
+| Tool | Enable pre-commit checks |
+| --- | --- |
+| Claude Code | `bash .claude/go-harness/scripts/commit-gate.sh install` |
+| Codex | `bash .codex/go-harness/commit-gate.sh install` |
 
 ## Run the selected stack with Docker Compose
 

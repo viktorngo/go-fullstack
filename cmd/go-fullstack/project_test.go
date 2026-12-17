@@ -297,7 +297,10 @@ func TestAddAgentHarness(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requested := []string{agentHarnessComponent}
+	requested, err := parseNames([]string{agentHarnessAlias})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := addComponents(root, requested); err == nil || !strings.Contains(err.Error(), config+" already exists") {
 		t.Fatalf("collision error = %v", err)
 	}
@@ -353,11 +356,67 @@ func TestAddAgentHarness(t *testing.T) {
 		}
 	}
 	current, _, err := readManifest(root)
-	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", agentHarnessComponent}) {
+	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
+	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile(manifestName, legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
 	if added, err := addComponents(root, requested); err != nil || len(added) != 0 {
-		t.Fatalf("repeated add = %v, %v", added, err)
+		t.Fatalf("repeated add to legacy project = %v, %v", added, err)
+	}
+}
+
+func TestAddAgentHarnessSeparately(t *testing.T) {
+	for _, tc := range []struct {
+		first, second         string
+		firstGate, secondGate string
+		absent                []string
+	}{
+		{claudeHarnessComponent, codexHarnessComponent, claudeCommitGate, codexCommitGate, []string{".agents", ".codex"}},
+		{codexHarnessComponent, claudeHarnessComponent, codexCommitGate, claudeCommitGate, []string{".claude"}},
+	} {
+		t.Run(tc.first, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			state, err := marshalManifest([]string{"cronjob"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := root.WriteFile(manifestName, state, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := root.WriteFile("go.mod", []byte("module example.com/service\n\ngo 1.27.4\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err := run([]string{"add", tc.first}, os.Stdin, &out); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := root.ReadFile(tc.firstGate); err != nil || len(data) == 0 {
+				t.Fatalf("missing or empty %s: %v", tc.firstGate, err)
+			}
+			for _, name := range tc.absent {
+				if _, err := root.Stat(name); !os.IsNotExist(err) {
+					t.Fatalf("unexpected %s after adding %s: %v", name, tc.first, err)
+				}
+			}
+			if err := run([]string{"add", tc.second}, os.Stdin, &out); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := root.ReadFile(tc.secondGate); err != nil || len(data) == 0 {
+				t.Fatalf("missing or empty %s: %v", tc.secondGate, err)
+			}
+		})
 	}
 }
 

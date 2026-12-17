@@ -32,9 +32,9 @@ outside this checkout.
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
 `worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
-Select at least one runtime component. The optional `agent-harness` component
-adds Go development agents. For scripts, pass a comma-separated list with
-`--components`.
+Select at least one runtime component. You can also select Agent Harness Kit
+integrations for your coding tools. For scripts, pass a comma-separated list
+with `--components`.
 
 ```bash
 go-fullstack new my-service --module github.com/your-org/my-service --components rest,frontend-react
@@ -58,20 +58,27 @@ network. Compose builds the frontend selected at scaffold time.
 
 ### Agent Harness Kit
 
-Choose `agent-harness` in the checklist, add it to `--components` when creating
-a project, or install it later from a generated project:
+The Agent Harness Kit provides Go development skills, agent roles, and hooks.
+Choose either integration or both in the `new` or `add` checklist, or select
+them by component name.
+
+| Tool | Component |
+| --- | --- |
+| Claude Code | `agent-harness-claude-code` |
+| Codex | `agent-harness-codex` |
+
+To install both during project creation:
 
 ```bash
-go-fullstack new my-service --module example.com/my-service --components rest,agent-harness
-# In an existing generated project:
-go-fullstack add agent-harness
+go-fullstack new my-service --module example.com/my-service \
+  --components rest,agent-harness-claude-code,agent-harness-codex
 ```
 
-The CLI embeds the kit from `scaffold/agent-harness/` and copies its
-`.agents/`, `.codex/`, and `.claude/go-harness/` files into the project.
-Installation refuses file collisions, including existing Codex configuration.
-See [the generated project guide](scaffold/README.md#agent-harness-kit) for
-runtime setup.
+In a generated project, run `go-fullstack add` with the component names to
+install them later. `go-fullstack list` shows each integration separately.
+The `agent-harness` alias selects both. Installation preserves existing files
+and reports any collisions. For setup, see the
+[generated project guide](scaffold/README.md#agent-harness-kit).
 
 ### Todo frontend
 

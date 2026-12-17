@@ -18,11 +18,13 @@ import (
 )
 
 const (
-	templateModule        = "github.com/viktorngo/go-fullstack"
-	agentHarnessComponent = "agent-harness"
-	agentHarnessSource    = "scaffold/agent-harness"
-	claudeCommitGate      = ".claude/go-harness/scripts/commit-gate.sh"
-	codexCommitGate       = ".codex/go-harness/commit-gate.sh"
+	templateModule         = "github.com/viktorngo/go-fullstack"
+	agentHarnessAlias      = "agent-harness"
+	claudeHarnessComponent = "agent-harness-claude-code"
+	codexHarnessComponent  = "agent-harness-codex"
+	agentHarnessSource     = "scaffold/agent-harness"
+	claudeCommitGate       = ".claude/go-harness/scripts/commit-gate.sh"
+	codexCommitGate        = ".codex/go-harness/commit-gate.sh"
 )
 
 type component struct {
@@ -50,11 +52,12 @@ var catalog = []component{
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
-	{agentHarnessComponent, "Project-local Go agents for Codex and Claude Code", []string{agentHarnessSource}},
+	{claudeHarnessComponent, "Go agent harness for Claude Code", []string{agentHarnessSource + "/.claude/go-harness"}},
+	{codexHarnessComponent, "Go agent harness for Codex", []string{agentHarnessSource + "/.agents", agentHarnessSource + "/.codex"}},
 }
 
 func isRuntimeComponent(name string) bool {
-	return name != agentHarnessComponent
+	return name != claudeHarnessComponent && name != codexHarnessComponent
 }
 
 func frontendAppFiles(name string) []string {
@@ -137,9 +140,6 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 			}
 			if target, ok := strings.CutPrefix(name, agentHarnessSource+"/"); ok {
 				result[target] = content
-				if target == claudeCommitGate {
-					result[codexCommitGate] = content
-				}
 				return nil
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
@@ -157,6 +157,14 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 		if err != nil {
 			return nil, err
 		}
+	}
+	if slices.Contains(names, codexHarnessComponent) {
+		// Reuse the gate shipped with the standalone plugin in both bundles.
+		gate, err := boilerplate.Files.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
+		if err != nil {
+			return nil, err
+		}
+		result[codexCommitGate] = gate
 	}
 
 	for _, name := range names {

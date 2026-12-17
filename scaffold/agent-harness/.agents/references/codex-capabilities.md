@@ -20,7 +20,7 @@ commit, start the next ready task under the same plan approval. Release
 completed workers when the host supports it.
 Verify actual tool and source evidence for each role.
 
-Use the official `gopls mcp` server, not Claude's LSP tool names:
+Use `gopls mcp` for semantic Go queries.
 
 | Question | Available evidence |
 | --- | --- |

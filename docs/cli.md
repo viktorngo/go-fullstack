@@ -53,7 +53,8 @@ Chọn ít nhất một component chạy được. Có thể chọn nhiều mode
 | `frontend` | SPA dùng TypeScript thuần | REST backend |
 | `frontend-react` | SPA dùng React | REST backend |
 | `frontend-vue` | SPA dùng Vue | REST backend |
-| `agent-harness` | Skill, agent và hook cho Codex và Claude Code | Công cụ agent tương ứng |
+| `agent-harness-claude-code` | Agent Harness Kit cho Claude Code | Claude Code |
+| `agent-harness-codex` | Agent Harness Kit cho Codex | Codex |
 
 Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_TODO_API` đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
 
@@ -107,9 +108,14 @@ Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent ho�
 
 ## 6. Dùng Agent Harness Kit
 
-Thêm `agent-harness` cùng các component lúc tạo project hoặc chạy `go-fullstack add agent-harness` sau đó. CLI đặt các file của kit vào `.agents/`, `.codex/` và `.claude/go-harness/`.
+Agent Harness Kit cung cấp skill, vai trò agent và hook cho công việc phát triển Go. Chọn một hoặc cả hai mục trong checklist của `new` hay `add`. Khi viết script, truyền `agent-harness-claude-code` hoặc `agent-harness-codex` trong `--components` của `new` hoặc làm đối số cho `add`.
 
-Từ thư mục gốc của project, mở Codex bằng `codex` hoặc mở Claude Code bằng `claude --plugin-dir .claude/go-harness`. Xem [Agent Harness Kit trong README mẫu](../scaffold/README.md#agent-harness-kit) để biết công cụ cần cài, cách gọi skill và cách bật commit gate.
+| Công cụ | Thư mục cài đặt | Lệnh chạy từ thư mục gốc project |
+| --- | --- | --- |
+| Claude Code | `.claude/go-harness/` | `claude --plugin-dir .claude/go-harness` |
+| Codex | `.agents/`, `.codex/` | `codex` |
+
+`go-fullstack list` hiển thị trạng thái cài đặt của từng tích hợp. Tên `agent-harness` chọn cả hai, kể cả khi dùng với `go-fullstack add` trong project hiện có. Xem cách gọi skill, cài công cụ hỗ trợ và bật kiểm tra trước commit trong [README mẫu](../scaffold/README.md#agent-harness-kit).
 
 ## Xử lý lỗi thường gặp
 

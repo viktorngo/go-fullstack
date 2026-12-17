@@ -42,8 +42,13 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	if state.Version != 1 {
 		return state, nil, fmt.Errorf("unsupported %s version %d", manifestName, state.Version)
 	}
+	want := len(state.Components)
+	if slices.Contains(state.Components, agentHarnessAlias) {
+		// Older projects recorded both integrations as a single component.
+		want++
+	}
 	names, err := parseNames(state.Components)
-	if err != nil || len(names) != len(state.Components) {
+	if err != nil || len(names) != want {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
 	}
 	state.Components = names
