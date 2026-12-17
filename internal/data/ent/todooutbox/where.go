@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/predicate"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/predicate"
 )
 
 // ID filters vertices based on their ID field.

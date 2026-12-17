@@ -8,7 +8,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/go-kratos/kratos-layout"
+	"github.com/viktorngo/go-fullstack"
 	"go.yaml.in/yaml/v3"
 )
 

@@ -13,12 +13,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-kratos/kratos-layout"
+	"github.com/viktorngo/go-fullstack"
 	"golang.org/x/mod/modfile"
 )
 
 const (
-	templateModule        = "github.com/go-kratos/kratos-layout"
+	templateModule        = "github.com/viktorngo/go-fullstack"
 	agentHarnessComponent = "agent-harness"
 	agentHarnessSource    = "scaffold/agent-harness"
 	claudeCommitGate      = ".claude/go-harness/scripts/commit-gate.sh"

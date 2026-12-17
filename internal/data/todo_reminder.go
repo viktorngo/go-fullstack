@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 
 	"github.com/google/uuid"
 	enumspb "go.temporal.io/api/enums/v1"

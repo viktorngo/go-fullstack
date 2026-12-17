@@ -10,8 +10,8 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // TodoOutbox is the model entity for the TodoOutbox schema.

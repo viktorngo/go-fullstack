@@ -3,13 +3,13 @@ package main
 import (
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/data"
-	"github.com/go-kratos/kratos-layout/internal/server"
-	"github.com/go-kratos/kratos-layout/internal/transport/kafka"
-	"github.com/go-kratos/kratos-layout/internal/transport/temporal"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/data"
+	"github.com/viktorngo/go-fullstack/internal/server"
+	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
+	"github.com/viktorngo/go-fullstack/internal/transport/temporal"
 )
 
 const (

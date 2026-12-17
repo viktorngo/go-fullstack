@@ -12,8 +12,8 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // ent aliases to avoid import conflicts in user's code.

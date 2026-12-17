@@ -22,11 +22,11 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"google.golang.org/protobuf/proto"

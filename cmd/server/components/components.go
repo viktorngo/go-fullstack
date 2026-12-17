@@ -4,10 +4,10 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/server"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/transport"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/server"
 )
 
 // AppFactory applies the entrypoint's metadata and lifecycle to a mode.

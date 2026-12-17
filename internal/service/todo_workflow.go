@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/biz"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"

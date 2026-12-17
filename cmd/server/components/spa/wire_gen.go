@@ -7,10 +7,10 @@
 package spa
 
 import (
-	"github.com/go-kratos/kratos-layout/cmd/server/components"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/server"
 	"github.com/go-kratos/kratos/v3"
+	"github.com/viktorngo/go-fullstack/cmd/server/components"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/server"
 	"log/slog"
 )
 

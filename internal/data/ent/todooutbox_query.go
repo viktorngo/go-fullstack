@@ -12,8 +12,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/predicate"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/predicate"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // TodoOutboxQuery is the builder for querying TodoOutbox entities.

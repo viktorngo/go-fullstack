@@ -3,10 +3,10 @@ package server
 import (
 	"context"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/observability"
-	"github.com/go-kratos/kratos-layout/internal/service"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/observability"
+	"github.com/viktorngo/go-fullstack/internal/service"
 
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3/middleware"

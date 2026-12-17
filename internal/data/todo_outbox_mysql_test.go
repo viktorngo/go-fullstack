@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"entgo.io/ent/dialect/sql/schema"
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/data/ent"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/migrate"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/data/ent"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/migrate"
 )
 
 func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {

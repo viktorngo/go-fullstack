@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/observability"
+	"github.com/viktorngo/go-fullstack/internal/observability"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/interceptor"
 )

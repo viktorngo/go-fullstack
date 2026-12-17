@@ -3,9 +3,9 @@ package server
 import (
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/internal/transport/kafka"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
+	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
 )
 
 // NewKafkaServer creates the consumer server and registers topic handlers.

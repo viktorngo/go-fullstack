@@ -3,7 +3,7 @@ package data
 import (
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 
 	"go.temporal.io/sdk/client"
 	temporalotel "go.temporal.io/sdk/contrib/opentelemetry"

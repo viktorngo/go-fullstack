@@ -3,10 +3,10 @@ package server
 import (
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
-	"github.com/go-kratos/kratos-layout/internal/service"
-	"github.com/go-kratos/kratos-layout/internal/transport/temporal"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
+	"github.com/viktorngo/go-fullstack/internal/transport/temporal"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"

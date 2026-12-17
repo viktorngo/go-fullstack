@@ -738,7 +738,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x1d\n" +
 	"\n" +
 	"task_queue\x18\x03 \x01(\tR\ttaskQueue\x12@\n" +
-	"\x0ereminder_delay\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\rreminderDelayJ\x04\b\x02\x10\x03R\x05redisB7Z5github.com/go-kratos/kratos-layout/internal/conf;confb\x06proto3"
+	"\x0ereminder_delay\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\rreminderDelayJ\x04\b\x02\x10\x03R\x05redisB6Z4github.com/viktorngo/go-fullstack/internal/conf;confb\x06proto3"
 
 var (
 	file_conf_conf_proto_rawDescOnce sync.Once

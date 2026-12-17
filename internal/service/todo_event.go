@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/transport/kafka"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
 
 	"google.golang.org/protobuf/proto"
 )

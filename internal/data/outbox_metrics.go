@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/data/ent"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 )

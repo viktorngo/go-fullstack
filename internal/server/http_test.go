@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/conf"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/gorilla/websocket"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"

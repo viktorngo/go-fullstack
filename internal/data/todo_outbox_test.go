@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/data/ent"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/data/ent"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 	"google.golang.org/protobuf/proto"
 )
 

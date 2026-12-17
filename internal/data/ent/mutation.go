@@ -11,11 +11,11 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/predicate"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/predicate"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 const (

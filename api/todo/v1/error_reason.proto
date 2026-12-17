@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package todo.v1;
 
-option go_package = "github.com/go-kratos/kratos-layout/api/todo/v1;v1";
+option go_package = "github.com/viktorngo/go-fullstack/api/todo/v1;v1";
 option objc_class_prefix = "APITodoV1";
 
 enum ErrorReason {

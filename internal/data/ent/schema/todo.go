@@ -5,7 +5,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/biz"
 )
 
 // Todo holds the schema definition for the Todo entity.

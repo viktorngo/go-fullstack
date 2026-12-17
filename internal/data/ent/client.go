@@ -9,14 +9,14 @@ import (
 	"log"
 	"reflect"
 
-	"github.com/go-kratos/kratos-layout/internal/data/ent/migrate"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/migrate"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // Client is the client that holds all ent builders.

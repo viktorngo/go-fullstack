@@ -7,10 +7,10 @@
 package cronjob
 
 import (
-	"github.com/go-kratos/kratos-layout/cmd/server/components"
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos/v3"
+	"github.com/viktorngo/go-fullstack/cmd/server/components"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 	"log/slog"
 )
 

@@ -7,8 +7,8 @@ import (
 	"math"
 	"strings"
 
-	v1 "github.com/go-kratos/kratos-layout/api/todo/v1"
-	"github.com/go-kratos/kratos-layout/internal/biz"
+	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
 
 	"github.com/google/uuid"
 	"go.einride.tech/aip/fieldmask"

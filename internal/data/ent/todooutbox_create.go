@@ -10,8 +10,8 @@ import (
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // TodoOutboxCreate is the builder for creating a TodoOutbox entity.

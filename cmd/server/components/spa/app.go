@@ -3,10 +3,10 @@ package spa
 import (
 	"log/slog"
 
-	"github.com/go-kratos/kratos-layout/cmd/server/components"
-	"github.com/go-kratos/kratos-layout/internal/conf"
 	"github.com/go-kratos/kratos/v3"
 	"github.com/go-kratos/kratos/v3/transport/http"
+	"github.com/viktorngo/go-fullstack/cmd/server/components"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 )
 
 func Mode(dist string, factory components.AppFactory) func(*conf.Server, *conf.Data, *slog.Logger) (*kratos.App, func(), error) {

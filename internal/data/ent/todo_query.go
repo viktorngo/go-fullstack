@@ -12,9 +12,9 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/predicate"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/predicate"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
 )
 
 // TodoQuery is the builder for querying Todo entities.

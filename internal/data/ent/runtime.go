@@ -5,11 +5,11 @@ package ent
 import (
 	"time"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/schema"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todo"
-	"github.com/go-kratos/kratos-layout/internal/data/ent/todooutbox"
 	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/schema"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // The init function reads all schema descriptors with runtime code

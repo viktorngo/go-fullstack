@@ -6,8 +6,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/go-kratos/kratos-layout/internal/biz"
 	"github.com/go-kratos/kratos/v3"
+	"github.com/viktorngo/go-fullstack/internal/biz"
 )
 
 func newCronjobApp(logger *slog.Logger, job *biz.MaintenanceUsecase) (*kratos.App, func(), error) {

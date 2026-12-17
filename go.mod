@@ -1,4 +1,4 @@
-module github.com/go-kratos/kratos-layout
+module github.com/viktorngo/go-fullstack
 
 go 1.27.4
 
