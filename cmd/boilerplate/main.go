@@ -21,7 +21,7 @@ const usage = `Usage:
   boilerplate list
   boilerplate add [names...]
 
-Components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
+Components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue, agent-harness
 Use comma-separated names in --components or run new/add for a checklist.`
 
 func main() {

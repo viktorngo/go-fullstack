@@ -96,6 +96,79 @@ func TestAddRejectsFileCollision(t *testing.T) {
 	}
 }
 
+func TestAddAgentHarness(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state, err := marshalManifest([]string{"cronjob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const config = ".codex/config.toml"
+	original := map[string]string{
+		manifestName: string(state),
+		"go.mod":     "module example.com/service\n\ngo 1.27.4\n",
+		"AGENTS.md":  "Project instructions\n",
+		config:       "# Existing Codex config\n",
+	}
+	if err := root.Mkdir(".codex", 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range original {
+		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requested := []string{agentHarnessComponent}
+	if _, err := addComponents(root, requested); err == nil || !strings.Contains(err.Error(), config+" already exists") {
+		t.Fatalf("collision error = %v", err)
+	}
+	for name, expected := range original {
+		if got, err := root.ReadFile(name); err != nil || string(got) != expected {
+			t.Fatalf("%s after collision = %q, %v", name, got, err)
+		}
+	}
+	if _, err := root.Stat(".agents"); !os.IsNotExist(err) {
+		t.Fatalf(".agents after collision: %v", err)
+	}
+	if err := root.Remove(config); err != nil {
+		t.Fatal(err)
+	}
+
+	if added, err := addComponents(root, requested); err != nil || !reflect.DeepEqual(added, requested) {
+		t.Fatalf("add = %v, %v", added, err)
+	}
+	for _, name := range []string{
+		".agents/skills/go-change/SKILL.md", config, ".codex/agents/go-reviewer.toml",
+		".claude/go-harness/.claude-plugin/plugin.json",
+		".agents/skills/frontend-change/SKILL.md",
+		".claude/go-harness/skills/frontend-change/SKILL.md",
+	} {
+		if data, err := root.ReadFile(name); err != nil || len(data) == 0 {
+			t.Fatalf("missing or empty %s: %v", name, err)
+		}
+	}
+	for _, name := range []string{"go.mod", "AGENTS.md"} {
+		if got, err := root.ReadFile(name); err != nil || string(got) != original[name] {
+			t.Fatalf("%s after install = %q, %v", name, got, err)
+		}
+	}
+	for _, name := range []string{"go.sum", composeFile, generatedComposeFile, "cmd/server/agent-harness_mode.go"} {
+		if _, err := root.Stat(name); !os.IsNotExist(err) {
+			t.Fatalf("unexpected %s after install: %v", name, err)
+		}
+	}
+	current, _, err := readManifest(root)
+	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", agentHarnessComponent}) {
+		t.Fatalf("components = %v, %v", current.Components, err)
+	}
+	if added, err := addComponents(root, requested); err != nil || len(added) != 0 {
+		t.Fatalf("repeated add = %v, %v", added, err)
+	}
+}
+
 func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {

@@ -17,7 +17,11 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-const templateModule = "github.com/go-kratos/kratos-layout"
+const (
+	templateModule        = "github.com/go-kratos/kratos-layout"
+	agentHarnessComponent = "agent-harness"
+	agentHarnessSource    = "scaffold/agent-harness"
+)
 
 type component struct {
 	name, description string
@@ -44,6 +48,11 @@ var catalog = []component{
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
+	{agentHarnessComponent, "Project-local Go agents for Codex and Claude Code", []string{agentHarnessSource}},
+}
+
+func isRuntimeComponent(name string) bool {
+	return name != agentHarnessComponent
 }
 
 func frontendAppFiles(name string) []string {
@@ -85,6 +94,9 @@ func sourcePaths(names []string) []string {
 			continue
 		}
 		files = append(files, item.files...)
+		if !isRuntimeComponent(item.name) {
+			continue
+		}
 		if isFrontendComponent(item.name) {
 			hasFrontend = true
 			continue
@@ -121,6 +133,10 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 			if err != nil {
 				return err
 			}
+			if target, ok := strings.CutPrefix(name, agentHarnessSource+"/"); ok {
+				result[target] = content
+				return nil
+			}
 			target := strings.TrimPrefix(name, "scaffold/")
 			switch {
 			case target == "README.md":
@@ -139,6 +155,9 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 	}
 
 	for _, name := range names {
+		if !isRuntimeComponent(name) {
+			continue
+		}
 		if isFrontendComponent(name) {
 			file := fmt.Sprintf(`package main
 

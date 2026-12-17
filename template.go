@@ -9,4 +9,5 @@ import "embed"
 //go:embed web/todo.css web/todos.ts web/tsconfig.json web/*/package.json web/*/package-lock.json web/*/index.html web/*/tsconfig.json web/*/src web/frontend-vue/vite.config.ts
 //go:embed web/.lint/package.json web/.lint/package-lock.json web/.lint/eslint.config.mjs web/.lint/eslint.test.mjs
 //go:embed .github/workflows/frontend-contract.yml
+//go:embed all:scaffold/agent-harness
 var Files embed.FS

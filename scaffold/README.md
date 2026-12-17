@@ -1,6 +1,6 @@
 # {{MODULE}}
 
-This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each installed component has its own Wire injector under `cmd/server/components/`.
+This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
 ```sh
 boilerplate list
@@ -10,7 +10,7 @@ go run ./cmd/server -h              # show installed runtime modes
 go test ./...
 ```
 
-Run an installed component using `go run ./cmd/server <mode>`. If you omit the mode, the project uses the first component selected when the project was created, in checklist order. Run modes in separate processes if you need several at once.
+Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mode, the project uses the first runtime selected when the project was created, in checklist order. Run modes in separate processes if you need several at once.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
@@ -22,6 +22,26 @@ Run an installed component using `go run ./cmd/server <mode>`. If you omit the m
 | `frontend` | Vanilla TypeScript Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 | `frontend-react` | React Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 | `frontend-vue` | Vue Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
+
+## Agent Harness Kit
+
+If you skipped the kit during project creation, run `boilerplate add agent-harness`.
+From the project root, start your runtime with the bundled configuration:
+
+```bash
+codex --model gpt-6.2-sol
+claude --model sonnet --plugin-dir .claude/go-harness
+```
+
+For frontend changes, use `$frontend-change` in Codex or
+`/go-harness:frontend-change` in Claude Code.
+
+Keep Bash, jq, Go/gofmt and gopls on PATH. Codex also uses Python 3 and may
+prompt you to trust the project and its hooks. Claude Code needs the
+`gopls-lsp` plugin for semantic navigation.
+
+In a Git checkout, enable the kit's pre-commit checks by running
+`bash .codex/go-harness/commit-gate.sh install` from the project root.
 
 ## Run the selected stack with Docker Compose
 

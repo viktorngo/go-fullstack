@@ -78,6 +78,9 @@ func renderCompose(names []string) ([]byte, error) {
 	healthy := serviceDependency{Condition: "service_healthy"}
 	hasREST := slices.Contains(names, "rest")
 	for _, name := range names {
+		if !isRuntimeComponent(name) {
+			continue
+		}
 		build := map[string]string{"context": "."}
 		service := map[string]any{"build": build, "command": []string{name}, "stop_grace_period": "25s"}
 		env := make(map[string]string)

@@ -29,7 +29,9 @@ outside this checkout.
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
 `worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
-For scripts, pass a comma-separated list with `--components`.
+Select at least one runtime component. The optional `agent-harness` component
+adds Go development agents. For scripts, pass a comma-separated list with
+`--components`.
 
 ```bash
 boilerplate new my-service --module github.com/your-org/my-service --components rest,frontend-react
@@ -50,6 +52,23 @@ components and their infrastructure. With `rest` and a frontend installed,
 Go forwards the SPA's REST requests to `http://rest:8000` on the Compose
 network. Compose builds the frontend selected at scaffold time.
 `boilerplate add` updates the generated Compose model as components are installed.
+
+### Agent Harness Kit
+
+Choose `agent-harness` in the checklist, add it to `--components` when creating
+a project, or install it later from a generated project:
+
+```bash
+boilerplate new my-service --module example.com/my-service --components rest,agent-harness
+# In an existing generated project:
+boilerplate add agent-harness
+```
+
+The CLI embeds the kit from `scaffold/agent-harness/` and copies its
+`.agents/`, `.codex/`, and `.claude/go-harness/` files into the project.
+Installation refuses file collisions, including existing Codex configuration.
+See [the generated project guide](scaffold/README.md#agent-harness-kit) for
+runtime setup.
 
 ### Todo frontend
 

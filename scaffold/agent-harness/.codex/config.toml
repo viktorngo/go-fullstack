@@ -1,0 +1,30 @@
+# Project-local configuration. No model default or global installation.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 2
+
+[mcp_servers.gopls]
+command = "gopls"
+args = ["mcp"]
+startup_timeout_sec = 30
+tool_timeout_sec = 60
+enabled_tools = ["go_workspace", "go_search", "go_symbol_references", "go_package_api", "go_file_context", "go_diagnostics"]
+default_tools_approval_mode = "approve"
+
+[mcp_servers.ghk_source]
+command = "bash"
+args = ["-c", 'root=$PWD; while [ "$root" != / ] && [ ! -f "$root/.codex/go-harness/source-mcp.py" ]; do root=$(dirname "$root"); done; [ "$root" != / ] || exit 1; exec python3 "$root/.codex/go-harness/source-mcp.py" --root "$root"']
+enabled_tools = ["read_file", "find_files", "search_text"]
+default_tools_approval_mode = "approve"
+
+[agents.go-explorer]
+description = "Explore a bounded Go symbol/caller question with gopls semantic evidence and source locations. Use fork_turns=none with a complete handoff; leave source unchanged."
+config_file = "agents/go-explorer.toml"
+
+[agents.go-reviewer]
+description = "Review a supplied Go diff independently with gopls caller/type evidence and concrete findings. Use fork_turns=none with a complete handoff; leave source unchanged."
+config_file = "agents/go-reviewer.toml"
+
+[agents.go-implementer]
+description = "Implement a single bounded task from a written Go spec and plan. Use fork_turns=none with a complete handoff; return observed edits and leave checks and commits to main."
+config_file = "agents/go-implementer.toml"

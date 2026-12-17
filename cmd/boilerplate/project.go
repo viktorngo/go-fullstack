@@ -88,6 +88,10 @@ func requireAbsent(name string) error {
 }
 
 func newProject(directory, module string, names []string) error {
+	defaultMode := slices.IndexFunc(names, isRuntimeComponent)
+	if defaultMode < 0 {
+		return errors.New("select at least one runtime component")
+	}
 	pinned, sums, err := pinnedMod()
 	if err != nil {
 		return err
@@ -113,7 +117,7 @@ func newProject(directory, module string, names []string) error {
 		return err
 	}
 	files["go.mod"], files["go.sum"] = goMod, sums
-	files["cmd/server/defaults.go"] = fmt.Appendf(nil, "package main\n\nconst (\n\tdefaultMode   = %q\n\tdefaultConfig = \"./configs\"\n)\n", names[0])
+	files["cmd/server/defaults.go"] = fmt.Appendf(nil, "package main\n\nconst (\n\tdefaultMode   = %q\n\tdefaultConfig = \"./configs\"\n)\n", names[defaultMode])
 
 	dir, err := os.MkdirTemp(filepath.Dir(directory), ".boilerplate-")
 	if err != nil {
@@ -206,17 +210,20 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		return nil, err
 	}
 
-	// Ent in the shared MySQL starter and the injectors use the project's
-	// module. Restore template pins if tidy removed dependencies before add.
-	updates, err := dependencies(root, mod, oldMod)
-	if err != nil {
-		return nil, err
+	var updates []rewrite
+	if slices.ContainsFunc(added, isRuntimeComponent) {
+		// Ent and the injectors use the project's module. Restore template
+		// pins if tidy removed dependencies before adding a runtime.
+		updates, err = dependencies(root, mod, oldMod)
+		if err != nil {
+			return nil, err
+		}
+		composeUpdates, err := updateCompose(root, files, names)
+		if err != nil {
+			return nil, err
+		}
+		updates = append(updates, composeUpdates...)
 	}
-	composeUpdates, err := updateCompose(root, files, names)
-	if err != nil {
-		return nil, err
-	}
-	updates = append(updates, composeUpdates...)
 	newManifest, err := marshalManifest(names)
 	if err != nil {
 		return nil, err
