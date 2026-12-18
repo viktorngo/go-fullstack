@@ -8,7 +8,23 @@ Use this repository as a starting point for a new service. The included sample
 resource is only reference code for API shape, layering, code generation, and
 testing. Replace it with your own domain model when creating a real project.
 
-Requires Go 1.27.4 or later.
+## Quick Start
+
+Install Go 1.27.4 or later, Make, Buf, and Docker with Compose v2.20.0 or
+newer. Then run these commands from the template checkout. [Buf installation](https://buf.build/docs/installation/)
+
+```sh
+make cli
+./bin/go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react
+cd todo-demo
+docker compose up --build --wait
+```
+
+Open the React Todo app, type a title in **New todo**, and click **Add todo**.
+Reload the page to see the saved item. Compose starts the app, REST API, and
+MySQL together. [Todo app](http://127.0.0.1:3000) · [REST response](http://127.0.0.1:8000/v1/todos/list)
+
+When you're done, run `docker compose down` from `todo-demo`.
 
 ## Create a New Project
 
@@ -37,7 +53,6 @@ integrations for your coding tools. For scripts, pass a comma-separated list
 with `--components`.
 
 ```bash
-go-fullstack new my-service --module github.com/your-org/my-service --components rest,frontend-react
 cd my-service
 go-fullstack list
 go-fullstack add grpc worker
@@ -55,11 +70,8 @@ repository with a runner that supports container images. The pipeline builds
 and tests Go code, checks installed frontends, and runs the MySQL outbox test
 when `consumer` is installed. [Generated project guide](scaffold/README.md#gitlab-ci)
 
-In a generated project, `docker compose up --build` runs the installed
-components and their infrastructure. With `rest` and a frontend installed,
-Go forwards the SPA's REST requests to `http://rest:8000` on the Compose
-network. Compose builds the frontend selected at scaffold time.
-`go-fullstack add` updates the generated Compose model as components are installed.
+`go-fullstack add` updates the generated Compose model as components are
+installed. [Generated project Quick Start](scaffold/README.md#quick-start)
 
 ### Agent Harness Kit
 
@@ -95,7 +107,8 @@ The options `frontend`, `frontend-react`, and `frontend-vue` build
 client-rendered Todo SPAs with vanilla TypeScript, React, and Vue respectively.
 All three use the generated TypeScript SDK for same-origin REST requests.
 
-In the generated project above, start `go run ./cmd/server rest` in one terminal.
+In a generated project with `rest` and `frontend-react`, start
+`go run ./cmd/server rest` in one terminal.
 In another terminal, build and serve the SPA:
 
 ```bash

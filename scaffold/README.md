@@ -2,6 +2,35 @@
 
 Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
+## Quick Start
+
+From the project root, start the selected components with Docker Compose
+v2.20.0 or newer.
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Once the service is ready, open the URL for an installed component.
+
+| Component | URL | Port override |
+| --- | --- | --- |
+| `rest` | [Todo list JSON](http://127.0.0.1:8000/v1/todos/list) | `TODO_HTTP_PORT` |
+| `frontend-react` | [React Todo app](http://127.0.0.1:3000) | `TODO_FRONTEND_REACT_PORT` |
+| `frontend-vue` | [Vue Todo app](http://127.0.0.1:3001) | `TODO_FRONTEND_VUE_PORT` |
+| `frontend` | [TypeScript Todo app](http://127.0.0.1:3002) | `TODO_FRONTEND_PORT` |
+
+Try adding a Todo in the app and reloading the page to see it saved. With
+`rest` installed, Compose connects the frontend to the API and starts MySQL.
+For a frontend-only project, set `FRONTEND_TODO_API` to a reachable REST API
+before starting Compose, or run the REST API on the host at port `8000`.
+
+For `cronjob`, see its output with `docker compose logs cronjob`. Run
+`docker compose down` to stop the stack.
+
+## Manage components
+
 ```sh
 go-fullstack list
 go-fullstack add                    # select with the interactive checklist
@@ -67,31 +96,18 @@ either command sets up the same Git hook.
 | Claude Code | `bash .claude/go-harness/scripts/commit-gate.sh install` |
 | Codex | `bash .codex/go-harness/commit-gate.sh install` |
 
-## Run the selected stack with Docker Compose
+## Docker Compose configuration
 
-Use Docker Compose v2.20.0 or newer.
-
-```sh
-docker compose up --build
-```
-
-Compose runs the selected modes and their infrastructure. Todo services use
-MySQL, the consumer adds Kafka and initializes its topics, and the worker adds
-Temporal. The `cronjob` mode runs once per start. `go-fullstack add` updates
+Todo services use MySQL, the consumer adds Kafka and initializes its topics,
+and the worker adds Temporal. The `cronjob` mode runs once per start.
+`go-fullstack add` updates
 `compose.boilerplate.yaml` to match the installed components. Put Compose
 overrides in `compose.override.yaml`. An existing custom Compose entry point
 can include `./compose.boilerplate.yaml` to load the generated services.
 
-| Installed SPA | Compose URL | Port override |
-| --- | --- | --- |
-| `frontend-react` | http://localhost:3000 | `TODO_FRONTEND_REACT_PORT` |
-| `frontend-vue` | http://localhost:3001 | `TODO_FRONTEND_VUE_PORT` |
-| `frontend` | http://localhost:3002 | `TODO_FRONTEND_PORT` |
-
 Compose builds each installed SPA using its Dockerfile target. With `rest`
 installed, the Go frontend proxies REST calls to `http://rest:8000` on the
-Compose network. For a frontend-only project set `FRONTEND_TODO_API` to a
-reachable API URL, or run the API on the host at port `8000`.
+Compose network.
 
 ## Run components directly
 
