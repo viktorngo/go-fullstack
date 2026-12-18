@@ -4,6 +4,10 @@ A full-stack Go template built on Kratos, with HTTP and gRPC transports,
 protobuf-first APIs, Wire dependency injection, OpenAPI generation, and
 optional TypeScript, React, and Vue frontends.
 
+Generated services include OpenTelemetry for production monitoring, with
+distributed traces, metrics, and structured logs wired into the selected
+components. [OpenTelemetry setup](#opentelemetry-for-production)
+
 Use this repository as a starting point for a new service. The included sample
 resource is only reference code for API shape, layering, code generation, and
 testing. Replace it with your own domain model when creating a real project.
@@ -355,6 +359,28 @@ Delivery is at-least-once. The `event-id` record header stays the same on
 retries, the key is still the Todo ID, and the `event-sequence` header
 records the outbox order. Pending records for a Todo are claimed in order.
 Consumers must tolerate duplicates, including a late retry of an older event.
+
+## OpenTelemetry for production
+
+- **Traces** use W3C Trace Context and Baggage. With REST or gRPC, Kafka, and
+  Temporal enabled, a single trace follows a Todo from the API through the
+  MySQL outbox, Kafka, and the Temporal workflow and activity. gRPC streaming
+  calls are traced for the lifetime of the stream.
+- **Metrics** track operation duration and outcomes, Kafka consumer lag and
+  dead-letter writes, and the age of pending outbox events.
+- **Logs** are structured and carry trace and span IDs for instrumented
+  operations, so you can find the logs for a specific request or event.
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to your OpenTelemetry Collector's OTLP/gRPC
+endpoint to export all three signals. Set `OTEL_SERVICE_NAME` and
+`OTEL_RESOURCE_ATTRIBUTES` to identify the service and deployment environment.
+The SDK batches traces and logs, exports metrics periodically, and flushes
+telemetry on graceful shutdown.
+
+The Compose playground includes Grafana with Tempo, Loki, and Prometheus.
+The Kubernetes guide covers configuration of the Collector endpoint and
+backlog alerts for your deployment. [Local observability playground](#observability-playground)
+· [Kubernetes deployment guide](deploy/kubernetes/README.md)
 
 ## Kubernetes
 
