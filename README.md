@@ -10,15 +10,19 @@ testing. Replace it with your own domain model when creating a real project.
 
 ## Quick Start
 
-Install Go 1.27.4 or later, Make, Buf, and Docker with Compose v2.20.0 or
-newer. Then run these commands from the template checkout. [Buf installation](https://buf.build/docs/installation/)
+Install the CLI with Go 1.27.4 or later. Creating the project requires Make and
+Buf. Running the demo requires Docker with Compose v2.20.0 or newer. Run these
+commands from the directory where you want to create `todo-demo`. [Buf installation](https://buf.build/docs/installation/)
 
 ```sh
-make cli
-./bin/go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react
+go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
+go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react
 cd todo-demo
 TODO_SWAGGER_ENABLED=true docker compose up --build --wait
 ```
+
+If your shell cannot find `go-fullstack`, add the directory reported by
+`go env GOBIN` to `PATH`. If it is empty, use `$(go env GOPATH)/bin`.
 
 Open the React Todo app, type a title in **New todo**, and click **Add todo**.
 Reload the page to see the saved item. Compose starts the app, REST API, and
@@ -40,19 +44,18 @@ When you're done, run `docker compose down` from `todo-demo`.
 See the [CLI user guide (Tiếng Việt)](docs/cli.md) for component selection,
 Docker Compose, and recovery after an interrupted add.
 
-Build or install the CLI from this repository with Go 1.27.4 or later. Project
-generation also uses Make and [Buf](https://buf.build/docs/installation/) to
-generate protobuf bindings with your module path. Go downloads the pinned
-generator plugins on first use.
+Install the CLI from GitHub with Go 1.27.4 or later. Project generation uses
+Make and Buf to generate protobuf bindings with your module path. Go downloads
+the pinned generator plugins on first use. [Buf installation](https://buf.build/docs/installation/)
 
 ```bash
-go install ./cmd/go-fullstack
+go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
 go-fullstack new my-service --module github.com/your-org/my-service
 ```
 
-Keep `$(go env GOPATH)/bin` on your PATH, or use `make cli` and run
-`./bin/go-fullstack`. The CLI binary embeds its templates and can be run
-outside this checkout.
+The CLI binary includes the templates, so you can create projects without
+cloning this repository. To build the CLI from a local checkout, run `make cli`
+and use `./bin/go-fullstack`.
 
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),

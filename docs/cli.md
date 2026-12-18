@@ -4,18 +4,20 @@
 
 ## 1. Cài CLI
 
-- Cần Go **1.27.4 trở lên**, Make và Buf trên `PATH`. Nếu chưa có Buf, cài phiên bản dùng trong CI bằng `go install github.com/bufbuild/buf/cmd/buf@v1.76.0`. Lần sinh mã đầu tiên, Go tải các plugin protobuf theo phiên bản đã ghim.
-- Để chạy stack phát triển bằng container, dùng Docker với Docker Compose **v2.20.0 trở lên**.
-- Nếu build frontend trực tiếp trên máy, cần Node.js **22.18 trở lên** và npm. Docker tự cung cấp Node.js khi build frontend trong container.
-
-Trong thư mục gốc của repo template, cài CLI và kiểm tra lệnh:
+Cài CLI từ GitHub với Go **1.27.4 trở lên**. Binary chứa sẵn template nên bạn có thể tạo project mà không cần clone repo.
 
 ```sh
-go install ./cmd/go-fullstack
+go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
 go-fullstack --help
 ```
 
-Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. Bạn cũng có thể chạy `make cli` trong repo rồi dùng binary `./bin/go-fullstack`. Binary chứa sẵn template nên có thể chạy từ thư mục khác.
+Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`.
+
+- Để tạo project, cần Make và Buf trên `PATH`. Nếu chưa có Buf, cài phiên bản dùng trong CI bằng `go install github.com/bufbuild/buf/cmd/buf@v1.76.0`. Lần sinh mã đầu tiên, Go tải các plugin protobuf theo phiên bản đã ghim.
+- Để chạy stack phát triển bằng container, dùng Docker với Docker Compose **v2.20.0 trở lên**.
+- Nếu build frontend trực tiếp trên máy, cần Node.js **22.18 trở lên** và npm. Docker tự cung cấp Node.js khi build frontend trong container.
+
+Để build CLI từ mã nguồn đã clone, chạy `make cli` trong repo rồi dùng `./bin/go-fullstack`.
 
 ## 2. Tạo và chạy project đầu tiên
 
@@ -140,7 +142,7 @@ Agent Harness Kit cung cấp skill, vai trò agent và hook cho công việc ph�
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
-| Shell báo không tìm thấy `go-fullstack` | Kiểm tra `PATH` hoặc chạy binary từ `make cli`. |
+| Shell báo không tìm thấy `go-fullstack` | Thêm thư mục từ `go env GOBIN` vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. |
 | `no generated project found` khi chạy `list` hoặc `add` | Vào project đã tạo bằng CLI và kiểm tra `.boilerplate.json` còn ở thư mục gốc. |
 | `already exists` khi chạy `new` | Chọn thư mục đích chưa tồn tại. |
 | `already exists` khi chạy `add` | Kiểm tra file bị trùng mà CLI báo. So sánh và tích hợp theo cấu hình của project trước khi thử lại. |
