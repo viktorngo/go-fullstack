@@ -8,7 +8,7 @@ From the project root, start the selected components with Docker Compose
 v2.20.0 or newer.
 
 ```sh
-docker compose up --build -d
+TODO_SWAGGER_ENABLED=true docker compose up --build -d
 docker compose ps
 ```
 
@@ -16,7 +16,7 @@ Once the service is ready, open the URL for an installed component.
 
 | Component | URL | Port override |
 | --- | --- | --- |
-| `rest` | [Todo list JSON](http://127.0.0.1:8000/v1/todos/list) | `TODO_HTTP_PORT` |
+| `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `TODO_HTTP_PORT` |
 | `frontend-react` | [React Todo app](http://127.0.0.1:3000) | `TODO_FRONTEND_REACT_PORT` |
 | `frontend-vue` | [Vue Todo app](http://127.0.0.1:3001) | `TODO_FRONTEND_VUE_PORT` |
 | `frontend` | [TypeScript Todo app](http://127.0.0.1:3002) | `TODO_FRONTEND_PORT` |
@@ -25,6 +25,9 @@ Try adding a Todo in the app and reloading the page to see it saved. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
 For a frontend-only project, set `FRONTEND_TODO_API` to a reachable REST API
 before starting Compose, or run the REST API on the host at port `8000`.
+
+With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
+call `GET /v1/todos/list`. [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
 
 For `cronjob`, see its output with `docker compose logs cronjob`. Run
 `docker compose down` to stop the stack.
@@ -43,7 +46,7 @@ Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mod
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
-| `rest` | HTTP on port 8000, OpenAPI in `openapi.yaml` | MySQL |
+| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL |
 | `grpc` | gRPC on port 9000, contracts in `api/todo/v1/` | MySQL |
 | `consumer` | Kafka Todo events and outbox relay | MySQL, Kafka and topics `todo.events` and `todo.events.dlq` |
 | `worker` | Temporal Todo reminder workflow and activity | MySQL, Temporal |
@@ -114,6 +117,12 @@ Compose network.
 Configure the database using `KRATOS_DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true`. The development config expects a local `test` database and migrates the schema at startup. For example, run `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`. Use reviewed migrations and disable auto-migration for production. The starter credentials are for local development.
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
+
+Swagger is off by default. Set `server.http.swagger_enabled: true` in
+`configs/rest.yaml` for local use. Keep it `false` in production. With Compose,
+set `TODO_SWAGGER_ENABLED=true` to enable it or `TODO_SWAGGER_ENABLED=false` to
+disable it. For direct runs, `KRATOS_SWAGGER_ENABLED=true` or `false` overrides
+the YAML value. Restart REST to apply config changes.
 
 When the consumer is configured, Todo writes enqueue events in MySQL. The consumer relays them to Kafka and invokes the event handler. When Temporal is also configured, the handler starts the `TodoReminder` workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
 

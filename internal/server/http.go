@@ -69,7 +69,11 @@ func newHTTPServer(c *conf.Server) *HTTPServer {
 	if settings.GetTimeout() != nil {
 		opts = append(opts, http.Timeout(settings.GetTimeout().AsDuration()))
 	}
-	return &HTTPServer{Server: http.NewServer(opts...), streams: streams}
+	srv := &HTTPServer{Server: http.NewServer(opts...), streams: streams}
+	if swaggerEnabled(settings) {
+		srv.registerSwaggerUI()
+	}
+	return srv
 }
 
 func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {

@@ -59,6 +59,40 @@ func (streamingTodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) err
 	return stream.Send(&v1.TodoEvent{Action: req.GetAction()})
 }
 
+func TestSwaggerUI(t *testing.T) {
+	t.Setenv("KRATOS_SWAGGER_ENABLED", "true")
+	srv := newHTTPServer(&conf.Server{})
+	for _, tc := range []struct {
+		path, contentType, content string
+	}{
+		{"/api/docs", "text/html", "url: '/api/docs/openapi.yaml'"},
+		{"/api/docs/openapi.yaml", "application/yaml", "/v1/todos/list:"},
+		{"/api/docs/swagger-ui.css", "text/css", ".swagger-ui"},
+		{"/api/docs/swagger-ui-bundle.js", "javascript", "SwaggerUIBundle"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), tc.contentType) ||
+				!strings.Contains(rec.Body.String(), tc.content) {
+				t.Fatalf("GET %s = status %d, content type %q, expected content %q", tc.path, rec.Code, rec.Header().Get("Content-Type"), tc.content)
+			}
+		})
+	}
+}
+
+func TestSwaggerDisabledByDefault(t *testing.T) {
+	t.Setenv("KRATOS_SWAGGER_ENABLED", "")
+	srv := newHTTPServer(&conf.Server{})
+	for _, path := range []string{"/api/docs", "/api/docs/openapi.yaml", "/api/docs/swagger-ui.css", "/api/docs/swagger-ui-bundle.js"} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
+	}
+}
+
 func TestTodoStreamingRoutes(t *testing.T) {
 	srv := newHTTPServer(&conf.Server{})
 	srv.registerTodo(streamingTodoService{})

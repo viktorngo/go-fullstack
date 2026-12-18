@@ -35,7 +35,7 @@ type component struct {
 var catalog = []component{
 	{"rest", "REST API", []string{
 		"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
-		"openapi-ts.config.mjs", "clients/typescript/config.ts",
+		"internal/server/swagger.go", "openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts",
 	}},
 	{"grpc", "gRPC API", []string{
 		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
@@ -151,6 +151,7 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 				content = bytes.ReplaceAll(content, []byte(`"todo-service"`), []byte(strconv.Quote(path.Base(module))))
 			case strings.HasSuffix(target, ".go"), strings.HasSuffix(target, ".proto"):
 				content = bytes.ReplaceAll(content, []byte(templateModule+"/"), []byte(module+"/"))
+				content = bytes.ReplaceAll(content, []byte(strconv.Quote(templateModule)), []byte(strconv.Quote(module)))
 			}
 			result[target] = content
 			return nil

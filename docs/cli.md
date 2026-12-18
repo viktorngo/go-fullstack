@@ -25,11 +25,15 @@ Chạy từ thư mục cha nơi bạn muốn đặt project. Ví dụ này cài 
 go-fullstack new my-service --module example.com/my-service --components rest,frontend-react
 cd my-service
 go-fullstack list
-docker compose up --build -d
+TODO_SWAGGER_ENABLED=true docker compose up --build -d
 docker compose ps
 ```
 
-Khi stack sẵn sàng, mở [React SPA](http://127.0.0.1:3000) và thử thêm một mục để kiểm tra frontend gọi được API. Compose chạy REST ở `127.0.0.1:8000`, khởi động MySQL và nối SPA với REST qua mạng nội bộ. Xem log hoặc dừng stack bằng các lệnh sau.
+Khi stack sẵn sàng, thêm một Todo trong ứng dụng React rồi thử `GET /v1/todos/list` bằng nút **Try it out** và **Execute**. Compose chạy REST ở `127.0.0.1:8000`, khởi động MySQL và nối SPA với REST qua mạng nội bộ. [React SPA](http://127.0.0.1:3000) · [Swagger UI](http://127.0.0.1:8000/api/docs)
+
+Swagger mặc định tắt. Khi chạy production, giữ `server.http.swagger_enabled: false` trong cấu hình REST và bỏ biến `TODO_SWAGGER_ENABLED` của Compose hoặc đặt biến này thành `false`.
+
+Xem log hoặc dừng stack bằng các lệnh sau.
 
 ```sh
 docker compose logs -f rest frontend-react

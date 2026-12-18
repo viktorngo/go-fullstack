@@ -17,12 +17,21 @@ newer. Then run these commands from the template checkout. [Buf installation](ht
 make cli
 ./bin/go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react
 cd todo-demo
-docker compose up --build --wait
+TODO_SWAGGER_ENABLED=true docker compose up --build --wait
 ```
 
 Open the React Todo app, type a title in **New todo**, and click **Add todo**.
 Reload the page to see the saved item. Compose starts the app, REST API, and
-MySQL together. [Todo app](http://127.0.0.1:3000) · [REST response](http://127.0.0.1:8000/v1/todos/list)
+MySQL together. [Todo app](http://127.0.0.1:3000)
+
+In Swagger UI, expand `GET /v1/todos/list`, choose **Try it out**, and click
+**Execute** to see the saved Todo in the API response. [Swagger UI](http://127.0.0.1:8000/api/docs)
+· [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
+
+Swagger is off by default. Set `server.http.swagger_enabled: true` in the
+REST config to enable it when running the server directly. Keep the setting
+`false` in production and leave `KRATOS_SWAGGER_ENABLED` unset. A non-empty
+`KRATOS_SWAGGER_ENABLED` overrides the YAML value. Restart REST to apply changes.
 
 When you're done, run `docker compose down` from `todo-demo`.
 
