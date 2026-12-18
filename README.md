@@ -80,8 +80,9 @@ The `agent-harness` alias selects both. Installation preserves existing files
 and reports any collisions. For setup, see the
 [generated project guide](scaffold/README.md#agent-harness-kit).
 
-The DDD evals cover [implementation](evals/go-implementer/README.md) and
-[review](evals/go-reviewer/README.md) with either integration.
+The DDD evals cover exploration, implementation, and review with either
+integration. [Exploration](evals/go-explorer/README.md),
+[implementation](evals/go-implementer/README.md), [review](evals/go-reviewer/README.md).
 
 ### Todo frontend
 
