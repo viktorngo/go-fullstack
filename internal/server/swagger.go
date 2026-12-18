@@ -42,6 +42,13 @@ func swaggerEnabled(settings *conf.Server_HTTP) bool {
 	return ok && cfg.GetSwaggerEnabled()
 }
 
+func withSwaggerUI(srv *HTTPServer, settings *conf.Server_HTTP) *HTTPServer {
+	if swaggerEnabled(settings) {
+		srv.registerSwaggerUI()
+	}
+	return srv
+}
+
 func (s *HTTPServer) registerSwaggerUI() {
 	docs := http.NewServeMux()
 	docs.HandleFunc("GET /api/docs", func(w http.ResponseWriter, r *http.Request) {

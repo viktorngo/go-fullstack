@@ -38,11 +38,17 @@ For `cronjob`, see its output with `docker compose logs cronjob`. Run
 go-fullstack list
 go-fullstack add                    # select with the interactive checklist
 go-fullstack add grpc consumer      # select by name
+go-fullstack update                  # apply upgrades to installed components
 go run ./cmd/server -h              # show installed runtime modes
 go test ./...
 ```
 
 Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mode, the project uses the first runtime selected when the project was created, in checklist order. Run modes in separate processes if you need several at once.
+
+After installing a newer CLI, run `go-fullstack update` in the existing project.
+The command preserves project edits outside the targeted changes and reports
+conflicts before applying an upgrade. For an older `rest` component, it adds
+Swagger UI with the default setting off.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |

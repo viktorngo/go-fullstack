@@ -82,6 +82,13 @@ when `consumer` is installed. [Generated project guide](scaffold/README.md#gitla
 `go-fullstack add` updates the generated Compose model as components are
 installed. [Generated project Quick Start](scaffold/README.md#quick-start)
 
+Run `go-fullstack update` inside an existing project to apply upgrades for its
+installed components. The first upgrade adds Swagger UI to `rest`. It adds the
+Swagger files, wires the existing HTTP server, and inserts the needed settings
+and dependency. It preserves the project's handlers, README, and Compose
+overrides. If a required edit conflicts, the CLI reports the file before
+applying the update. Running it again is safe.
+
 ### Agent Harness Kit
 
 The Agent Harness Kit provides Go development skills, agent roles, and hooks.

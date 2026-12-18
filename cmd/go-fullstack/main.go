@@ -22,6 +22,7 @@ Usage:
   go-fullstack new <directory> [--module <go-module>] [--components <names>]
   go-fullstack list
   go-fullstack add [names...]
+  go-fullstack update
 
 Runtime components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
 Agent harness options: agent-harness-claude-code, agent-harness-codex (choose either or both)
@@ -101,15 +102,27 @@ func run(args []string, in *os.File, out io.Writer) error {
 		fmt.Fprintf(out, "Created %s with %s\n", directory, strings.Join(names, ", "))
 		return nil
 
-	case "list", "add":
-		if args[0] == "list" && len(args) != 1 {
-			return errors.New("usage: go-fullstack list")
+	case "list", "add", "update":
+		if args[0] != "add" && len(args) != 1 {
+			return fmt.Errorf("usage: go-fullstack %s", args[0])
 		}
 		root, current, err := openProject()
 		if err != nil {
 			return err
 		}
 		defer root.Close()
+		if args[0] == "update" {
+			updated, err := updateProject(root)
+			if err != nil {
+				return err
+			}
+			if updated {
+				fmt.Fprintln(out, "Updated rest with Swagger UI. It is disabled by default.")
+			} else {
+				fmt.Fprintln(out, "Project is up to date.")
+			}
+			return nil
+		}
 		if args[0] == "list" {
 			for _, item := range catalog {
 				mark := " "

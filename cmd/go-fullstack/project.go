@@ -189,18 +189,8 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		return nil, err
 	}
 
-	oldMod, err := root.ReadFile("go.mod")
+	mod, oldMod, err := readProjectMod(root)
 	if err != nil {
-		return nil, err
-	}
-	mod, err := modfile.Parse("go.mod", oldMod, nil)
-	if err != nil {
-		return nil, err
-	}
-	if mod.Module == nil {
-		return nil, errors.New("go.mod has no module declaration")
-	}
-	if err := validateModule(mod.Module.Mod.Path); err != nil {
 		return nil, err
 	}
 	previous := sourcePaths(state.Components)
@@ -266,7 +256,25 @@ type rewrite struct {
 	old, next []byte
 }
 
-func dependencies(root *os.Root, mod *modfile.File, oldMod []byte) ([]rewrite, error) {
+func readProjectMod(root *os.Root) (*modfile.File, []byte, error) {
+	old, err := root.ReadFile("go.mod")
+	if err != nil {
+		return nil, nil, err
+	}
+	mod, err := modfile.Parse("go.mod", old, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if mod.Module == nil {
+		return nil, nil, errors.New("go.mod has no module declaration")
+	}
+	if err := validateModule(mod.Module.Mod.Path); err != nil {
+		return nil, nil, err
+	}
+	return mod, old, nil
+}
+
+func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, modules ...string) ([]rewrite, error) {
 	template, templateSums, err := pinnedMod()
 	if err != nil {
 		return nil, err
@@ -277,7 +285,7 @@ func dependencies(root *os.Root, mod *modfile.File, oldMod []byte) ([]rewrite, e
 	}
 	var updates []rewrite
 	for _, req := range template.Require {
-		if !existing[req.Mod.Path] {
+		if !existing[req.Mod.Path] && (len(modules) == 0 || slices.Contains(modules, req.Mod.Path)) {
 			mod.AddNewRequire(req.Mod.Path, req.Mod.Version, req.Indirect)
 		}
 	}
@@ -299,7 +307,10 @@ func dependencies(root *os.Root, mod *modfile.File, oldMod []byte) ([]rewrite, e
 	}
 	previous := len(checksums)
 	for _, line := range strings.FieldsFunc(string(templateSums), func(r rune) bool { return r == '\n' }) {
-		checksums[line] = true
+		name, _, _ := strings.Cut(line, " ")
+		if len(modules) == 0 || slices.Contains(modules, name) {
+			checksums[line] = true
+		}
 	}
 	if len(checksums) > previous {
 		next := strings.Join(slices.Sorted(maps.Keys(checksums)), "\n") + "\n"

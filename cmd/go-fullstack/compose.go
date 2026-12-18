@@ -99,7 +99,7 @@ func renderCompose(names []string) ([]byte, error) {
 		}
 		switch name {
 		case "rest":
-			env["KRATOS_SWAGGER_ENABLED"] = "${TODO_SWAGGER_ENABLED:-}"
+			env[swaggerEnv] = swaggerComposeVar
 			service["ports"] = []string{"127.0.0.1:${TODO_HTTP_PORT:-8000}:8000"}
 		case "grpc":
 			service["ports"] = []string{"127.0.0.1:${TODO_GRPC_PORT:-9000}:9000"}
