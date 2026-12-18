@@ -21,29 +21,34 @@ Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN
 
 ## 2. Tạo và chạy project đầu tiên
 
-Chạy từ thư mục cha nơi bạn muốn đặt project. Ví dụ này cài REST và React. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.
+Chạy từ thư mục cha nơi bạn muốn đặt project. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.
 
 ```sh
-go-fullstack new my-service --module example.com/my-service --components rest,frontend-react
+go-fullstack new my-service --module example.com/my-service
+```
+
+Dùng ↑/↓ để di chuyển, Space để chọn component và Enter để xác nhận. Chọn ít nhất một component chạy được. Sau đó, dùng Docker Compose để chạy các component đã chọn.
+
+```sh
 cd my-service
 go-fullstack list
-TODO_SWAGGER_ENABLED=true docker compose up --build -d
+docker compose up --build -d
 docker compose ps
 ```
 
-Khi stack sẵn sàng, thêm một Todo trong ứng dụng React rồi thử `GET /v1/todos/list` bằng nút **Try it out** và **Execute**. Compose chạy REST ở `127.0.0.1:8000`, khởi động MySQL và nối SPA với REST qua mạng nội bộ. [React SPA](http://127.0.0.1:3000) · [Swagger UI](http://127.0.0.1:8000/api/docs)
+Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `TODO_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Dùng **Try it out** và **Execute** để gọi `GET /v1/todos/list`. [Swagger UI](http://127.0.0.1:8000/api/docs)
 
 Swagger mặc định tắt. Khi chạy production, giữ `server.http.swagger_enabled: false` trong cấu hình REST và bỏ biến `TODO_SWAGGER_ENABLED` của Compose hoặc đặt biến này thành `false`.
 
 Xem log hoặc dừng stack bằng các lệnh sau.
 
 ```sh
-docker compose logs -f rest frontend-react
+docker compose logs -f
 # Dừng xem log bằng Ctrl+C, rồi dừng stack khi xong.
 docker compose down
 ```
 
-Nếu muốn chọn component trong terminal, chạy `go-fullstack new my-service`. CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Dùng ↑/↓ để di chuyển, Space để chọn, Enter để xác nhận. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
+CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
 
 `go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `consumer`, pipeline chạy thêm test tích hợp outbox với MySQL tạm. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/README.md#gitlab-ci)
 
