@@ -27,9 +27,15 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	todoRepo := data.NewConfiguredTodoRepo(dataData)
 	todoUsecase := biz.NewTodoUsecase(todoRepo)
 	todoService := service.NewTodoService(todoUsecase)
-	grpcServer := server.NewGRPCServer(confServer, todoService)
+	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	grpcServer := server.NewGRPCServer(confServer, todoService, oAuth2Authorizer)
 	app := newGRPCApp(confServer, logger, appFactory, dataData, grpcServer)
 	return app, func() {
+		cleanup2()
 		cleanup()
 	}, nil
 }

@@ -57,6 +57,21 @@ func TestRenderComposeOrdersDatabaseStartup(t *testing.T) {
 	}
 }
 
+func TestComposePassesOAuth2ConfigToAPIs(t *testing.T) {
+	model := readComposeModel(t, []string{"rest", "grpc", "consumer"})
+	for _, name := range []string{"rest", "grpc", "consumer"} {
+		env, _ := model.Services[name]["environment"].(map[string]any)
+		for _, key := range []string{
+			"KRATOS_OAUTH2_ENABLED", "KRATOS_OAUTH2_JWKS_URL", "KRATOS_OAUTH2_ISSUER",
+			"KRATOS_OAUTH2_AUDIENCE", "KRATOS_OAUTH2_SIGNING_ALG",
+		} {
+			if _, ok := env[key]; ok != isAPIComponent(name) {
+				t.Errorf("%s %s is present = %v", name, key, ok)
+			}
+		}
+	}
+}
+
 func readComposeModel(t *testing.T, names []string) composeModel {
 	t.Helper()
 	data, err := renderCompose(names)

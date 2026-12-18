@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 
@@ -45,6 +46,7 @@ func renderCompose(names []string) ([]byte, error) {
 	var template struct {
 		composeModel `yaml:",inline"`
 		AppEnv       map[string]string `yaml:"x-app-env"`
+		OAuth2Env    map[string]string `yaml:"x-oauth2-env"`
 	}
 	if err := yaml.Unmarshal(data, &template); err != nil {
 		return nil, fmt.Errorf("read template Compose config: %w", err)
@@ -84,6 +86,9 @@ func renderCompose(names []string) ([]byte, error) {
 		build := map[string]string{"context": "."}
 		service := map[string]any{"build": build, "command": []string{name}, "stop_grace_period": "25s"}
 		env := make(map[string]string)
+		if isAPIComponent(name) {
+			maps.Copy(env, template.OAuth2Env)
+		}
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]
 		if usesTodoDatabase(name) {

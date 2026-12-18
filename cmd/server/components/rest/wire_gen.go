@@ -27,9 +27,15 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	todoRepo := data.NewConfiguredTodoRepo(dataData)
 	todoUsecase := biz.NewTodoUsecase(todoRepo)
 	todoService := service.NewTodoService(todoUsecase)
-	httpServer := server.NewHTTPServer(confServer, todoService)
+	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	httpServer := server.NewHTTPServer(confServer, todoService, oAuth2Authorizer)
 	app := newRESTApp(confServer, logger, appFactory, dataData, httpServer)
 	return app, func() {
+		cleanup2()
 		cleanup()
 	}, nil
 }

@@ -32,13 +32,13 @@ type HTTPServer struct {
 }
 
 // NewHTTPServer new an HTTP server.
-func NewHTTPServer(c *conf.Server, todo *service.TodoService) *HTTPServer {
-	srv := newHTTPServer(c)
+func NewHTTPServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *HTTPServer {
+	srv := newHTTPServer(c, auth)
 	srv.registerTodo(todo)
 	return srv
 }
 
-func newHTTPServer(c *conf.Server) *HTTPServer {
+func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 	streams := newWebSockets(maxHTTPPayloadBytes)
 	var opts = []http.ServerOption{
 		http.Filter(streams.track),
@@ -49,6 +49,7 @@ func newHTTPServer(c *conf.Server) *HTTPServer {
 			tracing.Server(),
 			observability.Server("http"),
 			recovery.Recovery(),
+			auth.middleware,
 			validate.Validator(func(req any) error {
 				if msg, ok := req.(proto.Message); ok {
 					if err := fieldbehavior.ValidateRequiredFields(msg); err != nil {

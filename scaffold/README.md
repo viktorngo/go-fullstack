@@ -65,6 +65,50 @@ modified and check for conflicts without writing to the project.
 | `frontend-react` | React Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 | `frontend-vue` | Vue Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 
+## OAuth2 for REST and gRPC
+
+OAuth2 is off by default. To enable it, configure your authorization server
+to issue signed JWT access tokens for this API. Set these environment variables
+before starting REST, gRPC, or Docker Compose.
+
+| Variable | Value |
+| --- | --- |
+| `KRATOS_OAUTH2_ENABLED` | `true` |
+| `KRATOS_OAUTH2_JWKS_URL` | Trusted HTTPS URL of the issuer's public keys (`jwks_uri`) |
+| `KRATOS_OAUTH2_ISSUER` | Exact issuer identifier in the token's `iss` claim |
+| `KRATOS_OAUTH2_AUDIENCE` | Audience issued for this API, for example `todo-api` |
+| `KRATOS_OAUTH2_SIGNING_ALG` | Expected RS, PS, ES, or EdDSA signature algorithm. Defaults to `RS256` |
+
+The API fetches the JWKS at startup and caches the public keys for local
+signature verification. It refreshes the JWKS every five minutes and can
+refresh on an unknown key ID subject to rate limiting. The token needs a
+`typ` header of `at+jwt` or `application/at+jwt`, the matching `iss` and `aud`,
+an unexpired `exp`, and a space-separated `scope`. The API also checks
+`nbf` when present. Token validity and scope are checked when a request
+or stream starts. Use short-lived access tokens so permission changes take
+effect when the token expires.
+[JWT Profile for OAuth 2.0 Access Tokens (RFC 9068)](https://www.rfc-editor.org/rfc/rfc9068.html#section-4)
+
+| Scope | Todo operations |
+| --- | --- |
+| `todo.read` | Get, List, Watch (SSE or gRPC stream) |
+| `todo.write` | Create, Update, Delete, Sync (WebSocket or gRPC stream) |
+
+Send an access token from your authorization server. For gRPC, use
+`authorization` request metadata with the same `Bearer` value.
+
+```sh
+curl -H "Authorization: Bearer $ACCESS_TOKEN" \
+  http://127.0.0.1:8000/v1/todos/list
+```
+
+Missing or invalid tokens return HTTP 401 or gRPC `Unauthenticated`.
+Insufficient scope returns HTTP 403 or gRPC `PermissionDenied`.
+OAuth2-enabled startup fails if the initial JWKS fetch fails. Health probes
+remain accessible on a running server. Deploy REST and gRPC behind TLS
+before sending tokens outside local development. The sample SPAs and
+Swagger UI require caller-side token integration when OAuth2 is enabled.
+
 ## GitLab CI
 
 Commit `.gitlab-ci.yml` with the generated project and push it to GitLab. Use

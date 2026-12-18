@@ -101,7 +101,7 @@ func planRESTSwagger(root *os.Root) (updatePlan, error) {
 		}
 		updates = append(updates, rewrite{restHTTPFile, oldHTTP, nextHTTP})
 	}
-	deps, err := dependencies(root, mod, oldMod, swaggerDep)
+	deps, err := dependencies(root, mod, oldMod, nil, swaggerDep)
 	if err != nil {
 		return updatePlan{}, err
 	}

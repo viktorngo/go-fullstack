@@ -31,10 +31,16 @@ func wireAPI(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) 
 	todoRepo := data.NewTodoRepo(dataData)
 	todoUsecase := biz.NewTodoUsecase(todoRepo)
 	todoService := service.NewTodoService(todoUsecase)
-	grpcServer := server.NewGRPCServer(confServer, todoService)
-	httpServer := server.NewHTTPServer(confServer, todoService)
+	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	grpcServer := server.NewGRPCServer(confServer, todoService, oAuth2Authorizer)
+	httpServer := server.NewHTTPServer(confServer, todoService, oAuth2Authorizer)
 	app := newAPIApp(confServer, logger, dataData, grpcServer, httpServer)
 	return app, func() {
+		cleanup2()
 		cleanup()
 	}, nil
 }

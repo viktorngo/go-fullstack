@@ -56,7 +56,7 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 	}
 	t.Cleanup(cleanup)
 	todo := service.NewTodoService(biz.NewTodoUsecase(data.NewTodoRepo(d)))
-	srv := server.NewGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, todo)
+	srv := server.NewGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, todo, nil)
 	endpoint, err := srv.Endpoint()
 	if err != nil {
 		t.Fatal(err)

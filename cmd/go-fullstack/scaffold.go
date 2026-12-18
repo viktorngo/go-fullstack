@@ -60,6 +60,19 @@ func isRuntimeComponent(name string) bool {
 	return name != claudeHarnessComponent && name != codexHarnessComponent
 }
 
+func isAPIComponent(name string) bool {
+	return name == "rest" || name == "grpc"
+}
+
+var oauth2Files = []string{"internal/server/oauth2.go", "internal/server/oauth2_test.go"}
+
+var oauth2ModulePins = []string{
+	"github.com/MicahParks/keyfunc/v3",
+	"github.com/MicahParks/jwkset",
+	"github.com/golang-jwt/jwt/v5",
+	"golang.org/x/time",
+}
+
 func frontendAppFiles(name string) []string {
 	dir := "web/" + name + "/"
 	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
@@ -118,6 +131,9 @@ func sourcePaths(names []string) []string {
 	}
 	if hasTodo {
 		files = append(files, todo...)
+	}
+	if slices.ContainsFunc(names, isAPIComponent) {
+		files = append(files, oauth2Files...)
 	}
 	if hasTemporal {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")

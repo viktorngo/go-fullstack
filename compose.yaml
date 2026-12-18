@@ -21,13 +21,20 @@ x-app-env: &app-env
   OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4317
   OTEL_METRIC_EXPORT_INTERVAL: "2000"
 
+x-oauth2-env: &oauth2-env
+  KRATOS_OAUTH2_ENABLED: ${KRATOS_OAUTH2_ENABLED:-false}
+  KRATOS_OAUTH2_JWKS_URL: ${KRATOS_OAUTH2_JWKS_URL:-}
+  KRATOS_OAUTH2_ISSUER: ${KRATOS_OAUTH2_ISSUER:-}
+  KRATOS_OAUTH2_AUDIENCE: ${KRATOS_OAUTH2_AUDIENCE:-}
+  KRATOS_OAUTH2_SIGNING_ALG: ${KRATOS_OAUTH2_SIGNING_ALG:-RS256}
+
 services:
   api:
     <<: *app
     build: .
     pull_policy: never
     environment:
-      <<: *app-env
+      <<: [*app-env, *oauth2-env]
       OTEL_SERVICE_NAME: todo-api
     ports:
       - "127.0.0.1:${TODO_HTTP_PORT:-8000}:8000"

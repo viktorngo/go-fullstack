@@ -21,6 +21,7 @@ func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*krat
 		data.NewConfiguredTodoRepo,
 		biz.NewTodoUsecase,
 		service.NewTodoService,
+		server.NewOAuth2Authorizer,
 		server.NewHTTPServer,
 		newRESTApp,
 	))

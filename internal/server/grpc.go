@@ -16,13 +16,19 @@ import (
 )
 
 // NewGRPCServer new a gRPC server.
-func NewGRPCServer(c *conf.Server, todo *service.TodoService) *grpc.Server {
+func NewGRPCServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *grpc.Server {
+	srv := newGRPCServer(c, auth)
+	v1.RegisterTodoServiceServer(srv, todo)
+	return srv
+}
+
+func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *grpc.Server {
 	traceMiddleware := tracing.Server()
 	recoverMiddleware := recovery.Recovery()
 	opts := []grpc.ServerOption{
-		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware),
+		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware),
 		grpc.StreamInterceptor(grpcStreamInterceptor(middleware.Chain(
-			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware,
+			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware, auth.middleware,
 		))),
 	}
 	settings := c.GetGrpc()
@@ -35,9 +41,7 @@ func NewGRPCServer(c *conf.Server, todo *service.TodoService) *grpc.Server {
 	if settings.GetTimeout() != nil {
 		opts = append(opts, grpc.Timeout(settings.GetTimeout().AsDuration()))
 	}
-	srv := grpc.NewServer(opts...)
-	v1.RegisterTodoServiceServer(srv, todo)
-	return srv
+	return grpc.NewServer(opts...)
 }
 
 func grpcStreamInterceptor(m middleware.Middleware) ggrpc.StreamServerInterceptor {

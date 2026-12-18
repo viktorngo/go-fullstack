@@ -176,29 +176,33 @@ func webSocketRoute(path string) string {
 func (s *webSockets) handler(operation string, bodyField protoreflect.FieldDescriptor, serve func(grpc.ServerStream) error) kratoshttp.HandlerFunc {
 	return func(ctx kratoshttp.Context) error {
 		req := ctx.Request()
-		upgrader := websocket.Upgrader{}
-		conn, err := upgrader.Upgrade(ctx.Response(), req, nil)
-		if err != nil {
-			return nil // Gorilla wrote the handshake error.
-		}
-		conn.SetReadLimit(s.readLimit)
-
+		var conn *websocket.Conn
 		kratoshttp.SetOperation(ctx, operation)
-		handler := ctx.Middleware(func(ctx context.Context, _ any) (any, error) {
+		handler := ctx.Middleware(func(callCtx context.Context, _ any) (any, error) {
+			upgrader := websocket.Upgrader{}
+			var err error
+			conn, err = upgrader.Upgrade(ctx.Response(), req, nil)
+			if err != nil {
+				return nil, nil // Gorilla wrote the handshake error.
+			}
+			conn.SetReadLimit(s.readLimit)
 			// Retain middleware values and let the socket and drain signal
 			// govern the stream lifetime, as in Kratos's streaming handler.
-			ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			callCtx, cancel := context.WithCancel(context.WithoutCancel(callCtx))
 			defer cancel()
 			stop := context.AfterFunc(s.ctx, cancel)
 			defer stop()
 			return nil, serve(&webSocketStream{
-				ctx: ctx, req: req, conn: conn,
+				ctx: callCtx, req: req, conn: conn,
 				bodyField: bodyField,
 				encoder:   webSocketCodec(req.Header, "Accept", "Content-Type"),
 				decoder:   webSocketCodec(req.Header, "Content-Type", "Accept"),
 			})
 		})
-		_, err = handler(ctx, nil)
+		_, err := handler(ctx, nil)
+		if conn == nil {
+			return err
+		}
 		// Gorilla already sent close code 1009 when the message exceeded the limit.
 		if errors.Is(err, websocket.ErrReadLimit) {
 			return nil

@@ -92,6 +92,18 @@ applying the update. Running it again is safe.
 Run `go-fullstack update --dry-run` to preview files that would be created or
 modified. It reports conflicts and leaves the project untouched.
 
+### OAuth2 for REST and gRPC
+
+The REST and gRPC templates include optional OAuth2 bearer-token
+authentication and scope checks. Enable them with
+`KRATOS_OAUTH2_ENABLED=true` and configure the issuer, API audience, and
+HTTPS JWKS URL for your authorization server's JWT access tokens.
+The template's `api` mode uses the same settings.
+See the [generated project guide](scaffold/README.md#oauth2-for-rest-and-grpc)
+for environment variables, scopes, and a request example.
+The [Keycloak example](examples/keycloak/README.md) includes a realm import
+and an integration test that uses tokens issued by a real Keycloak server.
+
 ### Agent Harness Kit
 
 The Agent Harness Kit provides Go development skills, agent roles, and hooks.

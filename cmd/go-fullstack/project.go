@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/semver"
 )
 
 const (
@@ -197,6 +198,17 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	paths := slices.DeleteFunc(sourcePaths(names), func(name string) bool {
 		return slices.Contains(previous, name)
 	})
+	addsAPI := slices.ContainsFunc(added, isAPIComponent)
+	if addsAPI && slices.ContainsFunc(state.Components, isAPIComponent) {
+		// Older API scaffolds can be missing the middleware shared by REST and gRPC.
+		for _, name := range oauth2Files {
+			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+				paths = append(paths, name)
+			} else if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if slices.ContainsFunc(added, isFrontendComponent) {
 		// Keep shared frontend files that the project already owns.
 		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(frontendShared, name) })
@@ -217,7 +229,11 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	if slices.ContainsFunc(added, isRuntimeComponent) {
 		// Ent and the injectors use the project's module. Restore template
 		// pins if tidy removed dependencies before adding a runtime.
-		updates, err = dependencies(root, mod, oldMod)
+		var minimumPins []string
+		if addsAPI {
+			minimumPins = oauth2ModulePins
+		}
+		updates, err = dependencies(root, mod, oldMod, minimumPins)
 		if err != nil {
 			return nil, err
 		}
@@ -274,19 +290,31 @@ func readProjectMod(root *os.Root) (*modfile.File, []byte, error) {
 	return mod, old, nil
 }
 
-func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, modules ...string) ([]rewrite, error) {
+func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, minimumPins []string, modules ...string) ([]rewrite, error) {
 	template, templateSums, err := pinnedMod()
 	if err != nil {
 		return nil, err
 	}
-	existing := make(map[string]bool, len(mod.Require))
+	existing := make(map[string]string, len(mod.Require))
 	for _, req := range mod.Require {
-		existing[req.Mod.Path] = true
+		existing[req.Mod.Path] = req.Mod.Version
 	}
 	var updates []rewrite
+	changed := false
 	for _, req := range template.Require {
-		if !existing[req.Mod.Path] && (len(modules) == 0 || slices.Contains(modules, req.Mod.Path)) {
-			mod.AddNewRequire(req.Mod.Path, req.Mod.Version, req.Indirect)
+		path := req.Mod.Path
+		if len(modules) != 0 && !slices.Contains(modules, path) {
+			continue
+		}
+		version, present := existing[path]
+		if !present {
+			mod.AddNewRequire(path, req.Mod.Version, req.Indirect)
+			changed = true
+		} else if slices.Contains(minimumPins, path) && semver.Compare(version, req.Mod.Version) < 0 {
+			if err := mod.AddRequire(path, req.Mod.Version); err != nil {
+				return nil, err
+			}
+			changed = true
 		}
 	}
 	mod.SortBlocks()
@@ -294,7 +322,7 @@ func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, modules ...st
 	if err != nil {
 		return nil, err
 	}
-	if len(existing) != len(mod.Require) && !bytes.Equal(oldMod, next) {
+	if changed && !bytes.Equal(oldMod, next) {
 		updates = append(updates, rewrite{"go.mod", oldMod, next})
 	}
 	oldSums, err := root.ReadFile("go.sum")

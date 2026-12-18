@@ -92,6 +92,37 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestAddAPIToOlderProjectInstallsOAuth2Middleware(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state, err := marshalManifest([]string{"rest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile(manifestName, state, 0644); err != nil {
+		t.Fatal(err)
+	}
+	oldMod := "module example.com/service\n\ngo 1.27.4\n\nrequire golang.org/x/time v0.3.0 // indirect\n"
+	if err := root.WriteFile("go.mod", []byte(oldMod), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := addComponents(root, []string{"grpc"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range oauth2Files {
+		if _, err := root.Stat(name); err != nil {
+			t.Error(err)
+		}
+	}
+	mod, err := root.ReadFile("go.mod")
+	if err != nil || !strings.Contains(string(mod), "golang.org/x/time v0.15.0") {
+		t.Fatalf("go.mod does not have the JWT middleware's minimum x/time version: %v", err)
+	}
+}
+
 func TestAddRejectsFileCollision(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
