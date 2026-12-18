@@ -56,6 +56,12 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 				if err := root.WriteFile(swaggerFile, []byte("package server\n// Owned by the project\n"), 0644); err != nil {
 					t.Fatal(err)
 				}
+				if err := run([]string{"update", "--dry-run"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), swaggerFile) {
+					t.Fatalf("dry-run conflict = %v", err)
+				}
+				if _, err := root.Stat(lockName); !os.IsNotExist(err) {
+					t.Fatalf("preview created or checked a lock path unexpectedly: %v", err)
+				}
 				if err := run([]string{"update"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), swaggerFile) {
 					t.Fatalf("update conflict = %v", err)
 				}
@@ -70,6 +76,23 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 				return
 			}
 			var out bytes.Buffer
+			const expected = "Dry run. No files written.\n" +
+				"  Create go.sum\n  Create internal/server/swagger.go\n  Create openapi.go\n" +
+				"  Modify compose.boilerplate.yaml\n  Modify configs/rest.yaml\n  Modify go.mod\n  Modify internal/server/http.go\n"
+			if err := run([]string{"update", "--dry-run"}, os.Stdin, &out); err != nil || out.String() != expected {
+				t.Fatalf("dry run = %q, %v, want %q", &out, err, expected)
+			}
+			for name, source := range fixtures {
+				if got, err := root.ReadFile(name); err != nil || !bytes.Equal(got, source) {
+					t.Errorf("%s changed during preview: %v", name, err)
+				}
+			}
+			for _, name := range []string{lockName, "go.sum", swaggerFile, openAPIEmbed} {
+				if _, err := root.Stat(name); !os.IsNotExist(err) {
+					t.Fatalf("unexpected %s after preview: %v", name, err)
+				}
+			}
+			out.Reset()
 			if err := run([]string{"update"}, os.Stdin, &out); err != nil || !strings.Contains(out.String(), "Updated rest") {
 				t.Fatalf("update = %q, %v", &out, err)
 			}
@@ -96,6 +119,33 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 			if err := run([]string{"update"}, os.Stdin, &out); err != nil || !strings.Contains(out.String(), "up to date") {
 				t.Fatalf("second update = %q, %v", &out, err)
 			}
+			out.Reset()
+			if err := run([]string{"update", "--dry-run"}, os.Stdin, &out); err != nil || out.String() != "Dry run. No files would change.\n" {
+				t.Fatalf("preview after update = %q, %v", &out, err)
+			}
 		})
+	}
+}
+
+func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
+	dir := t.TempDir()
+	const pending = "journal left by an interrupted update"
+	if err := writeStage(dir, map[string][]byte{
+		manifestName: []byte(`{"version":1,"components":["rest"]}`),
+		addPlanPath:  []byte(pending),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := run([]string{"update", "--dry-run"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "transaction needs recovery") {
+		t.Fatalf("preview with pending update = %v", err)
+	}
+	if got, err := os.ReadFile(addPlanPath); err != nil || string(got) != pending {
+		t.Fatalf("pending journal after preview = %q, %v", got, err)
+	}
+	for _, name := range []string{lockName + "/guard", lockName + "/.gitignore"} {
+		if _, err := os.Stat(name); !os.IsNotExist(err) {
+			t.Errorf("preview created %s: %v", name, err)
+		}
 	}
 }

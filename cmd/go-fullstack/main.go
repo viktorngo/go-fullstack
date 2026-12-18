@@ -22,7 +22,7 @@ Usage:
   go-fullstack new <directory> [--module <go-module>] [--components <names>]
   go-fullstack list
   go-fullstack add [names...]
-  go-fullstack update
+  go-fullstack update [--dry-run]
 
 Runtime components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
 Agent harness options: agent-harness-claude-code, agent-harness-codex (choose either or both)
@@ -102,27 +102,51 @@ func run(args []string, in *os.File, out io.Writer) error {
 		fmt.Fprintf(out, "Created %s with %s\n", directory, strings.Join(names, ", "))
 		return nil
 
-	case "list", "add", "update":
-		if args[0] != "add" && len(args) != 1 {
-			return fmt.Errorf("usage: go-fullstack %s", args[0])
+	case "update":
+		flags := flag.NewFlagSet("update", flag.ContinueOnError)
+		flags.SetOutput(out)
+		flags.Usage = func() {
+			fmt.Fprintln(out, "Usage: go-fullstack update [--dry-run]")
+			flags.PrintDefaults()
+		}
+		dryRun := flags.Bool("dry-run", false, "list planned file changes and report conflicts without writing to the project")
+		if err := flags.Parse(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil
+			}
+			return err
+		}
+		if flags.NArg() != 0 {
+			return errors.New("usage: go-fullstack update [--dry-run]")
+		}
+		root, _, err := openProject()
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		plan, err := updateProject(root, *dryRun)
+		if err != nil {
+			return err
+		}
+		if *dryRun {
+			return printUpdatePlan(out, plan)
+		}
+		if plan.empty() {
+			fmt.Fprintln(out, "Project is up to date.")
+		} else {
+			fmt.Fprintln(out, "Updated rest with Swagger UI. It is disabled by default.")
+		}
+		return nil
+
+	case "list", "add":
+		if args[0] == "list" && len(args) != 1 {
+			return errors.New("usage: go-fullstack list")
 		}
 		root, current, err := openProject()
 		if err != nil {
 			return err
 		}
 		defer root.Close()
-		if args[0] == "update" {
-			updated, err := updateProject(root)
-			if err != nil {
-				return err
-			}
-			if updated {
-				fmt.Fprintln(out, "Updated rest with Swagger UI. It is disabled by default.")
-			} else {
-				fmt.Fprintln(out, "Project is up to date.")
-			}
-			return nil
-		}
 		if args[0] == "list" {
 			for _, item := range catalog {
 				mark := " "

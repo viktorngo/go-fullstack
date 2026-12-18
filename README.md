@@ -89,6 +89,9 @@ and dependency. It preserves the project's handlers, README, and Compose
 overrides. If a required edit conflicts, the CLI reports the file before
 applying the update. Running it again is safe.
 
+Run `go-fullstack update --dry-run` to preview files that would be created or
+modified. It reports conflicts and leaves the project untouched.
+
 ### Agent Harness Kit
 
 The Agent Harness Kit provides Go development skills, agent roles, and hooks.

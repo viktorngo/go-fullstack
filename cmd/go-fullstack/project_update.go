@@ -7,7 +7,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -21,81 +23,144 @@ const (
 	swaggerDep   = "github.com/swaggo/files/v2"
 )
 
-func updateProject(root *os.Root) (bool, error) {
-	lock, err := lockProject(root)
-	if err != nil {
-		return false, err
-	}
-	defer lock.Close()
-	state, _, err := readManifest(root)
-	if err != nil || !slices.Contains(state.Components, "rest") {
-		return false, err
-	}
-	updated, err := updateRESTSwagger(root)
-	if err != nil {
-		return false, fmt.Errorf("update REST with Swagger UI: %w", err)
-	}
-	return updated, nil
+type updatePlan struct {
+	files    map[string][]byte
+	rewrites []rewrite
 }
 
-func updateRESTSwagger(root *os.Root) (bool, error) {
+func (p updatePlan) empty() bool {
+	return len(p.files) == 0 && len(p.rewrites) == 0
+}
+
+func updateProject(root *os.Root, dryRun bool) (updatePlan, error) {
+	acquire := lockProject
+	if dryRun {
+		acquire = lockProjectPreview
+	}
+	lock, err := acquire(root)
+	if err != nil {
+		return updatePlan{}, err
+	}
+	if lock != nil {
+		defer lock.Close()
+	}
+	state, _, err := readManifest(root)
+	if err != nil || !slices.Contains(state.Components, "rest") {
+		return updatePlan{}, err
+	}
+	plan, err := planRESTSwagger(root)
+	if err == nil && dryRun {
+		err = checkUpdatePlan(root, plan)
+	} else if err == nil && !plan.empty() {
+		err = applyAdd(root, plan.files, plan.rewrites)
+	}
+	if err != nil {
+		return updatePlan{}, fmt.Errorf("update REST with Swagger UI: %w", err)
+	}
+	return plan, nil
+}
+
+func planRESTSwagger(root *os.Root) (updatePlan, error) {
 	mod, oldMod, err := readProjectMod(root)
 	if err != nil {
-		return false, err
+		return updatePlan{}, err
 	}
 	oldHTTP, err := root.ReadFile(restHTTPFile)
 	if err != nil {
-		return false, err
+		return updatePlan{}, err
 	}
 	nextHTTP, err := installSwaggerHook(oldHTTP)
 	if err != nil {
-		return false, err
+		return updatePlan{}, err
 	}
 	files := make(map[string][]byte)
 	var updates []rewrite
 	if nextHTTP == nil {
 		for _, name := range []string{swaggerFile, openAPIEmbed} {
 			if info, err := root.Stat(name); err != nil || !info.Mode().IsRegular() {
-				return false, fmt.Errorf("%s has a Swagger hook but %s is missing or invalid", restHTTPFile, name)
+				return updatePlan{}, fmt.Errorf("%s has a Swagger hook but %s is missing or invalid", restHTTPFile, name)
 			}
 		}
 	} else {
 		for _, name := range []string{swaggerFile, openAPIEmbed} {
 			if _, err := root.Lstat(name); err == nil {
-				return false, fmt.Errorf("%s already exists; review the existing Swagger integration", name)
+				return updatePlan{}, fmt.Errorf("%s already exists; review the existing Swagger integration", name)
 			} else if !errors.Is(err, fs.ErrNotExist) {
-				return false, err
+				return updatePlan{}, err
 			}
 		}
 		if err := checkOpenAPIEmbed(root); err != nil {
-			return false, err
+			return updatePlan{}, err
 		}
 		if err := checkSwaggerRoutes(root); err != nil {
-			return false, err
+			return updatePlan{}, err
 		}
 		files, err = render([]string{swaggerFile, openAPIEmbed}, nil, mod.Module.Mod.Path)
 		if err != nil {
-			return false, err
+			return updatePlan{}, err
 		}
 		updates = append(updates, rewrite{restHTTPFile, oldHTTP, nextHTTP})
 	}
 	deps, err := dependencies(root, mod, oldMod, swaggerDep)
 	if err != nil {
-		return false, err
+		return updatePlan{}, err
 	}
 	updates = append(updates, deps...)
 	config, err := updateSwaggerConfig(root)
 	if err != nil {
-		return false, err
+		return updatePlan{}, err
 	}
-	updates = append(updates, config...)
-	if len(files) == 0 && len(updates) == 0 {
-		return false, nil
+	return updatePlan{files: files, rewrites: append(updates, config...)}, nil
+}
+
+func checkUpdatePlan(root *os.Root, plan updatePlan) error {
+	if err := checkPreviewJournal(root); err != nil {
+		return err
 	}
-	if err := applyAdd(root, files, updates); err != nil {
-		return false, err
+	dirs := make(map[string]bool)
+	for _, name := range slices.Sorted(maps.Keys(plan.files)) {
+		if err := checkAddPath(root, name, dirs); err != nil {
+			return err
+		}
 	}
-	return true, nil
+	for _, edit := range plan.rewrites {
+		if edit.old == nil {
+			if err := checkNewRewrite(root, edit.name); err != nil {
+				return err
+			}
+		} else if _, err := checkRewrite(root, edit.name, edit.old); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func printUpdatePlan(out io.Writer, plan updatePlan) error {
+	if plan.empty() {
+		_, err := fmt.Fprintln(out, "Dry run. No files would change.")
+		return err
+	}
+	added := slices.Collect(maps.Keys(plan.files))
+	var modified []string
+	for _, edit := range plan.rewrites {
+		if edit.old == nil {
+			added = append(added, edit.name)
+		} else {
+			modified = append(modified, edit.name)
+		}
+	}
+	slices.Sort(added)
+	slices.Sort(modified)
+	var summary strings.Builder
+	summary.WriteString("Dry run. No files written.\n")
+	for _, name := range added {
+		fmt.Fprintln(&summary, "  Create", name)
+	}
+	for _, name := range modified {
+		fmt.Fprintln(&summary, "  Modify", name)
+	}
+	_, err := io.WriteString(out, summary.String())
+	return err
 }
 
 func installSwaggerHook(source []byte) ([]byte, error) {

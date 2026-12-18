@@ -61,6 +61,59 @@ func lockProject(root *os.Root) (*os.File, error) {
 	return lock, nil
 }
 
+// A preview can lock an existing guard, but must never create one or recover a transaction.
+func lockProjectPreview(root *os.Root) (*os.File, error) {
+	info, err := root.Lstat(lockName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s must be a directory", lockName)
+	}
+	guard := lockName + "/guard"
+	info, err = root.Lstat(guard)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if err == nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s must be a regular file", guard)
+	}
+	lock, err := root.Open(guard)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if lock != nil {
+		if err := tryProjectLock(lock); err != nil {
+			lock.Close()
+			return nil, err
+		}
+	}
+	if err := checkPreviewJournal(root); err != nil {
+		if lock != nil {
+			lock.Close()
+		}
+		return nil, err
+	}
+	return lock, nil
+}
+
+func checkPreviewJournal(root *os.Root) error {
+	pending, err := inspectProjectJournal(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if pending {
+		return fmt.Errorf("cannot preview while %s exists: a project transaction needs recovery", pendingAdd)
+	}
+	return nil
+}
+
 type projectAdd struct {
 	Changes []projectChange
 	Dirs    []string
@@ -101,25 +154,8 @@ func stageAdd(root *os.Root, files map[string][]byte, updates []rewrite) (projec
 		return plan, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if _, err := root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
-			if err != nil {
-				return plan, err
-			}
-			return plan, fmt.Errorf("cannot add component: %s already exists", name)
-		}
-		for dir := filepath.Dir(name); dir != "." && !dirs[dir]; dir = filepath.Dir(dir) {
-			info, err := root.Stat(dir)
-			if errors.Is(err, fs.ErrNotExist) {
-				dirs[dir] = true
-				continue
-			}
-			if err != nil {
-				return plan, err
-			}
-			if !info.IsDir() {
-				return plan, fmt.Errorf("cannot add component: %s must be a directory", dir)
-			}
-			break
+		if err := checkAddPath(root, name, dirs); err != nil {
+			return plan, err
 		}
 		data := files[name]
 		if err := root.WriteFile(stagedChange(len(plan.Changes), "next"), data, 0644); err != nil {
@@ -144,11 +180,8 @@ func stageAdd(root *os.Root, files map[string][]byte, updates []rewrite) (projec
 			if err := root.Chmod(backup, mode); err != nil {
 				return plan, err
 			}
-		} else if _, err := root.Lstat(update.name); !errors.Is(err, fs.ErrNotExist) {
-			if err != nil {
-				return plan, err
-			}
-			return plan, fmt.Errorf("%s changed during generation, retry add", update.name)
+		} else if err := checkNewRewrite(root, update.name); err != nil {
+			return plan, err
 		}
 		next := stagedChange(index, "next")
 		if err := root.WriteFile(next, update.next, mode); err != nil {
@@ -172,6 +205,41 @@ func stageAdd(root *os.Root, files map[string][]byte, updates []rewrite) (projec
 	return plan, root.Rename(addPlanPath+".tmp", addPlanPath)
 }
 
+func checkAddPath(root *os.Root, name string, dirs map[string]bool) error {
+	if _, err := root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("cannot add component: %s already exists", name)
+	}
+	for dir := filepath.Dir(name); dir != "." && !dirs[dir]; dir = filepath.Dir(dir) {
+		info, err := root.Stat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			dirs[dir] = true
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("cannot add component: %s must be a directory", dir)
+		}
+		break
+	}
+	return nil
+}
+
+func checkNewRewrite(root *os.Root, name string) error {
+	_, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s changed during generation, retry the command", name)
+}
+
 func checkRewrite(root *os.Root, name string, expected []byte) (fs.FileInfo, error) {
 	info, err := root.Lstat(name)
 	if err != nil {
@@ -185,7 +253,7 @@ func checkRewrite(root *os.Root, name string, expected []byte) (fs.FileInfo, err
 		return nil, err
 	}
 	if !bytes.Equal(current, expected) {
-		return nil, fmt.Errorf("%s changed during generation, retry add", name)
+		return nil, fmt.Errorf("%s changed during generation, retry the command", name)
 	}
 	return info, nil
 }
@@ -209,17 +277,27 @@ func publishChange(root *os.Root, index int, change projectChange) error {
 	return root.Rename(link, change.Name)
 }
 
-func recoverAdd(root *os.Root) error {
+func inspectProjectJournal(root *os.Root) (bool, error) {
 	entries, err := fs.ReadDir(root.FS(), lockName)
 	if err != nil {
-		return err
+		return false, err
 	}
+	pending := false
 	for _, entry := range entries {
 		switch entry.Name() {
-		case ".gitignore", "guard", "pending", "cleanup":
+		case "pending":
+			pending = true
+		case ".gitignore", "guard", "cleanup":
 		default:
-			return fmt.Errorf("%s contains files from an older CLI; review its backups before removing the lock", lockName)
+			return false, fmt.Errorf("%s contains files from an older CLI; review its backups before removing the lock", lockName)
 		}
+	}
+	return pending, nil
+}
+
+func recoverAdd(root *os.Root) error {
+	if _, err := inspectProjectJournal(root); err != nil {
+		return err
 	}
 	if err := root.RemoveAll(cleanedAdd); err != nil {
 		return err

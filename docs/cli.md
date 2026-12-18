@@ -85,6 +85,7 @@ go-fullstack list                      # [x] là đã cài, [ ] là chưa cài
 go-fullstack add grpc worker           # thêm theo tên
 go-fullstack add                       # chọn trong danh sách component còn lại
 go-fullstack update                    # cập nhật các component đã cài
+go-fullstack update --dry-run          # xem trước file sẽ tạo hoặc sửa
 go run ./cmd/server -h                 # xem các mode đã cài
 ```
 
@@ -93,6 +94,8 @@ go run ./cmd/server -h                 # xem các mode đã cài
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
 
 Với project đã tạo bằng phiên bản CLI trước, cài CLI mới rồi chạy `go-fullstack update` trong project hiện có. CLI dùng manifest `.boilerplate.json` để xác định component đã cài. Bản cập nhật đầu tiên thêm Swagger UI cho `rest` và giữ mặc định tắt. Lệnh giữ các handler, README và Compose override của project, đồng thời báo lỗi trước khi áp dụng nếu gặp xung đột. Có thể chạy lại lệnh.
+
+`go-fullstack update --dry-run` liệt kê file sẽ tạo hoặc sửa và báo lỗi khi gặp xung đột. Chế độ này chỉ đọc project. Nếu một lần cập nhật trước còn dang dở, bản xem trước sẽ báo cần khôi phục giao dịch đó.
 
 Sau khi cập nhật, chạy `TODO_SWAGGER_ENABLED=true docker compose up --build -d` để bật Swagger khi phát triển. [Swagger UI](http://127.0.0.1:8000/api/docs)
 

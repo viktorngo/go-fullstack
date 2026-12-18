@@ -39,6 +39,7 @@ go-fullstack list
 go-fullstack add                    # select with the interactive checklist
 go-fullstack add grpc consumer      # select by name
 go-fullstack update                  # apply upgrades to installed components
+go-fullstack update --dry-run        # preview file changes and conflicts
 go run ./cmd/server -h              # show installed runtime modes
 go test ./...
 ```
@@ -49,6 +50,9 @@ After installing a newer CLI, run `go-fullstack update` in the existing project.
 The command preserves project edits outside the targeted changes and reports
 conflicts before applying an upgrade. For an older `rest` component, it adds
 Swagger UI with the default setting off.
+
+Use `go-fullstack update --dry-run` to see which files would be created or
+modified and check for conflicts without writing to the project.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
