@@ -1,6 +1,6 @@
 module github.com/viktorngo/go-fullstack
 
-go 1.27.4
+go 1.27.0
 
 require (
 	entgo.io/ent v0.14.6

@@ -10,7 +10,7 @@ testing. Replace it with your own domain model when creating a real project.
 
 ## Quick Start
 
-Install the CLI with Go 1.27.4 or later. Creating the project requires Make and
+Install the CLI with Go 1.27 or later. Creating the project requires Make and
 Buf. Run these commands from the directory where you want to create `todo-demo`.
 [Buf installation](https://buf.build/docs/installation/)
 
@@ -41,7 +41,7 @@ you're done, run `docker compose down` from `todo-demo`.
 See the [CLI user guide (Tiếng Việt)](docs/cli.md) for component selection,
 Docker Compose, and recovery after an interrupted add.
 
-Install the CLI from GitHub with Go 1.27.4 or later. Project generation uses
+Install the CLI from GitHub with Go 1.27 or later. Project generation uses
 Make and Buf to generate protobuf bindings with your module path. Go downloads
 the pinned generator plugins on first use. [Buf installation](https://buf.build/docs/installation/)
 
