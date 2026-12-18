@@ -12,8 +12,27 @@ import (
 	"testing"
 	"time"
 
+	"go.yaml.in/yaml/v3"
 	"golang.org/x/mod/modfile"
 )
+
+func TestRenderGitLabCI(t *testing.T) {
+	files, err := render(base, []string{"cronjob"}, "example.com/service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pipeline map[string]struct {
+		Script []string `yaml:"script"`
+	}
+	if err := yaml.Unmarshal(files[".gitlab-ci.yml"], &pipeline); err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range []string{"go-check", "mysql-outbox", "frontend-check"} {
+		if len(pipeline[job].Script) == 0 {
+			t.Errorf("generated .gitlab-ci.yml has no script for %s", job)
+		}
+	}
+}
 
 func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
@@ -26,9 +45,10 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, contents := range map[string]string{
-		manifestName: string(state),
-		"go.mod":     "module example.com/team/service\n\ngo 1.27.4\n\nrequire github.com/go-kratos/kratos/v3 v3.0.1\n",
-		"README.md":  "Team documentation\n",
+		manifestName:     string(state),
+		"go.mod":         "module example.com/team/service\n\ngo 1.27.4\n\nrequire github.com/go-kratos/kratos/v3 v3.0.1\n",
+		"README.md":      "Team documentation\n",
+		".gitlab-ci.yml": "# Team pipeline\n",
 	} {
 		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
 			t.Fatal(err)
@@ -43,9 +63,14 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	if err != nil || !strings.Contains(string(mode), `"example.com/team/service/cmd/server/components/cronjob"`) {
 		t.Fatalf("mode file = %s, %v", mode, err)
 	}
-	readme, err := root.ReadFile("README.md")
-	if err != nil || string(readme) != "Team documentation\n" {
-		t.Fatalf("README = %s, %v", readme, err)
+	for name, want := range map[string]string{
+		"README.md":      "Team documentation\n",
+		".gitlab-ci.yml": "# Team pipeline\n",
+	} {
+		file, err := root.ReadFile(name)
+		if err != nil || string(file) != want {
+			t.Fatalf("%s = %s, %v", name, file, err)
+		}
 	}
 	compose, err := root.ReadFile(composeFile)
 	if err != nil || string(compose) != composeEntry {

@@ -1,0 +1,54 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
+
+default:
+  image: golang:1.27.4
+
+go-check:
+  rules:
+    - when: on_success
+  script:
+    - go test ./...
+    - go build ./...
+
+mysql-outbox:
+  rules:
+    - exists:
+        - internal/data/todo_outbox_mysql_test.go
+  services:
+    - name: mysql:8.4
+      alias: mysql
+      variables:
+        HEALTHCHECK_TCP_PORT: "3306"
+  # These credentials belong to the disposable CI database.
+  variables:
+    MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    MYSQL_DATABASE: todo_test
+    MYSQL_USER: todo
+    MYSQL_PASSWORD: todo-test
+    TODO_OUTBOX_TEST_MYSQL_DSN: "todo:todo-test@tcp(mysql:3306)/todo_test?parseTime=true&timeout=5s"
+  script:
+    - |
+      timeout 90 bash -c 'until (: >/dev/tcp/mysql/3306) 2>/dev/null; do sleep 1; done'
+    - go test -count=1 -run '^TestMySQLOutboxReplicasSkipLockedTodo$' ./internal/data
+
+frontend-check:
+  image: node:24-bookworm-slim
+  rules:
+    - exists:
+        - web/.lint/package-lock.json
+  script:
+    - npm --prefix web/.lint ci
+    - npm --prefix web/.lint run lint
+    - npm --prefix web/.lint test
+    - |
+      set -e
+      for app in web/frontend web/frontend-react web/frontend-vue; do
+        [ -f "$app/package-lock.json" ] || continue
+        npm --prefix "$app" ci
+        npm --prefix "$app" run build
+      done

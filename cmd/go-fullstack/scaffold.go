@@ -78,6 +78,7 @@ func isFrontendComponent(name string) bool {
 
 var base = []string{
 	".gitignore", ".dockerignore", "LICENSE", "scaffold/README.md", "scaffold/Dockerfile", "scaffold/Makefile",
+	"scaffold/.gitlab-ci.yml",
 	"scaffold/configs/config.yaml", "scaffold/buf.yaml", "buf.gen.config.yaml",
 	"cmd/server/main.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",

@@ -50,6 +50,11 @@ existing application files. It updates the project manifest and can restore
 dependencies removed by `go mod tidy`. Repeating an add is safe. The generated
 README lists the runtime dependencies and commands for each component.
 
+New projects include `.gitlab-ci.yml`. Push the generated files to a GitLab
+repository with a runner that supports container images. The pipeline builds
+and tests Go code, checks installed frontends, and runs the MySQL outbox test
+when `consumer` is installed. [Generated project guide](scaffold/README.md#gitlab-ci)
+
 In a generated project, `docker compose up --build` runs the installed
 components and their infrastructure. With `rest` and a frontend installed,
 Go forwards the SPA's REST requests to `http://rest:8000` on the Compose

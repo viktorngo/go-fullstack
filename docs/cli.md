@@ -39,6 +39,8 @@ docker compose down
 
 Nếu muốn chọn component trong terminal, chạy `go-fullstack new my-service`. CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Dùng ↑/↓ để di chuyển, Space để chọn, Enter để xác nhận. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác.
 
+`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `consumer`, pipeline chạy thêm test tích hợp outbox với MySQL tạm. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/README.md#gitlab-ci)
+
 ## 3. Chọn component
 
 Chọn ít nhất một component chạy được. Có thể chọn nhiều mode trong cùng một project.

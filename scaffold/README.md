@@ -23,6 +23,23 @@ Run an installed runtime using `go run ./cmd/server <mode>`. If you omit the mod
 | `frontend-react` | React Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 | `frontend-vue` | Vue Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
 
+## GitLab CI
+
+Commit `.gitlab-ci.yml` with the generated project and push it to GitLab. Use
+a runner that supports container images and service containers. Branch pushes
+and merge requests trigger the pipeline. An open merge request takes over
+checks for its source branch to avoid duplicate runs.
+
+| Job | When it runs | Checks |
+| --- | --- | --- |
+| `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
+| `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of each installed SPA |
+| `mysql-outbox` | `consumer` is installed | Outbox integration test against a disposable MySQL 8.4 instance |
+
+The optional jobs detect their inputs in the repository, so adding a
+component with `go-fullstack add` activates its checks on the next push.
+The MySQL job uses credentials scoped to its disposable database.
+
 ## Agent Harness Kit
 
 The kit provides Go development skills, agent roles, and hooks. Check which
