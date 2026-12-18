@@ -97,6 +97,9 @@ func run(args []string, in *os.File, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if interactive {
+			fmt.Fprintln(out, "Creating project and generating protobuf bindings...")
+		}
 		if err := newProject(directory, *mod, names); err != nil {
 			return err
 		}
@@ -182,6 +185,9 @@ func run(args []string, in *os.File, out io.Writer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if interactive && len(args) == 1 {
+			fmt.Fprintf(out, "Adding %s...\n", strings.Join(requested, ", "))
 		}
 		added, err := addComponents(root, requested)
 		if err != nil {
