@@ -15,7 +15,7 @@ Buf. Run these commands from the directory where you want to create `todo-demo`.
 [Buf installation](https://buf.build/docs/installation/)
 
 ```sh
-go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
+go install github.com/viktorngo/go-fullstack@latest
 go-fullstack new todo-demo --module example.com/todo-demo
 ```
 
@@ -46,7 +46,7 @@ Make and Buf to generate protobuf bindings with your module path. Go downloads
 the pinned generator plugins on first use. [Buf installation](https://buf.build/docs/installation/)
 
 ```bash
-go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
+go install github.com/viktorngo/go-fullstack@latest
 go-fullstack new my-service --module github.com/your-org/my-service
 ```
 
@@ -237,7 +237,7 @@ internal/biz/         Usecases, entities, errors, repository interfaces
 internal/data/        Repository implementations and storage clients
 internal/transport/   Kafka consumer and Temporal worker adapters
 deploy/               Database migration and deployment manifests
-openapi.yaml          Generated OpenAPI document
+internal/openapi/     Generated OpenAPI document and embed for Swagger UI
 ```
 
 ## API Template Practices
@@ -271,7 +271,7 @@ make api
 
 Use `v1.NewTodoServiceClient(conn)` with a gRPC connection in Go.
 To regenerate the TypeScript REST SDK as well, run `make client-ts` with
-Node.js 22.18 or later. It uses `openapi.yaml` and writes to
+Node.js 22.18 or later. It uses `internal/openapi/openapi.yaml` and writes to
 `clients/typescript/generated/`. The SDK covers the five Todo CRUD operations.
 
 ```ts

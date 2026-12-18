@@ -10,8 +10,6 @@ import (
 	"os"
 	"slices"
 	"strconv"
-
-	"github.com/viktorngo/go-fullstack"
 )
 
 const oauth2TestFile = "internal/server/oauth2_test.go"
@@ -32,7 +30,7 @@ func existingOAuth2(root *os.Root, names []string) ([]byte, bool, error) {
 func installOAuth2(root *os.Root, files map[string][]byte, installed []string, module string, current []byte, bundled bool) ([]rewrite, error) {
 	var updates []rewrite
 	if current != nil {
-		disabled, err := boilerplate.Files.ReadFile(oauth2DisabledSource)
+		disabled, err := templateFiles.ReadFile(oauth2DisabledSource)
 		if err != nil {
 			return nil, err
 		}

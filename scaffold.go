@@ -13,12 +13,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/viktorngo/go-fullstack"
 	"golang.org/x/mod/modfile"
 )
 
 const (
 	templateModule         = "github.com/viktorngo/go-fullstack"
+	openAPIDir             = "internal/openapi"
+	openAPIEmbedSource     = openAPIDir + "/openapi.go"
 	oauth2Component        = "oauth2"
 	oauth2ServerFile       = "internal/server/oauth2.go"
 	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
@@ -38,7 +39,7 @@ type component struct {
 var catalog = []component{
 	{"rest", "REST API", []string{
 		"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
-		"internal/server/swagger.go", "openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts",
+		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs", "clients/typescript/config.ts",
 	}},
 	{"grpc", "gRPC API", []string{
 		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
@@ -157,11 +158,11 @@ func sourcePaths(names []string) []string {
 func render(files []string, names []string, module string) (map[string][]byte, error) {
 	result := make(map[string][]byte)
 	for _, source := range files {
-		err := fs.WalkDir(boilerplate.Files, source, func(name string, entry fs.DirEntry, err error) error {
+		err := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
 			}
-			content, err := boilerplate.Files.ReadFile(name)
+			content, err := templateFiles.ReadFile(name)
 			if err != nil {
 				return err
 			}
@@ -174,11 +175,22 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 				target = oauth2ServerFile
 			}
 			switch {
+			// Keep the OpenAPI files at the generated project's root for compatibility.
+			case name == openAPIEmbedSource:
+				target = openAPIEmbed
+				content = bytes.Replace(content, []byte("package openapi"), []byte("package boilerplate"), 1)
+			case target == "buf.gen.yaml":
+				content = bytes.Replace(content, []byte("out: "+openAPIDir+"\n"), []byte("out: .\n"), 1)
+			case target == "openapi-ts.config.mjs", target == ".github/workflows/frontend-contract.yml":
+				content = bytes.ReplaceAll(content, []byte(openAPIDir+"/openapi.yaml"), []byte("openapi.yaml"))
 			case target == "README.md":
 				content = bytes.ReplaceAll(content, []byte("{{MODULE}}"), []byte(module))
 			case target == "cmd/server/telemetry.go":
 				content = bytes.ReplaceAll(content, []byte(`"todo-service"`), []byte(strconv.Quote(path.Base(module))))
 			case strings.HasSuffix(target, ".go"), strings.HasSuffix(target, ".proto"):
+				if target == swaggerFile {
+					content = bytes.Replace(content, []byte(strconv.Quote(templateModule+"/"+openAPIDir)), []byte("openapi "+strconv.Quote(templateModule)), 1)
+				}
 				content = bytes.ReplaceAll(content, []byte(templateModule+"/"), []byte(module+"/"))
 				content = bytes.ReplaceAll(content, []byte(strconv.Quote(templateModule)), []byte(strconv.Quote(module)))
 			}
@@ -191,7 +203,7 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 	}
 	if slices.Contains(names, codexHarnessComponent) {
 		// Reuse the gate shipped with the standalone plugin in both bundles.
-		gate, err := boilerplate.Files.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
+		gate, err := templateFiles.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
 		if err != nil {
 			return nil, err
 		}
@@ -243,7 +255,7 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 		return nil
 	}
 	if _, present := files["Makefile"]; !present {
-		data, err := boilerplate.Files.ReadFile("scaffold/Makefile")
+		data, err := templateFiles.ReadFile("scaffold/Makefile")
 		if err != nil {
 			return err
 		}
@@ -293,7 +305,7 @@ func writeStage(dir string, files map[string][]byte) error {
 }
 
 func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
-	content, err := boilerplate.Files.ReadFile("go.mod")
+	content, err := templateFiles.ReadFile("go.mod")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -319,7 +331,7 @@ func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
 	}
 	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
-	sum, err := boilerplate.Files.ReadFile("go.sum")
+	sum, err := templateFiles.ReadFile("go.sum")
 	if err == nil && !withOAuth2 {
 		var filtered bytes.Buffer
 		for line := range bytes.SplitAfterSeq(sum, []byte("\n")) {

@@ -1,5 +1,5 @@
 export default {
-  input: 'openapi.yaml',
+  input: 'internal/openapi/openapi.yaml',
   output: { path: 'clients/typescript/generated', importFileExtension: '.js' },
   parser: {
     filters: {

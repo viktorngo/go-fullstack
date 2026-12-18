@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 
-	"github.com/viktorngo/go-fullstack"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -39,7 +38,7 @@ func usesTodoDatabase(name string) bool {
 }
 
 func renderCompose(names []string) ([]byte, error) {
-	data, err := boilerplate.Files.ReadFile("compose.yaml")
+	data, err := templateFiles.ReadFile("compose.yaml")
 	if err != nil {
 		return nil, err
 	}

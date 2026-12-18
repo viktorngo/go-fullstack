@@ -95,7 +95,7 @@ func planRESTSwagger(root *os.Root) (updatePlan, error) {
 		if err := checkSwaggerRoutes(root); err != nil {
 			return updatePlan{}, err
 		}
-		files, err = render([]string{swaggerFile, openAPIEmbed}, nil, mod.Module.Mod.Path)
+		files, err = render([]string{swaggerFile, openAPIEmbedSource}, nil, mod.Module.Mod.Path)
 		if err != nil {
 			return updatePlan{}, err
 		}

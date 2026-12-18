@@ -42,7 +42,7 @@ build:
 .PHONY: cli
 # Build the go-fullstack CLI
 cli:
-	mkdir -p bin/ && go build -o bin/go-fullstack ./cmd/go-fullstack
+	mkdir -p bin/ && go build -o bin/go-fullstack .
 
 .PHONY: generate
 # generate
@@ -63,7 +63,7 @@ all:
 .PHONY: smoke-boilerplate
 # Smoke-test generated Todo delivery and React and Vue Compose stacks
 smoke-boilerplate:
-	go test -tags boilerplate_e2e -run '^TestSmokeBoilerplate$$' -count=1 -timeout=15m -v ./cmd/go-fullstack
+	go test -tags boilerplate_e2e -run '^TestSmokeBoilerplate$$' -count=1 -timeout=15m -v .
 
 .PHONY: smoke-observability
 # Start the observability stack, run the smoke suite, and open Grafana

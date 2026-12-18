@@ -7,7 +7,7 @@
 Cài CLI từ GitHub với Go **1.27.4 trở lên**. Binary chứa sẵn template nên bạn có thể tạo project mà không cần clone repo.
 
 ```sh
-go install github.com/viktorngo/go-fullstack/cmd/go-fullstack@latest
+go install github.com/viktorngo/go-fullstack@latest
 go-fullstack --help
 ```
 

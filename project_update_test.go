@@ -5,8 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/viktorngo/go-fullstack"
 )
 
 func TestUpdateSwaggerPreservesExistingProject(t *testing.T) {
@@ -30,7 +28,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 		restHTTPFile:         []byte(beforeHTTP),
 	}
 	for _, name := range []string{configProto, configBindings} {
-		data, err := boilerplate.Files.ReadFile(name)
+		data, err := templateFiles.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}

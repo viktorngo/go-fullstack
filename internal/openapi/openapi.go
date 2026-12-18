@@ -1,4 +1,4 @@
-package boilerplate
+package openapi
 
 import _ "embed"
 

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	swaggerfiles "github.com/swaggo/files/v2"
-	openapi "github.com/viktorngo/go-fullstack"
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/openapi"
 )
 
 const swaggerPage = `<!doctype html>

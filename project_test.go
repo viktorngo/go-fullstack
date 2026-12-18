@@ -491,11 +491,11 @@ func TestAddAgentHarness(t *testing.T) {
 			t.Fatalf("missing or empty %s: %v", name, err)
 		}
 	}
-	canonical, err := os.ReadFile("../../" + agentHarnessSource + "/" + claudeCommitGate)
+	canonical, err := os.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat("../../" + agentHarnessSource + "/" + codexCommitGate); !os.IsNotExist(err) {
+	if _, err := os.Lstat(agentHarnessSource + "/" + codexCommitGate); !os.IsNotExist(err) {
 		t.Fatalf("a second commit gate source exists: %v", err)
 	}
 	for _, gate := range []string{claudeCommitGate, codexCommitGate} {
