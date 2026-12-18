@@ -19,6 +19,9 @@ import (
 
 const (
 	templateModule         = "github.com/viktorngo/go-fullstack"
+	oauth2Component        = "oauth2"
+	oauth2ServerFile       = "internal/server/oauth2.go"
+	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
 	agentHarnessAlias      = "agent-harness"
 	claudeHarnessComponent = "agent-harness-claude-code"
 	codexHarnessComponent  = "agent-harness-codex"
@@ -40,6 +43,9 @@ var catalog = []component{
 	{"grpc", "gRPC API", []string{
 		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
 	}},
+	{oauth2Component, "OAuth2 JWT authentication for REST or gRPC", []string{
+		oauth2ServerFile, "internal/server/oauth2_test.go",
+	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
 		"scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
 		"internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
@@ -57,20 +63,24 @@ var catalog = []component{
 }
 
 func isRuntimeComponent(name string) bool {
-	return name != claudeHarnessComponent && name != codexHarnessComponent
+	return name != oauth2Component && name != claudeHarnessComponent && name != codexHarnessComponent
 }
 
 func isAPIComponent(name string) bool {
 	return name == "rest" || name == "grpc"
 }
 
-var oauth2Files = []string{"internal/server/oauth2.go", "internal/server/oauth2_test.go"}
+func validateComponentDependencies(names []string) error {
+	if slices.Contains(names, oauth2Component) && !slices.ContainsFunc(names, isAPIComponent) {
+		return fmt.Errorf("oauth2 requires the rest or grpc component")
+	}
+	return nil
+}
 
-var oauth2ModulePins = []string{
+var oauth2Modules = []string{
 	"github.com/MicahParks/keyfunc/v3",
 	"github.com/MicahParks/jwkset",
 	"github.com/golang-jwt/jwt/v5",
-	"golang.org/x/time",
 }
 
 func frontendAppFiles(name string) []string {
@@ -132,8 +142,8 @@ func sourcePaths(names []string) []string {
 	if hasTodo {
 		files = append(files, todo...)
 	}
-	if slices.ContainsFunc(names, isAPIComponent) {
-		files = append(files, oauth2Files...)
+	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
+		files = append(files, oauth2DisabledSource)
 	}
 	if hasTemporal {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
@@ -160,6 +170,9 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 				return nil
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
+			if name == oauth2DisabledSource {
+				target = oauth2ServerFile
+			}
 			switch {
 			case target == "README.md":
 				content = bytes.ReplaceAll(content, []byte("{{MODULE}}"), []byte(module))
@@ -279,7 +292,7 @@ func writeStage(dir string, files map[string][]byte) error {
 	return nil
 }
 
-func pinnedMod() (*modfile.File, []byte, error) {
+func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
 	content, err := boilerplate.Files.ReadFile("go.mod")
 	if err != nil {
 		return nil, nil, err
@@ -291,6 +304,13 @@ func pinnedMod() (*modfile.File, []byte, error) {
 	if err := mod.DropRequire("golang.org/x/term"); err != nil {
 		return nil, nil, err
 	}
+	if !withOAuth2 {
+		for _, name := range oauth2Modules {
+			if err := mod.DropRequire(name); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	mod.Cleanup()
 	for _, req := range mod.Require {
 		if req.Mod.Path == "golang.org/x/sys" {
@@ -300,5 +320,15 @@ func pinnedMod() (*modfile.File, []byte, error) {
 	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
 	sum, err := boilerplate.Files.ReadFile("go.sum")
+	if err == nil && !withOAuth2 {
+		var filtered bytes.Buffer
+		for line := range bytes.SplitAfterSeq(sum, []byte("\n")) {
+			name, _, _ := bytes.Cut(line, []byte(" "))
+			if !slices.Contains(oauth2Modules, string(name)) {
+				filtered.Write(line)
+			}
+		}
+		sum = filtered.Bytes()
+	}
 	return mod, sum, err
 }

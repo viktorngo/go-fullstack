@@ -92,7 +92,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestAddAPIToOlderProjectInstallsOAuth2Middleware(t *testing.T) {
+func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -112,14 +112,120 @@ func TestAddAPIToOlderProjectInstallsOAuth2Middleware(t *testing.T) {
 	if _, err := addComponents(root, []string{"grpc"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range oauth2Files {
-		if _, err := root.Stat(name); err != nil {
-			t.Error(err)
-		}
+	hook, active, err := existingOAuth2(root, []string{"rest", "grpc"})
+	if hook == nil || active || err != nil {
+		t.Fatalf("expected disabled auth hook, got active = %v, err = %v", active, err)
 	}
 	mod, err := root.ReadFile("go.mod")
-	if err != nil || !strings.Contains(string(mod), "golang.org/x/time v0.15.0") {
-		t.Fatalf("go.mod does not have the JWT middleware's minimum x/time version: %v", err)
+	if err != nil || strings.Contains(string(mod), "github.com/MicahParks/keyfunc/v3") {
+		t.Fatalf("go.mod pulled in an unselected OAuth2 dependency: %v", err)
+	}
+}
+
+func TestAddOAuth2Component(t *testing.T) {
+	for _, mode := range []string{"rest", "grpc"} {
+		t.Run(mode, func(t *testing.T) {
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			modes := []string{mode}
+			files, err := render(sourcePaths(modes), modes, "example.com/service")
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[manifestName], err = marshalManifest(modes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files["go.mod"] = []byte("module example.com/service\n\ngo 1.27.4\n\nrequire golang.org/x/time v0.3.0 // indirect\n")
+			apiSource := map[string]string{"rest": "http.go", "grpc": "grpc.go"}[mode]
+			name := "internal/server/" + apiSource
+			files[name] = append(files[name], []byte("\n// Project-specific API notes.\n")...)
+			if err := writeStage(root.Name(), files); err != nil {
+				t.Fatal(err)
+			}
+			if added, err := addComponents(root, []string{oauth2Component}); err != nil || !reflect.DeepEqual(added, []string{oauth2Component}) {
+				t.Fatalf("add oauth2 = %v, %v", added, err)
+			}
+			if actual, err := root.ReadFile(name); err != nil || !bytes.Equal(actual, files[name]) {
+				t.Fatalf("add oauth2 changed project source %s: %v", name, err)
+			}
+			if _, active, err := existingOAuth2(root, modes); !active || err != nil {
+				t.Fatalf("OAuth2 middleware active = %v, err = %v", active, err)
+			}
+			mod, err := root.ReadFile("go.mod")
+			if err != nil || !bytes.Contains(mod, []byte("golang.org/x/time v0.15.0")) {
+				t.Fatalf("missing JWT middleware's minimum x/time version: %v", err)
+			}
+			state, _, err := readManifest(root)
+			if err != nil || !reflect.DeepEqual(state.Components, []string{mode, oauth2Component}) {
+				t.Fatalf("installed components = %v, %v", state.Components, err)
+			}
+			if added, err := addComponents(root, []string{oauth2Component}); err != nil || len(added) != 0 {
+				t.Fatalf("repeat add oauth2 = %v, %v", added, err)
+			}
+		})
+	}
+}
+
+func TestOAuth2RequiresAPI(t *testing.T) {
+	directory := t.TempDir() + "/service"
+	if err := newProject(directory, "example.com/service", []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+		t.Fatalf("new oauth2 without API = %v", err)
+	}
+	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new oauth2 without API created project: %v", err)
+	}
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state, err := marshalManifest([]string{"cronjob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile(manifestName, state, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := addComponents(root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+		t.Fatalf("add oauth2 without API = %v", err)
+	}
+	if actual, err := root.ReadFile(manifestName); err != nil || !bytes.Equal(actual, state) {
+		t.Fatalf("add oauth2 without API changed project manifest: %v", err)
+	}
+}
+
+func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	names := []string{"rest"}
+	files, err := render(sourcePaths(names), names, "example.com/service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[manifestName], err = marshalManifest(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["go.mod"] = []byte("module example.com/service\n\ngo 1.27.4\n")
+	name := "cmd/server/components/rest/wire.go"
+	files[name] = bytes.ReplaceAll(files[name], []byte("server.NewOAuth2Authorizer,"), []byte("// Project-specific providers."))
+	if err := writeStage(root.Name(), files); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := addComponents(root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) {
+		t.Fatalf("add oauth2 over custom injector = %v", err)
+	}
+	for _, name := range []string{manifestName, oauth2ServerFile, name, "go.mod"} {
+		if actual, err := root.ReadFile(name); err != nil || !bytes.Equal(actual, files[name]) {
+			t.Errorf("add oauth2 with conflicting hooks changed %s: %v", name, err)
+		}
 	}
 }
 

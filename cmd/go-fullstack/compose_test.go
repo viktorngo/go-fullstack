@@ -58,15 +58,24 @@ func TestRenderComposeOrdersDatabaseStartup(t *testing.T) {
 }
 
 func TestComposePassesOAuth2ConfigToAPIs(t *testing.T) {
-	model := readComposeModel(t, []string{"rest", "grpc", "consumer"})
-	for _, name := range []string{"rest", "grpc", "consumer"} {
-		env, _ := model.Services[name]["environment"].(map[string]any)
-		for _, key := range []string{
-			"KRATOS_OAUTH2_ENABLED", "KRATOS_OAUTH2_JWKS_URL", "KRATOS_OAUTH2_ISSUER",
-			"KRATOS_OAUTH2_AUDIENCE", "KRATOS_OAUTH2_SIGNING_ALG",
-		} {
-			if _, ok := env[key]; ok != isAPIComponent(name) {
-				t.Errorf("%s %s is present = %v", name, key, ok)
+	for _, enabled := range []bool{false, true} {
+		names := []string{"rest", "grpc", "consumer"}
+		if enabled {
+			names = append(names, oauth2Component)
+		}
+		model := readComposeModel(t, names)
+		if _, exists := model.Services[oauth2Component]; exists {
+			t.Error("oauth2 should not have a Compose service")
+		}
+		for _, name := range []string{"rest", "grpc", "consumer"} {
+			env, _ := model.Services[name]["environment"].(map[string]any)
+			for _, key := range []string{
+				"KRATOS_OAUTH2_ENABLED", "KRATOS_OAUTH2_JWKS_URL", "KRATOS_OAUTH2_ISSUER",
+				"KRATOS_OAUTH2_AUDIENCE", "KRATOS_OAUTH2_SIGNING_ALG",
+			} {
+				if _, ok := env[key]; ok != (enabled && isAPIComponent(name)) {
+					t.Errorf("oauth2 selected = %v: %s %s is present = %v", enabled, name, key, ok)
+				}
 			}
 		}
 	}

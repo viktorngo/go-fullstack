@@ -1,0 +1,14 @@
+package server
+
+import "github.com/go-kratos/kratos/v3/middleware"
+
+// OAuth2Authorizer is the optional middleware provider for API modes.
+type OAuth2Authorizer struct{}
+
+func NewOAuth2Authorizer() (*OAuth2Authorizer, func(), error) {
+	return nil, func() {}, nil
+}
+
+func (*OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handler {
+	return next
+}

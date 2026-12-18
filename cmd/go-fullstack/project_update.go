@@ -101,7 +101,7 @@ func planRESTSwagger(root *os.Root) (updatePlan, error) {
 		}
 		updates = append(updates, rewrite{restHTTPFile, oldHTTP, nextHTTP})
 	}
-	deps, err := dependencies(root, mod, oldMod, nil, swaggerDep)
+	deps, err := dependencies(root, mod, oldMod, false, nil, swaggerDep)
 	if err != nil {
 		return updatePlan{}, err
 	}
@@ -169,9 +169,16 @@ func installSwaggerHook(source []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	constructor := "newHTTPServer"
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "newHTTPServerWithAuth" {
+			constructor = fn.Name.Name
+			break
+		}
+	}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Name.Name != "newHTTPServer" || fn.Body == nil {
+		if !ok || fn.Recv != nil || fn.Name.Name != constructor || fn.Body == nil {
 			continue
 		}
 		var returns []*ast.ReturnStmt
@@ -196,7 +203,7 @@ func installSwaggerHook(source []byte) ([]byte, error) {
 			return nil, nil
 		}
 		params := fn.Type.Params.List
-		if len(params) != 1 || len(params[0].Names) != 1 || params[0].Names[0].Name == "_" ||
+		if len(params) == 0 || len(params[0].Names) != 1 || params[0].Names[0].Name == "_" ||
 			len(returns) != 1 || len(returns[0].Results) != 1 || returns[0] != fn.Body.List[len(fn.Body.List)-1] {
 			break
 		}
@@ -220,7 +227,7 @@ func installSwaggerHook(source []byte) ([]byte, error) {
 		result.Write(source[end:])
 		return result.Bytes(), nil
 	}
-	return nil, fmt.Errorf("cannot safely locate the Swagger hook in %s: expected newHTTPServer to accept server config and have one return", restHTTPFile)
+	return nil, fmt.Errorf("cannot safely locate the Swagger hook in %s: expected %s to accept server config and have one return", restHTTPFile, constructor)
 }
 
 func checkOpenAPIEmbed(root *os.Root) error {

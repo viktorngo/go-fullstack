@@ -53,6 +53,7 @@ Chọn ít nhất một component chạy được. Có thể chọn nhiều mode
 | --- | --- | --- |
 | `rest` | API HTTP với hợp đồng OpenAPI | MySQL |
 | `grpc` | API gRPC với hợp đồng protobuf | MySQL |
+| `oauth2` | Xác thực JWT qua JWKS và kiểm tra scope cho API | `rest` hoặc `grpc` và một IdP khi bật xác thực |
 | `consumer` | Đọc Kafka và chuyển sự kiện từ outbox | MySQL và Kafka |
 | `worker` | Chạy workflow và activity của Temporal | MySQL và Temporal |
 | `cronjob` | Chạy tác vụ một lần rồi thoát | Lịch chạy bên ngoài nếu cần chạy định kỳ |
@@ -90,6 +91,12 @@ go run ./cmd/server -h                 # xem các mode đã cài
 ```
 
 `add` nhận tên cách nhau bằng dấu cách hoặc dấu phẩy. Lệnh ghi thêm mã và cấu hình cho component mới, cập nhật `.boilerplate.json` và có thể cập nhật `go.mod`, `go.sum` và `compose.boilerplate.yaml` khi thêm runtime. CLI giữ các file ứng dụng hiện có và báo lỗi nếu file mới bị trùng tên. Chạy lại `add` cho component đã cài là an toàn.
+
+Chọn `oauth2` cùng `rest` hoặc `grpc` khi tạo project, ví dụ
+`go-fullstack new my-service --module example.com/my-service --components rest,oauth2`.
+Với project đã có API, chạy `go-fullstack add oauth2`. Sau khi cài, đặt
+`KRATOS_OAUTH2_ENABLED=true` và cấu hình issuer, audience và JWKS URL để bật
+xác thực. [Cấu hình OAuth2](../scaffold/README.md#oauth2-for-rest-and-grpc)
 
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
 

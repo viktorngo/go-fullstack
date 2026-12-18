@@ -57,9 +57,9 @@ outside this checkout.
 Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
 `worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
-Select at least one runtime component. You can also select Agent Harness Kit
-integrations for your coding tools. For scripts, pass a comma-separated list
-with `--components`.
+Select at least one runtime component. The checklist also offers `oauth2`
+for REST and gRPC and Agent Harness Kit integrations for coding tools.
+For scripts, pass a comma-separated list with `--components`.
 
 ```bash
 cd my-service
@@ -94,11 +94,18 @@ modified. It reports conflicts and leaves the project untouched.
 
 ### OAuth2 for REST and gRPC
 
-The REST and gRPC templates include optional OAuth2 bearer-token
-authentication and scope checks. Enable them with
-`KRATOS_OAUTH2_ENABLED=true` and configure the issuer, API audience, and
-HTTPS JWKS URL for your authorization server's JWT access tokens.
-The template's `api` mode uses the same settings.
+Select `oauth2` alongside `rest` or `grpc` to install JWT bearer-token
+authentication and scope checks.
+
+```sh
+go-fullstack new my-service --module example.com/my-service --components rest,grpc,oauth2
+```
+
+In an existing project with REST or gRPC, run `go-fullstack add oauth2`.
+The CLI reports conflicting edits before applying changes to older API
+wiring. After installation, set `KRATOS_OAUTH2_ENABLED=true` and configure
+the issuer, API audience, and HTTPS JWKS URL. The template repository's
+`api` mode uses the same settings.
 See the [generated project guide](scaffold/README.md#oauth2-for-rest-and-grpc)
 for environment variables, scopes, and a request example.
 The [Keycloak example](examples/keycloak/README.md) includes a realm import

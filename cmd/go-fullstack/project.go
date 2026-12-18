@@ -49,7 +49,7 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 		want++
 	}
 	names, err := parseNames(state.Components)
-	if err != nil || len(names) != want {
+	if err != nil || len(names) != want || validateComponentDependencies(names) != nil {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
 	}
 	state.Components = names
@@ -94,11 +94,14 @@ func requireAbsent(name string) error {
 }
 
 func newProject(directory, module string, names []string) error {
+	if err := validateComponentDependencies(names); err != nil {
+		return err
+	}
 	defaultMode := slices.IndexFunc(names, isRuntimeComponent)
 	if defaultMode < 0 {
 		return errors.New("select at least one runtime component")
 	}
-	pinned, sums, err := pinnedMod()
+	pinned, sums, err := pinnedMod(slices.Contains(names, oauth2Component))
 	if err != nil {
 		return err
 	}
@@ -189,6 +192,9 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := validateComponentDependencies(names); err != nil {
+		return nil, err
+	}
 
 	mod, oldMod, err := readProjectMod(root)
 	if err != nil {
@@ -199,15 +205,18 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		return slices.Contains(previous, name)
 	})
 	addsAPI := slices.ContainsFunc(added, isAPIComponent)
-	if addsAPI && slices.ContainsFunc(state.Components, isAPIComponent) {
-		// Older API scaffolds can be missing the middleware shared by REST and gRPC.
-		for _, name := range oauth2Files {
-			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
-				paths = append(paths, name)
-			} else if err != nil {
-				return nil, err
-			}
-		}
+	addsOAuth2 := slices.Contains(added, oauth2Component)
+	authSource, hasExistingOAuth2, err := existingOAuth2(root, state.Components)
+	if err != nil {
+		return nil, err
+	}
+	withOAuth2 := hasExistingOAuth2 || slices.Contains(names, oauth2Component)
+	if addsAPI && authSource == nil && !withOAuth2 && !slices.Contains(paths, oauth2DisabledSource) {
+		// A pre-OAuth2 project may never have received the shared API provider.
+		paths = append(paths, oauth2DisabledSource)
+	}
+	if addsAPI && authSource == nil && slices.Contains(state.Components, oauth2Component) {
+		return nil, fmt.Errorf("installed oauth2 component is missing %s", oauth2ServerFile)
 	}
 	if slices.ContainsFunc(added, isFrontendComponent) {
 		// Keep shared frontend files that the project already owns.
@@ -226,18 +235,35 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	}
 
 	var updates []rewrite
-	if slices.ContainsFunc(added, isRuntimeComponent) {
-		// Ent and the injectors use the project's module. Restore template
-		// pins if tidy removed dependencies before adding a runtime.
-		var minimumPins []string
-		if addsAPI {
-			minimumPins = oauth2ModulePins
-		}
-		updates, err = dependencies(root, mod, oldMod, minimumPins)
+	if addsOAuth2 {
+		updates, err = installOAuth2(root, files, state.Components, mod.Module.Mod.Path, authSource, hasExistingOAuth2)
 		if err != nil {
 			return nil, err
 		}
-		composeUpdates, err := updateCompose(root, files, names)
+	}
+	addsRuntime := slices.ContainsFunc(added, isRuntimeComponent)
+	if addsRuntime || addsOAuth2 {
+		// Ent and the injectors use the project's module. Restore template
+		// pins if tidy removed dependencies before adding a runtime.
+		var minimumPins []string
+		if addsOAuth2 || (addsAPI && withOAuth2) {
+			minimumPins = append(slices.Clone(oauth2Modules), "golang.org/x/time")
+		}
+		var selectedModules []string
+		if !addsRuntime {
+			selectedModules = minimumPins
+		}
+		depUpdates, err := dependencies(root, mod, oldMod, withOAuth2, minimumPins, selectedModules...)
+		if err != nil {
+			return nil, err
+		}
+		updates = append(updates, depUpdates...)
+		composeNames := names
+		if withOAuth2 && !slices.Contains(names, oauth2Component) {
+			// Keep Compose settings for projects that already received bundled OAuth2.
+			composeNames = append(slices.Clone(names), oauth2Component)
+		}
+		composeUpdates, err := updateCompose(root, files, composeNames)
 		if err != nil {
 			return nil, err
 		}
@@ -290,8 +316,8 @@ func readProjectMod(root *os.Root) (*modfile.File, []byte, error) {
 	return mod, old, nil
 }
 
-func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, minimumPins []string, modules ...string) ([]rewrite, error) {
-	template, templateSums, err := pinnedMod()
+func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, withOAuth2 bool, minimumPins []string, modules ...string) ([]rewrite, error) {
+	template, templateSums, err := pinnedMod(withOAuth2)
 	if err != nil {
 		return nil, err
 	}

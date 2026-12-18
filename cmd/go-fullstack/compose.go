@@ -79,6 +79,7 @@ func renderCompose(names []string) ([]byte, error) {
 	}
 	healthy := serviceDependency{Condition: "service_healthy"}
 	hasREST := slices.Contains(names, "rest")
+	hasOAuth2 := slices.Contains(names, oauth2Component)
 	for _, name := range names {
 		if !isRuntimeComponent(name) {
 			continue
@@ -86,7 +87,7 @@ func renderCompose(names []string) ([]byte, error) {
 		build := map[string]string{"context": "."}
 		service := map[string]any{"build": build, "command": []string{name}, "stop_grace_period": "25s"}
 		env := make(map[string]string)
-		if isAPIComponent(name) {
+		if hasOAuth2 && isAPIComponent(name) {
 			maps.Copy(env, template.OAuth2Env)
 		}
 		deps := make(map[string]serviceDependency)

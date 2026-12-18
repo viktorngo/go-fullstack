@@ -67,9 +67,11 @@ modified and check for conflicts without writing to the project.
 
 ## OAuth2 for REST and gRPC
 
-OAuth2 is off by default. To enable it, configure your authorization server
-to issue signed JWT access tokens for this API. Set these environment variables
-before starting REST, gRPC, or Docker Compose.
+Select the `oauth2` component when creating a project or run
+`go-fullstack add oauth2` in a project with `rest` or `grpc` installed.
+OAuth2 is off by default after installation. Configure your authorization
+server to issue signed JWT access tokens for this API, then set these
+environment variables before starting REST, gRPC, or Docker Compose.
 
 | Variable | Value |
 | --- | --- |
