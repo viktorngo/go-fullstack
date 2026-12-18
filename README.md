@@ -316,9 +316,42 @@ go test ./...
 
 Both modes need a running MySQL 8.4 server and an existing database. Set
 `KRATOS_DATABASE_SOURCE` to your MySQL DSN with `parseTime=true`. The sample
-config points to the `test` database on `127.0.0.1:3306`. Local automatic
-migration creates the Todo and outbox tables, so the database account needs
-schema creation permissions.
+config points to the `test` database on `127.0.0.1:3306`. Install the Atlas CLI,
+then run the migration command from the repo root with a MySQL URL for the
+migration account. The account needs permission to create and modify the
+application tables and maintain `atlas_schema_revisions`.
+
+```bash
+export ATLAS_DATABASE_URL='mysql://root:root@127.0.0.1:3306/test'
+go run ./cmd/server migrate
+```
+
+Docker Compose builds Atlas into the backend image and runs `./server migrate`
+in a one-shot service. The API and worker wait for it to succeed. Kubernetes
+runs the same command and migration directory from the release image.
+
+### Change the Todo schema
+
+Edit `internal/data/ent/schema/` and regenerate the Ent Go code. Use the standard
+Atlas CLI for its `ent://` schema loader. It computes the SQL diff against the
+committed history using a disposable MySQL 8.4 database. Review and commit the
+new SQL file and `atlas.sum` together. The runtime image uses Atlas Community
+1.4.0 to apply the checked-in SQL.
+
+```bash
+go generate ./internal/data/ent
+atlas migrate diff add_todo_field --env ent
+```
+
+For a fresh database, Atlas runs both baseline files to create `todos` and
+`todo_outbox`. For a database created by the previous release, compare its
+schema with the baseline SQL first. If it matches both tables, run
+`go run ./cmd/server migrate -baseline 002` once. If it matches `001` and has
+only `todos`, use `-baseline 001` so Atlas creates the outbox. For existing
+Compose volumes, use `docker compose run --rm --build migrate ./server migrate -baseline 002`
+with the matching version, then resume `docker compose up --build`.
+
+### Start the API and worker
 
 To run the worker, also start Kafka with the `todo.events` and
 `todo.events.dlq` topics and start Temporal with `temporal server start-dev`.
@@ -349,9 +382,9 @@ and their handler contexts canceled. Allow at least 25 seconds for pod
 termination with the default configuration, including teardown and telemetry
 flush. Compose uses the same grace period.
 
-Apply [the outbox migration](deploy/migrations/001_create_todo_outbox.sql)
-to the existing MySQL 8+ schema before deploying the new API or worker.
-Disable `data.database.auto_migrate` and `data.database.debug` in production.
+Apply the [Atlas migration history](deploy/migrations) before deploying the new
+API or worker. Keep `data.database.auto_migrate` disabled so app startup uses
+the migrated schema, and keep `data.database.debug` disabled in production.
 API writes commit the Todo and its event in one transaction. The worker
 publishes the pending event to Kafka and deletes the row after acknowledgement.
 When Kafka is unavailable, writes still queue events durably if MySQL is ready.

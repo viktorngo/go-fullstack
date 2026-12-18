@@ -170,7 +170,20 @@ Compose network.
 
 ## Run components directly
 
-Configure the database using `KRATOS_DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true`. The development config expects a local `test` database and migrates the schema at startup. For example, run `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`. Use reviewed migrations and disable auto-migration for production. The starter credentials are for local development.
+Configure `KRATOS_DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true`. The development config expects a local `test` database. For example, start MySQL with `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`.
+
+Compose runs a one-shot `migrate` service before any mode that uses MySQL. To run
+the server directly, install the Atlas CLI and apply the same SQL first.
+
+```bash
+export ATLAS_DATABASE_URL='mysql://root:root@127.0.0.1:3306/test'
+go run ./cmd/server migrate
+```
+
+After editing an Ent schema, run `go generate ./internal/data/ent` and
+`atlas migrate diff <name> --env ent` with the standard Atlas CLI for its
+`ent://` schema loader. Commit the reviewed SQL and `atlas.sum`. Keep
+`auto_migrate` disabled while using the shared Atlas history.
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 

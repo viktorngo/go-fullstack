@@ -39,15 +39,26 @@ var (
 type injector func(*conf.Server, *conf.Data, *slog.Logger) (*kratos.App, func(), error)
 
 var modes = map[string]injector{}
+var migrationCommand func([]string) error
 
 func usage() {
 	fmt.Fprintf(os.Stderr, "usage: %s [%s] [-conf path]\n", os.Args[0], strings.Join(slices.Sorted(maps.Keys(modes)), "|"))
+	if migrationCommand != nil {
+		fmt.Fprintf(os.Stderr, "       %s migrate [-baseline version]\n", os.Args[0])
+	}
 }
 
 func main() {
 	mode, args := defaultMode, os.Args[1:]
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		mode, args = args[0], args[1:]
+	}
+	if mode == "migrate" && migrationCommand != nil {
+		if err := migrationCommand(args); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	wire, ok := modes[mode]
 	if !ok {

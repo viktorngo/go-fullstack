@@ -1,4 +1,12 @@
 services:
+  migrate:
+    image: arigaio/atlas:1.4.0-community
+    working_dir: /app
+    volumes: ["${SMOKE_PROJECT_DIR:?required}:/app:ro"]
+    environment:
+      ATLAS_DATABASE_URL: mysql://todo:smoke-todo@mysql:3306/todo?timeout=5s
+    command: [migrate, apply, --env, deploy]
+
   mysql:
     image: mysql:8.4
     environment:

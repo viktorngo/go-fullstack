@@ -67,3 +67,6 @@ COPY --from=vue-build /src/web/frontend-vue/dist/ ./web/frontend-vue/dist/
 CMD ["./server", "frontend-vue", "-conf", "/data/conf"]
 
 FROM runtime AS backend
+COPY --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas
+COPY atlas.hcl ./atlas.hcl
+COPY deploy/migrations ./deploy/migrations

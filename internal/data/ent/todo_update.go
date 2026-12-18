@@ -49,6 +49,33 @@ func (_u *TodoUpdate) SetNillableTitle(v *string) *TodoUpdate {
 	return _u
 }
 
+// SetPriority sets the "priority" field.
+func (_u *TodoUpdate) SetPriority(v int) *TodoUpdate {
+	_u.mutation.ResetPriority()
+	_u.mutation.SetPriority(v)
+	return _u
+}
+
+// SetNillablePriority sets the "priority" field if the given value is not nil.
+func (_u *TodoUpdate) SetNillablePriority(v *int) *TodoUpdate {
+	if v != nil {
+		_u.SetPriority(*v)
+	}
+	return _u
+}
+
+// AddPriority adds value to the "priority" field.
+func (_u *TodoUpdate) AddPriority(v int) *TodoUpdate {
+	_u.mutation.AddPriority(v)
+	return _u
+}
+
+// ClearPriority clears the value of the "priority" field.
+func (_u *TodoUpdate) ClearPriority() *TodoUpdate {
+	_u.mutation.ClearPriority()
+	return _u
+}
+
 // SetContent sets the "content" field.
 func (_u *TodoUpdate) SetContent(v string) *TodoUpdate {
 	_u.mutation.SetContent(v)
@@ -154,6 +181,15 @@ func (_u *TodoUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(todo.FieldTitle, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.Priority(); ok {
+		_spec.SetField(todo.FieldPriority, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPriority(); ok {
+		_spec.AddField(todo.FieldPriority, field.TypeInt, value)
+	}
+	if _u.mutation.PriorityCleared() {
+		_spec.ClearField(todo.FieldPriority, field.TypeInt)
+	}
 	if value, ok := _u.mutation.Content(); ok {
 		_spec.SetField(todo.FieldContent, field.TypeString, value)
 	}
@@ -203,6 +239,33 @@ func (_u *TodoUpdateOne) SetNillableTitle(v *string) *TodoUpdateOne {
 	if v != nil {
 		_u.SetTitle(*v)
 	}
+	return _u
+}
+
+// SetPriority sets the "priority" field.
+func (_u *TodoUpdateOne) SetPriority(v int) *TodoUpdateOne {
+	_u.mutation.ResetPriority()
+	_u.mutation.SetPriority(v)
+	return _u
+}
+
+// SetNillablePriority sets the "priority" field if the given value is not nil.
+func (_u *TodoUpdateOne) SetNillablePriority(v *int) *TodoUpdateOne {
+	if v != nil {
+		_u.SetPriority(*v)
+	}
+	return _u
+}
+
+// AddPriority adds value to the "priority" field.
+func (_u *TodoUpdateOne) AddPriority(v int) *TodoUpdateOne {
+	_u.mutation.AddPriority(v)
+	return _u
+}
+
+// ClearPriority clears the value of the "priority" field.
+func (_u *TodoUpdateOne) ClearPriority() *TodoUpdateOne {
+	_u.mutation.ClearPriority()
 	return _u
 }
 
@@ -340,6 +403,15 @@ func (_u *TodoUpdateOne) sqlSave(ctx context.Context) (_node *Todo, err error) {
 	}
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(todo.FieldTitle, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Priority(); ok {
+		_spec.SetField(todo.FieldPriority, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPriority(); ok {
+		_spec.AddField(todo.FieldPriority, field.TypeInt, value)
+	}
+	if _u.mutation.PriorityCleared() {
+		_spec.ClearField(todo.FieldPriority, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Content(); ok {
 		_spec.SetField(todo.FieldContent, field.TypeString, value)

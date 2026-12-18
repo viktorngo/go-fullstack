@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 3 || -z $1 || -z $2 || ! $3 =~ ^[[:alnum:]][[:alnum:]./_:@-]*$ ]]; then
-  printf 'Usage: bash %s <kube-context> <namespace> <image-ref>\n' "$0" >&2
+if [[ $# -lt 3 || $# -gt 4 || -z $1 || -z $2 || ! $3 =~ ^[[:alnum:]][[:alnum:]./_:@-]*$ || ( $# == 4 && ! $4 =~ ^[0-9]+$ ) ]]; then
+  printf 'Usage: bash %s <kube-context> <namespace> <image-ref> [baseline-version]\n' "$0" >&2
   exit 2
 fi
 
@@ -27,20 +27,15 @@ kubectl kustomize "$render/app" > "$render/workloads.yaml"
 "${kube[@]}" get configmap todo-dependencies -o name
 "${kube[@]}" apply --dry-run=server -f "$render/workloads.yaml" >/dev/null
 
-{
-  cat <<'EOF'
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: todo-outbox-001-sql
-immutable: true
-data:
-  001_create_todo_outbox.sql: |
-EOF
-  sed 's/^/    /' "$directory/../migrations/001_create_todo_outbox.sql"
-} | "${kube[@]}" apply -f -
+baseline_args=
+if [[ $# == 4 ]]; then
+  baseline_args=", \"-baseline\", \"$4\""
+fi
+sed -e "s|image: todo-service:replace-me|image: $image|" \
+  -e "s|args: \[\"migrate\"\]|args: [\"migrate\"$baseline_args]|" \
+  "$directory/migration-job.yaml" > "$render/migration-job.yaml"
 
-job=$("${kube[@]}" create -f "$directory/migration-job.yaml" -o name)
+job=$("${kube[@]}" create -f "$render/migration-job.yaml" -o name)
 if ! "${kube[@]}" wait --for=condition=complete --timeout=190s "$job"; then
   "${kube[@]}" describe "$job" >&2 || true
   "${kube[@]}" logs "$job" >&2 || true

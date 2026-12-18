@@ -50,7 +50,7 @@ var catalog = []component{
 	{"consumer", "Kafka consumer and outbox relay", []string{
 		"scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
 		"internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
-		"internal/transport/kafka", "deploy/migrations",
+		"internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
 		"scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
@@ -108,6 +108,8 @@ var base = []string{
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
+var todoMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}
+
 var todo = []string{
 	"buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
 	"scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
@@ -142,6 +144,7 @@ func sourcePaths(names []string) []string {
 	}
 	if hasTodo {
 		files = append(files, todo...)
+		files = append(files, todoMigrationFiles...)
 	}
 	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
 		files = append(files, oauth2DisabledSource)

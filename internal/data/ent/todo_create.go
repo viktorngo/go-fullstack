@@ -64,6 +64,20 @@ func (_c *TodoCreate) SetNillableTitle(v *string) *TodoCreate {
 	return _c
 }
 
+// SetPriority sets the "priority" field.
+func (_c *TodoCreate) SetPriority(v int) *TodoCreate {
+	_c.mutation.SetPriority(v)
+	return _c
+}
+
+// SetNillablePriority sets the "priority" field if the given value is not nil.
+func (_c *TodoCreate) SetNillablePriority(v *int) *TodoCreate {
+	if v != nil {
+		_c.SetPriority(*v)
+	}
+	return _c
+}
+
 // SetContent sets the "content" field.
 func (_c *TodoCreate) SetContent(v string) *TodoCreate {
 	_c.mutation.SetContent(v)
@@ -251,6 +265,10 @@ func (_c *TodoCreate) createSpec() (*Todo, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Title(); ok {
 		_spec.SetField(todo.FieldTitle, field.TypeString, value)
 		_node.Title = value
+	}
+	if value, ok := _c.mutation.Priority(); ok {
+		_spec.SetField(todo.FieldPriority, field.TypeInt, value)
+		_node.Priority = &value
 	}
 	if value, ok := _c.mutation.Content(); ok {
 		_spec.SetField(todo.FieldContent, field.TypeString, value)

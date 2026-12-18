@@ -18,11 +18,11 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
 		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
-		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "mysql", "rest"}},
-		{"gRPC", []string{"grpc"}, []string{"grpc", "mysql"}},
-		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "mysql"}},
-		{"worker", []string{"worker"}, []string{"mysql", "temporal", "worker"}},
-		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "mysql", "rest"}},
+		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest"}},
+		{"gRPC", []string{"grpc"}, []string{"grpc", "migrate", "mysql"}},
+		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "migrate", "mysql"}},
+		{"worker", []string{"worker"}, []string{"migrate", "mysql", "temporal", "worker"}},
+		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "migrate", "mysql", "rest"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := readComposeModel(t, tc.modes)
@@ -41,13 +41,14 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 func TestRenderComposeOrdersDatabaseStartup(t *testing.T) {
 	model := readComposeModel(t, []string{"rest", "grpc", "consumer", "worker"})
 	for _, test := range []struct{ service, dependency, condition string }{
-		{"rest", "mysql", "service_healthy"},
-		{"grpc", "rest", "service_healthy"},
-		{"consumer", "rest", "service_healthy"},
+		{"migrate", "mysql", "service_healthy"},
+		{"rest", "migrate", "service_completed_successfully"},
+		{"grpc", "migrate", "service_completed_successfully"},
+		{"consumer", "migrate", "service_completed_successfully"},
 		{"consumer", "kafka-topics", "service_completed_successfully"},
 		{"consumer", "temporal", "service_healthy"},
 		{"worker", "temporal", "service_healthy"},
-		{"worker", "rest", "service_healthy"},
+		{"worker", "migrate", "service_completed_successfully"},
 	} {
 		deps, _ := model.Services[test.service]["depends_on"].(map[string]any)
 		dependency, _ := deps[test.dependency].(map[string]any)
@@ -83,7 +84,7 @@ func TestComposePassesOAuth2ConfigToAPIs(t *testing.T) {
 
 func readComposeModel(t *testing.T, names []string) composeModel {
 	t.Helper()
-	data, err := renderCompose(names)
+	data, err := renderCompose(names, true)
 	if err != nil {
 		t.Fatal(err)
 	}

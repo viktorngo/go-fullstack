@@ -25,6 +25,8 @@ type Todo struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
+	// Priority holds the value of the "priority" field.
+	Priority *int `json:"priority,omitempty"`
 	// Content holds the value of the "content" field.
 	Content string `json:"content,omitempty"`
 	// Completed holds the value of the "completed" field.
@@ -41,7 +43,7 @@ func (*Todo) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case todo.FieldCompleted:
 			values[i] = new(sql.NullBool)
-		case todo.FieldStatus:
+		case todo.FieldPriority, todo.FieldStatus:
 			values[i] = new(sql.NullInt64)
 		case todo.FieldTitle, todo.FieldContent:
 			values[i] = new(sql.NullString)
@@ -87,6 +89,13 @@ func (_m *Todo) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field title", values[i])
 			} else if value.Valid {
 				_m.Title = value.String
+			}
+		case todo.FieldPriority:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field priority", values[i])
+			} else if value.Valid {
+				_m.Priority = new(int)
+				*_m.Priority = int(value.Int64)
 			}
 		case todo.FieldContent:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -150,6 +159,11 @@ func (_m *Todo) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("title=")
 	builder.WriteString(_m.Title)
+	builder.WriteString(", ")
+	if v := _m.Priority; v != nil {
+		builder.WriteString("priority=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("content=")
 	builder.WriteString(_m.Content)

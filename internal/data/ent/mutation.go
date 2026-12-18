@@ -40,6 +40,8 @@ type TodoMutation struct {
 	created_at    *time.Time
 	updated_at    *time.Time
 	title         *string
+	priority      *int
+	addpriority   *int
 	content       *string
 	completed     *bool
 	status        *biz.TodoStatus
@@ -262,6 +264,76 @@ func (m *TodoMutation) ResetTitle() {
 	m.title = nil
 }
 
+// SetPriority sets the "priority" field.
+func (m *TodoMutation) SetPriority(i int) {
+	m.priority = &i
+	m.addpriority = nil
+}
+
+// Priority returns the value of the "priority" field in the mutation.
+func (m *TodoMutation) Priority() (r int, exists bool) {
+	v := m.priority
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPriority returns the old "priority" field's value of the Todo entity.
+// If the Todo object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TodoMutation) OldPriority(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPriority is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPriority requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPriority: %w", err)
+	}
+	return oldValue.Priority, nil
+}
+
+// AddPriority adds i to the "priority" field.
+func (m *TodoMutation) AddPriority(i int) {
+	if m.addpriority != nil {
+		*m.addpriority += i
+	} else {
+		m.addpriority = &i
+	}
+}
+
+// AddedPriority returns the value that was added to the "priority" field in this mutation.
+func (m *TodoMutation) AddedPriority() (r int, exists bool) {
+	v := m.addpriority
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPriority clears the value of the "priority" field.
+func (m *TodoMutation) ClearPriority() {
+	m.priority = nil
+	m.addpriority = nil
+	m.clearedFields[todo.FieldPriority] = struct{}{}
+}
+
+// PriorityCleared returns if the "priority" field was cleared in this mutation.
+func (m *TodoMutation) PriorityCleared() bool {
+	_, ok := m.clearedFields[todo.FieldPriority]
+	return ok
+}
+
+// ResetPriority resets all changes to the "priority" field.
+func (m *TodoMutation) ResetPriority() {
+	m.priority = nil
+	m.addpriority = nil
+	delete(m.clearedFields, todo.FieldPriority)
+}
+
 // SetContent sets the "content" field.
 func (m *TodoMutation) SetContent(s string) {
 	m.content = &s
@@ -424,7 +496,7 @@ func (m *TodoMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TodoMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.created_at != nil {
 		fields = append(fields, todo.FieldCreatedAt)
 	}
@@ -433,6 +505,9 @@ func (m *TodoMutation) Fields() []string {
 	}
 	if m.title != nil {
 		fields = append(fields, todo.FieldTitle)
+	}
+	if m.priority != nil {
+		fields = append(fields, todo.FieldPriority)
 	}
 	if m.content != nil {
 		fields = append(fields, todo.FieldContent)
@@ -457,6 +532,8 @@ func (m *TodoMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case todo.FieldTitle:
 		return m.Title()
+	case todo.FieldPriority:
+		return m.Priority()
 	case todo.FieldContent:
 		return m.Content()
 	case todo.FieldCompleted:
@@ -478,6 +555,8 @@ func (m *TodoMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldUpdatedAt(ctx)
 	case todo.FieldTitle:
 		return m.OldTitle(ctx)
+	case todo.FieldPriority:
+		return m.OldPriority(ctx)
 	case todo.FieldContent:
 		return m.OldContent(ctx)
 	case todo.FieldCompleted:
@@ -514,6 +593,13 @@ func (m *TodoMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetTitle(v)
 		return nil
+	case todo.FieldPriority:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPriority(v)
+		return nil
 	case todo.FieldContent:
 		v, ok := value.(string)
 		if !ok {
@@ -543,6 +629,9 @@ func (m *TodoMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *TodoMutation) AddedFields() []string {
 	var fields []string
+	if m.addpriority != nil {
+		fields = append(fields, todo.FieldPriority)
+	}
 	if m.addstatus != nil {
 		fields = append(fields, todo.FieldStatus)
 	}
@@ -554,6 +643,8 @@ func (m *TodoMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *TodoMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case todo.FieldPriority:
+		return m.AddedPriority()
 	case todo.FieldStatus:
 		return m.AddedStatus()
 	}
@@ -565,6 +656,13 @@ func (m *TodoMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *TodoMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case todo.FieldPriority:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPriority(v)
+		return nil
 	case todo.FieldStatus:
 		v, ok := value.(biz.TodoStatus)
 		if !ok {
@@ -579,7 +677,11 @@ func (m *TodoMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *TodoMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(todo.FieldPriority) {
+		fields = append(fields, todo.FieldPriority)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -592,6 +694,11 @@ func (m *TodoMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *TodoMutation) ClearField(name string) error {
+	switch name {
+	case todo.FieldPriority:
+		m.ClearPriority()
+		return nil
+	}
 	return fmt.Errorf("unknown Todo nullable field %s", name)
 }
 
@@ -607,6 +714,9 @@ func (m *TodoMutation) ResetField(name string) error {
 		return nil
 	case todo.FieldTitle:
 		m.ResetTitle()
+		return nil
+	case todo.FieldPriority:
+		m.ResetPriority()
 		return nil
 	case todo.FieldContent:
 		m.ResetContent()

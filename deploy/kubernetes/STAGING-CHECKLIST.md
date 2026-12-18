@@ -5,13 +5,13 @@
 ## 1. DevOps — Dựng staging
 
 - [ ] Chốt Kubernetes context, namespace, hostname gRPC staging và registry. Ghi lại hai image digest `BASE_IMAGE` và `NEXT_IMAGE` để diễn tập nâng cấp và rollback.
-- [ ] Chuẩn bị MySQL 8.4 với bảng `todos`, Kafka topic chính và `.dlq`, Temporal namespace/task queue riêng. Tạo `todo-dependencies`, `todo-app-db` và `todo-migration-db`. Job deploy sẽ tạo `todo_outbox` sau khi kiểm tra bảng `todos`. [Cấu hình Kubernetes](README.md)
+- [ ] Chuẩn bị database MySQL 8.4, Kafka topic chính và `.dlq`, Temporal namespace/task queue riêng. Tạo `todo-dependencies`, `todo-app-db` và `todo-migration-db`. Với DB đã có dữ liệu, đối chiếu schema để chọn baseline trước lần deploy Atlas đầu tiên. [Cấu hình Kubernetes](README.md)
 - [ ] Cấu hình DNS và TLS trên Ingress. Client kết nối bằng gRPC qua TLS/HTTP2, Ingress chuyển tiếp gRPC plaintext tới `todo-api:9000`. Nếu dùng AWS ALB, tạo Service và Ingress trước khi deploy pod để controller gắn readiness gate. [ALB pod readiness gate](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/pod_readiness_gate/)
 - [ ] Nối OTLP tới Collector, nạp rule vào Prometheus và cấu hình Alertmanager gửi tới receiver staging đã thống nhất. Xác minh metric mang đúng nhãn cluster/namespace và worker có quyền đọc offset của Kafka consumer group. [Prometheus rules](../observability/alerts.yaml)
 
 ## 2. Team app — Chuẩn bị bản bàn giao
 
-- [ ] Bàn giao commit và hai image digest, schema `todos` để khởi tạo DB trống, cùng kết quả test của bản candidate. Xác nhận image nền vẫn đọc được schema sau migration và xử lý được event, workflow đang tồn tại sau khi candidate chạy.
+- [ ] Bàn giao commit, hai image digest có lệnh `migrate`, cùng kết quả test của bản candidate. Xác nhận image nền vẫn đọc được schema sau migration và xử lý được event, workflow đang tồn tại sau khi candidate chạy.
 - [ ] Chốt cùng DevOps chính sách truy cập HTTP/gRPC và điểm thực thi xác thực. Nếu Kafka yêu cầu SASL/TLS hoặc Temporal yêu cầu mTLS/API key, team app bổ sung cấu hình client tương ứng trước khi nghiệm thu.
 - [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../internal/observability/compose_stream_test.go)
 

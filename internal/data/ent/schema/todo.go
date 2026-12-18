@@ -25,6 +25,7 @@ func (Todo) Mixin() []ent.Mixin {
 func (Todo) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("title").Default(""),
+		field.Int("priority").Optional().Nillable(),
 		field.String("content").Default(""),
 		field.Bool("completed").Default(false),
 		// status marks the row lifecycle: deletes flip it to deleted instead of

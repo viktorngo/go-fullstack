@@ -18,7 +18,7 @@ objects in the target namespace before deploying.
 | --- | --- |
 | ConfigMap `todo-dependencies` | `KRATOS_KAFKA_BROKERS` with a Kafka bootstrap endpoint and `KRATOS_TEMPORAL_HOST_PORT` with the Temporal address. Optional settings include `KRATOS_KAFKA_GROUP`, `KRATOS_KAFKA_TODO_EVENTS_TOPIC`, `KRATOS_TEMPORAL_NAMESPACE`, `KRATOS_TEMPORAL_TASK_QUEUE`, `KRATOS_TODO_REMINDER_DELAY`, and standard OTLP environment variables. |
 | Secret `todo-app-db` | Key `dsn` with the MySQL DSN for the application's DML account, including `parseTime=true`. |
-| Secret `todo-migration-db` | Key `client.cnf` with a MySQL `[client]` section specifying `host`, `database`, `user`, `password`, and the environment's TLS settings. The account needs `SELECT` on the required tables and permission to create the outbox table. |
+| Secret `todo-migration-db` | Key `url` with a schema-scoped Atlas MySQL URL, such as `mysql://user:password@mysql.example:3306/todo?tls=true`. The account needs schema inspection and DDL permissions for the application tables, plus permission to create and update `atlas_schema_revisions`. |
 
 Both Secrets must point to the same database. Keep their values in the
 namespace's secret manager. The application ConfigMap disables Ent auto-migrate
@@ -41,11 +41,21 @@ Use a new image tag or digest for each release.
 bash deploy/kubernetes/deploy.sh "$KUBE_CONTEXT" "$KUBE_NAMESPACE" "$TODO_IMAGE"
 ```
 
-The script stages the canonical SQL in an immutable ConfigMap and creates a
-versioned Job. The Job checks the existing Todo table, applies the idempotent
-outbox migration, and verifies the resulting columns. The script waits for
-Job completion before applying either Deployment, then waits for both rollouts.
-The kube context and namespace must be explicit.
+The script creates a one-shot Job using the same release image as the API and
+worker. The Job runs `./server migrate` with the Atlas CLI and SQL history from
+the image. Atlas applies pending versions. The script waits for Job completion
+before applying either Deployment, then waits for both rollouts. The MySQL
+database must exist. On an empty database the baseline creates both tables.
+
+### Adopt an existing database
+
+Compare `SHOW CREATE TABLE` output with the [baseline SQL](../migrations)
+before the first Atlas deploy. If the schema matches both `001` and `002`,
+pass `002` as the fourth argument to `deploy.sh`. If it matches `001` and has
+only `todos`, pass `001` so the Job creates `todo_outbox`. Resolve any schema
+differences before marking the baseline. Use the three-argument deploy command
+after that first run. Keep migrations compatible with the previous workload
+image during rolling updates and rollback.
 
 ## Verify a rollout under load
 

@@ -26,10 +26,9 @@ data:
   database:
     driver: mysql
     source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=True&loc=Local&charset=utf8mb4}
-    # Development conveniences. Keep both false in production and apply schema
-    # changes as a separate reviewed step.
+    # Apply the shared migration history with `server migrate` before starting.
     debug: true
-    auto_migrate: true
+    auto_migrate: false
   # Producer used by the worker's outbox relay. The API writes events to MySQL.
   kafka:
     brokers:

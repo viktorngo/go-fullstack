@@ -116,7 +116,7 @@ func newProject(directory, module string, names []string) error {
 	if err != nil {
 		return err
 	}
-	compose, err := renderCompose(names)
+	compose, err := renderCompose(names, true)
 	if err != nil {
 		return err
 	}
@@ -204,6 +204,20 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	paths := slices.DeleteFunc(sourcePaths(names), func(name string) bool {
 		return slices.Contains(previous, name)
 	})
+	withMigrations := false
+	if slices.ContainsFunc(names, usesTodoDatabase) {
+		mainSource, err := root.ReadFile("cmd/server/main.go")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		// Older scaffolds rely on Ent at startup and cannot run the new command.
+		withMigrations = bytes.Contains(mainSource, []byte("var migrationCommand "))
+		if !withMigrations {
+			paths = slices.DeleteFunc(paths, func(name string) bool {
+				return slices.Contains(todoMigrationFiles, name)
+			})
+		}
+	}
 	addsAPI := slices.ContainsFunc(added, isAPIComponent)
 	addsOAuth2 := slices.Contains(added, oauth2Component)
 	authSource, hasExistingOAuth2, err := existingOAuth2(root, state.Components)
@@ -232,6 +246,9 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	files, err := render(paths, added, mod.Module.Mod.Path)
 	if err != nil {
 		return nil, err
+	}
+	if config := files["configs/todo.yaml"]; config != nil && !withMigrations {
+		files["configs/todo.yaml"] = bytes.Replace(config, []byte("auto_migrate: false"), []byte("auto_migrate: true"), 1)
 	}
 
 	var updates []rewrite
@@ -263,7 +280,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 			// Keep Compose settings for projects that already received bundled OAuth2.
 			composeNames = append(slices.Clone(names), oauth2Component)
 		}
-		composeUpdates, err := updateCompose(root, files, composeNames)
+		composeUpdates, err := updateCompose(root, files, composeNames, withMigrations)
 		if err != nil {
 			return nil, err
 		}

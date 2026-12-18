@@ -38,15 +38,15 @@ func init() {
 	// todo.DefaultTitle holds the default value on creation for the title field.
 	todo.DefaultTitle = todoDescTitle.Default.(string)
 	// todoDescContent is the schema descriptor for content field.
-	todoDescContent := todoFields[1].Descriptor()
+	todoDescContent := todoFields[2].Descriptor()
 	// todo.DefaultContent holds the default value on creation for the content field.
 	todo.DefaultContent = todoDescContent.Default.(string)
 	// todoDescCompleted is the schema descriptor for completed field.
-	todoDescCompleted := todoFields[2].Descriptor()
+	todoDescCompleted := todoFields[3].Descriptor()
 	// todo.DefaultCompleted holds the default value on creation for the completed field.
 	todo.DefaultCompleted = todoDescCompleted.Default.(bool)
 	// todoDescStatus is the schema descriptor for status field.
-	todoDescStatus := todoFields[3].Descriptor()
+	todoDescStatus := todoFields[4].Descriptor()
 	// todo.DefaultStatus holds the default value on creation for the status field.
 	todo.DefaultStatus = biz.TodoStatus(todoDescStatus.Default.(int32))
 	// todoDescID is the schema descriptor for id field.

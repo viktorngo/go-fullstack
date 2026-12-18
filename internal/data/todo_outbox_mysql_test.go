@@ -7,11 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"entgo.io/ent/dialect/sql/schema"
 	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data/ent"
-	"github.com/viktorngo/go-fullstack/internal/data/ent/migrate"
 )
 
 func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
@@ -29,15 +27,7 @@ func TestMySQLOutboxReplicasSkipLockedTodo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	// The release migration runs against an existing Todo table and owns the outbox schema.
-	if err := migrate.Create(ctx, d.db.Schema, []*schema.Table{migrate.TodosTable}); err != nil {
-		t.Fatal(err)
-	}
-	migration, err := os.ReadFile("../../deploy/migrations/001_create_todo_outbox.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.driver.DB().ExecContext(ctx, string(migration)); err != nil {
+	if err := d.db.Schema.Create(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := TodoReadiness(d)(ctx); err != nil {

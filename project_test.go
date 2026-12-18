@@ -120,6 +120,10 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 	if err != nil || strings.Contains(string(mod), "github.com/MicahParks/keyfunc/v3") {
 		t.Fatalf("go.mod pulled in an unselected OAuth2 dependency: %v", err)
 	}
+	compose, err := root.ReadFile(generatedComposeFile)
+	if err != nil || bytes.Contains(compose, []byte("  migrate:")) {
+		t.Fatalf("older scaffold should keep its startup migration: %v\n%s", err, compose)
+	}
 }
 
 func TestAddOAuth2Component(t *testing.T) {

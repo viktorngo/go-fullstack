@@ -15,6 +15,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "title", Type: field.TypeString, Default: ""},
+		{Name: "priority", Type: field.TypeInt, Nullable: true},
 		{Name: "content", Type: field.TypeString, Default: ""},
 		{Name: "completed", Type: field.TypeBool, Default: false},
 		{Name: "status", Type: field.TypeInt32, Default: 1},
@@ -33,7 +34,7 @@ var (
 			{
 				Name:    "todo_status",
 				Unique:  false,
-				Columns: []*schema.Column{TodosColumns[6]},
+				Columns: []*schema.Column{TodosColumns[7]},
 			},
 		},
 	}

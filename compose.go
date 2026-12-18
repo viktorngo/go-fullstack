@@ -37,7 +37,7 @@ func usesTodoDatabase(name string) bool {
 	}
 }
 
-func renderCompose(names []string) ([]byte, error) {
+func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 	data, err := templateFiles.ReadFile("compose.yaml")
 	if err != nil {
 		return nil, err
@@ -52,11 +52,18 @@ func renderCompose(names []string) ([]byte, error) {
 	}
 
 	model := composeModel{Services: make(map[string]map[string]any)}
-	firstDatabaseMode := ""
-	if first := slices.IndexFunc(names, usesTodoDatabase); first >= 0 {
-		firstDatabaseMode = names[first]
+	firstDatabaseMode := slices.IndexFunc(names, usesTodoDatabase)
+	if firstDatabaseMode >= 0 {
 		model.Services["mysql"] = template.Services["mysql"]
 		model.Volumes = map[string]any{"mysql-data": template.Volumes["mysql-data"]}
+	}
+	if firstDatabaseMode >= 0 && withMigrations {
+		migration := template.Services["migrate"]
+		migration["build"] = map[string]string{"context": ".", "target": "migration"}
+		migration["command"] = []string{"migrate"}
+		delete(migration, "image")
+		delete(migration, "pull_policy")
+		model.Services["migrate"] = migration
 	}
 	hasConsumer := slices.Contains(names, "consumer")
 	if hasConsumer {
@@ -93,10 +100,13 @@ func renderCompose(names []string) ([]byte, error) {
 		readinessPort := readinessPorts[name]
 		if usesTodoDatabase(name) {
 			env["KRATOS_DATABASE_SOURCE"] = template.AppEnv["KRATOS_DATABASE_SOURCE"]
-			deps["mysql"] = healthy
-			// Let the first mode finish auto-migrating the shared schema.
-			if name != firstDatabaseMode {
-				deps[firstDatabaseMode] = healthy
+			if withMigrations {
+				deps["migrate"] = serviceDependency{Condition: "service_completed_successfully"}
+			} else {
+				deps["mysql"] = healthy
+				if firstMode := names[firstDatabaseMode]; name != firstMode {
+					deps[firstMode] = healthy
+				}
 			}
 			if hasConsumer {
 				env["KRATOS_KAFKA_BROKERS"] = template.AppEnv["KRATOS_KAFKA_BROKERS"]
@@ -153,8 +163,8 @@ func renderCompose(names []string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func updateCompose(root *os.Root, files map[string][]byte, names []string) ([]rewrite, error) {
-	generated, err := renderCompose(names)
+func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool) ([]rewrite, error) {
+	generated, err := renderCompose(names, withMigrations)
 	if err != nil {
 		return nil, err
 	}

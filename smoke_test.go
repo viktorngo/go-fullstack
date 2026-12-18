@@ -66,7 +66,7 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 
 	ports := smokeAddresses(t, 5)
 	kafkaAddr, apiAddr, apiHealth, consumerHealth, workerHealth := ports[0], ports[1], ports[2], ports[3], ports[4]
-	mysqlAddr, temporalAddr := startSmokeStack(t, ctx, temp, kafkaAddr)
+	mysqlAddr, temporalAddr := startSmokeStack(t, ctx, project, kafkaAddr)
 	dsn := "todo:smoke-todo@tcp(" + mysqlAddr + ")/todo?parseTime=true&timeout=5s"
 	db, err := sql.Open("mysql", dsn)
 	smokeOK(t, err, "open test MySQL")
@@ -167,17 +167,20 @@ func smokeAddresses(t *testing.T, count int) []string {
 	return addresses
 }
 
-func startSmokeStack(t *testing.T, ctx context.Context, dir, kafkaAddr string) (mysql, temporal string) {
+func startSmokeStack(t *testing.T, ctx context.Context, project, kafkaAddr string) (mysql, temporal string) {
 	t.Helper()
 	fixture, err := filepath.Abs("testdata/smoke.compose.yaml")
 	smokeOK(t, err, "locate Compose fixture")
 	_, port, err := net.SplitHostPort(kafkaAddr)
 	smokeOK(t, err, "get Kafka port")
-	compose := smokeComposeProject(t, dir, fixture, "SMOKE_KAFKA_PORT="+port)
+	compose := smokeComposeProject(t, project, fixture, "SMOKE_KAFKA_PORT="+port, "SMOKE_PROJECT_DIR="+project)
 	upCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
-	if output, err := compose(upCtx, "up", "-d", "--wait", "--wait-timeout", "100"); err != nil {
+	if output, err := compose(upCtx, "up", "-d", "--wait", "--wait-timeout", "100", "mysql", "kafka", "temporal"); err != nil {
 		t.Fatalf("start MySQL, Kafka and Temporal: %v\n%s", err, output)
+	}
+	if output, err := compose(upCtx, "run", "--rm", "migrate"); err != nil {
+		t.Fatalf("apply migrations: %v\n%s", err, output)
 	}
 	mysql, err = compose(upCtx, "port", "mysql", "3306")
 	smokeOK(t, err, "read MySQL address")

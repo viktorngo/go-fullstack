@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  generateName: todo-outbox-001-
+  generateName: todo-migrate-
   labels:
     app.kubernetes.io/name: todo-service
     app.kubernetes.io/component: migration
@@ -25,15 +25,15 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: mysql:8.4
-          command: ["/bin/sh", "-ec"]
-          args:
-            - |
-              mysql_cli() { mysql --defaults-extra-file=/run/mysql/client.cnf --connect-timeout=5 "$@"; }
-              mysql_cli -e 'SELECT id FROM todos WHERE 1 = 0'
-              mysql_cli < /migration/001_create_todo_outbox.sql
-              mysql_cli -e 'SELECT id, event_id, todo_id, event_type, payload, trace_headers, available_at FROM todo_outbox WHERE 1 = 0'
-              echo 'Outbox migration 001 completed'
+          image: todo-service:replace-me
+          command: ["./server"]
+          args: ["migrate"]
+          env:
+            - name: ATLAS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: todo-migration-db
+                  key: url
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -45,17 +45,3 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
-          volumeMounts:
-            - name: sql
-              mountPath: /migration
-              readOnly: true
-            - name: mysql
-              mountPath: /run/mysql
-              readOnly: true
-      volumes:
-        - name: sql
-          configMap:
-            name: todo-outbox-001-sql
-        - name: mysql
-          secret:
-            secretName: todo-migration-db

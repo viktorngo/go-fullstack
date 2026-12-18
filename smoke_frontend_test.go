@@ -44,7 +44,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	}
 	configJSON := runSmokeCompose(t, ctx, compose, "config", "--format", "json")
 	smokeOK(t, json.Unmarshal([]byte(configJSON), &config), "read generated Compose model")
-	wantServices := []string{frontend, "mysql", "rest"}
+	wantServices := []string{frontend, "migrate", "mysql", "rest"}
 	if got := slices.Sorted(maps.Keys(config.Services)); !slices.Equal(got, wantServices) {
 		t.Fatalf("configured services %v, want %v", got, wantServices)
 	}

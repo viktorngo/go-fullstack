@@ -6,8 +6,8 @@ x-app: &app
   volumes:
     - ./configs:/data/conf:ro
   depends_on: &dependencies
-    mysql:
-      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
     kafka-topics:
       condition: service_completed_successfully
     observability:
@@ -29,6 +29,17 @@ x-oauth2-env: &oauth2-env
   KRATOS_OAUTH2_SIGNING_ALG: ${KRATOS_OAUTH2_SIGNING_ALG:-RS256}
 
 services:
+  migrate:
+    image: todo-service:observability
+    build: .
+    pull_policy: never
+    command: [./server, migrate]
+    environment:
+      ATLAS_DATABASE_URL: mysql://todo:todo@mysql:3306/todo?timeout=5s
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   api:
     <<: *app
     build: .
