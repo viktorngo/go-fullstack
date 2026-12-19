@@ -92,7 +92,7 @@ hưởng.
 - Hai lớp bổ sung cho nhau:
   - **`go-arch-lint`** ([fe3dback/go-arch-lint](https://github.com/fe3dback/go-arch-lint))
     lo đồ thị import giữa `biz`, `data`, `service`, `server`, `cmd` và luật vendor
-    (ví dụ `biz` không import `database/sql` hay `ent`). Luật nằm trong
+    (ví dụ `biz` không import `ent`; `database/sql` là thư viện chuẩn nên tool luôn cho phép, luật này do `archtest` giữ). Luật nằm trong
     `.go-arch-lint.yml` ở gốc dự án sinh ra. Tool được khai báo bằng `tool`
     directive trong `go.mod` để không cần bước cài riêng. Các file sinh ra
     (`ent`, `*.pb.go`, `wire_gen.go`) bị loại khỏi phạm vi quét. Chạy trong CI

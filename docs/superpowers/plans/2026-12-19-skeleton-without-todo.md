@@ -125,16 +125,16 @@
 
 **Files:**
 - Create: `scaffold/.go-arch-lint.yml`, `scaffold/internal/archtest/{archtest_test.go,testdata/}`, các fixture sai trong `testdata/`
-- Modify: `scaffold.go` (thêm vào `base`), `scaffold/Makefile` (`lint-arch`), `scaffold/.gitlab-ci.yml` (job chạy `go tool go-arch-lint check`), `go.mod` của dự án sinh ra qua bước `dependencies` trong `project.go` (thêm `tool` directive)
+- Modify: `scaffold.go` (thêm vào `base`), `scaffold/Makefile` (`lint-arch`), `scaffold/.gitlab-ci.yml` (job chạy `go run github.com/fe3dback/go-arch-lint@v1.19.3 check`); không thêm `tool` directive vào `go.mod` của dự án sinh ra (spike: kéo 41 dòng indirect)
 - Test: `archtest_test.go` bên trong template, cộng `skeleton_test.go`
 
 **Interfaces:**
 - Consumes: kết quả Task 1 và khung từ Task 3-4.
 - Produces:
-  - `.go-arch-lint.yml`: component `biz`, `data`, `service`, `server`, `cmd`; `biz` không import `data`, `service`, `server`, `database/sql`, `entgo.io/ent`; `service` không import `data`, `server`; `data` không import `service`, `server`; loại `ent`, `*.pb.go`, `wire_gen.go`.
-  - `archtest`: `func TestBizImportsAPIOnlyForErrorReasons(t *testing.T)`, `func TestRepoConstructorsReturnBizInterface(t *testing.T)`, `func TestNoBackgroundContext(t *testing.T)`, `func TestDataExportsNoEntTypes(t *testing.T)`, `func TestEachLayerHasProviderSet(t *testing.T)`. Mỗi test log số file đã quét.
+  - `.go-arch-lint.yml`: component `biz`, `data`, `service`, `server`, `cmd`; `biz` không import `data`, `service`, `server`, `entgo.io/ent`; `service` không import `data`, `server`; `data` không import `service`, `server`; loại `ent`, `*.pb.go`, `wire_gen.go`.
+  - `archtest`: `func TestBizImportsAPIOnlyForErrorReasons(t *testing.T)`, `func TestRepoConstructorsReturnBizInterface(t *testing.T)`, `func TestNoBackgroundContext(t *testing.T)`, `func TestDataExportsNoEntTypes(t *testing.T)`, `func TestEachLayerHasProviderSet(t *testing.T)`, `func TestBizDoesNotImportDatabaseSQL(t *testing.T)` (go-arch-lint luôn cho phép thư viện chuẩn nên luật này nằm ở đây). Regex loại file sinh ra phải có dạng `^.*/internal/data/ent/.*$` (regex neo `^internal/...` không khớp, xem kết quả spike trong spec). Mỗi test log số file đã quét.
 
-- [ ] **Step 1: Viết test fail.** Trong `testdata/` đặt các fixture sai (biz import DTO không phải enum, `NewXRepo` trả struct, `context.Background()` trong service, hàm exported của data trả kiểu ent, thiếu `ProviderSet`). Mỗi test của `archtest` chạy trên fixture và kỳ vọng báo lỗi, đồng thời trên cây thật kỳ vọng sạch. Thêm `TestArchLintFailsOnBadImport` trong `skeleton_test.go`: chèn một import `.../internal/data` vào file của `biz` trong dự án sinh ra và kỳ vọng `go tool go-arch-lint check` trả mã khác 0; bỏ chèn thì mã 0.
+- [ ] **Step 1: Viết test fail.** Trong `testdata/` đặt các fixture sai (biz import DTO không phải enum, `NewXRepo` trả struct, `context.Background()` trong service, hàm exported của data trả kiểu ent, thiếu `ProviderSet`). Mỗi test của `archtest` chạy trên fixture và kỳ vọng báo lỗi, đồng thời trên cây thật kỳ vọng sạch. Thêm `TestArchLintFailsOnBadImport` trong `skeleton_test.go`: chèn một import `.../internal/data` vào file của `biz` trong dự án sinh ra và kỳ vọng `go run github.com/fe3dback/go-arch-lint@v1.19.3 check` trả mã khác 0; bỏ chèn thì mã 0.
 - [ ] **Step 2: Chạy** và xác nhận fail.
 - [ ] **Step 3: Cài đặt** theo chữ ký trên. `archtest` dùng `go/parser` như `evals/project-implementer/boundaries_test.go` (tham khảo cách theo dõi alias của `api`). Gắn vào hook: thiết kế riêng cho `commit-gate.sh` theo working tree, hoặc bỏ phần hook và chỉ chạy ở CI nếu tool cần working tree (ghi lựa chọn vào spec).
 - [ ] **Step 4: Chạy** `go test ./internal/archtest/...` và `go test -run 'TestArchLint|TestSkeleton' .` rồi xác nhận pass.
