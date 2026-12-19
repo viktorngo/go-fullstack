@@ -16,6 +16,8 @@ ENTRYPOINT ["./server"]
 
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
+# Each SPA tsconfig extends this shared file.
+COPY web/tsconfig.json ./web/
 
 FROM spa-source AS vanilla-build
 WORKDIR /src/web/frontend

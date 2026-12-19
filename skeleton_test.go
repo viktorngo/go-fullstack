@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -394,6 +397,21 @@ func TestFrontendSkeleton(t *testing.T) {
 					if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(field, "*"))); err != nil && !strings.Contains(field, "*") {
 						t.Errorf("Dockerfile copies %s, which does not exist", field)
 					}
+				}
+			}
+			// The Docker build sees only copied files, so a tsconfig the SPA
+			// extends from outside its directory must be copied too.
+			var tsconfig struct {
+				Extends string `json:"extends"`
+			}
+			if err := json.Unmarshal([]byte(readFile(t, dir, "web/"+name+"/tsconfig.json")), &tsconfig); err != nil {
+				t.Fatal(err)
+			}
+			if base := path.Join("web", name, tsconfig.Extends); tsconfig.Extends != "" && !strings.HasPrefix(base, "web/"+name+"/") {
+				if !slices.ContainsFunc(strings.Split(readFile(t, dir, "Dockerfile"), "\n"), func(line string) bool {
+					return strings.HasPrefix(line, "COPY ") && !strings.Contains(line, "--from=") && slices.Contains(strings.Fields(line), base)
+				}) {
+					t.Errorf("Dockerfile does not copy %s, which web/%s/tsconfig.json extends", base, name)
 				}
 			}
 			if testing.Short() {
