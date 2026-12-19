@@ -91,20 +91,24 @@ func frontendAppFiles(name string) []string {
 	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
 }
 
-var frontendShared = []string{
-	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go",
-	"web/todo.css", "web/todos.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated",
-	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs",
-	".github/workflows/frontend-contract.yml",
+// frontendCore is installed with every SPA; frontendTodo only adds the Todo
+// example: its adapter, styles, generated SDK and contract workflow.
+var frontendCore = []string{
+	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/tsconfig.json",
+	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
 }
 
-// sharedFrontend returns the shared frontend files for an example. It is an
-// interim guard until the Todo-specific files are split out of frontendShared.
-func sharedFrontend(example string) []string {
-	if example != exampleNone {
-		return frontendShared
+var frontendTodo = []string{
+	"web/todo.css", "web/todos.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
+	"web/.lint/pagination.test.mjs", ".github/workflows/frontend-contract.yml",
+}
+
+// frontendFiles returns the shared frontend files for an example.
+func frontendFiles(example string) []string {
+	if example == exampleNone {
+		return frontendCore
 	}
-	return slices.DeleteFunc(slices.Clone(frontendShared), isTodoPath)
+	return slices.Concat(frontendCore, frontendTodo)
 }
 
 func isFrontendComponent(name string) bool {
@@ -143,6 +147,12 @@ var skeletonVariants = skeletonVariantMap(
 	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
 	"internal/service/service.go", "internal/transport/kafka/metrics.go",
 	"configs/consumer.yaml", "configs/worker.yaml", "openapi-ts.config.mjs", "Dockerfile", "Makefile", "README.md", ".gitlab-ci.yml",
+	"internal/server/spa.go", "internal/server/spa_test.go",
+	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+	"web/frontend/package.json", "web/frontend/package-lock.json", "web/frontend/index.html", "web/frontend/src/main.ts",
+	"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/src/main.tsx",
+	"web/frontend-vue/package.json", "web/frontend-vue/package-lock.json", "web/frontend-vue/index.html",
+	"web/frontend-vue/src/App.vue", "web/frontend-vue/src/main.ts",
 )
 
 // skeletonVariantMap maps each generated path to <path>.tmpl under
@@ -212,7 +222,7 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
 	}
 	if hasFrontend {
-		files = append(files, sharedFrontend(example)...)
+		files = append(files, frontendFiles(example)...)
 	}
 	return files
 }

@@ -37,57 +37,76 @@ func TestSkeletonBuilds(t *testing.T) {
 	}
 }
 
-// TestSkeletonHasNoTodo scans the whole generated tree except web/, which the
-// frontend skeleton work covers.
-func TestSkeletonHasNoTodo(t *testing.T) {
-	dir := newSkeleton(t)
+var frontendNames = []string{"frontend", "frontend-react", "frontend-vue"}
+
+// newFrontendSkeleton generates a none project with the given SPAs (all by
+// default). It is kept apart from skeletonComponents so the Go build tests do
+// not carry the web/ tree.
+func newFrontendSkeleton(t *testing.T, names ...string) string {
+	t.Helper()
+	if len(names) == 0 {
+		names = frontendNames
+	}
+	dir := filepath.Join(t.TempDir(), "skeleton")
+	if err := newProject(dir, "example.com/skeleton", append([]string{"rest"}, names...), "none"); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// todoMentions lists the paths under dir whose name or content mentions todo.
+func todoMentions(t *testing.T, dir string) []string {
+	t.Helper()
 	var found []string
-	for _, top := range []string{"."} {
-		err := filepath.WalkDir(filepath.Join(dir, top), func(name string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				if os.IsNotExist(err) {
-					return nil
-				}
-				return err
-			}
-			rel, _ := filepath.Rel(dir, name)
-			rel = filepath.ToSlash(rel)
-			if rel == "." {
-				return nil
-			}
-			if rel == "web" || strings.HasPrefix(rel, "web/") || rel == ".git" || strings.HasPrefix(rel, ".boilerplate.lock") {
-				if entry.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			for _, allowed := range allowTodoUnder {
-				if strings.Contains(rel, allowed) {
-					return nil
-				}
-			}
-			if strings.Contains(strings.ToLower(rel), "todo") {
-				found = append(found, rel+" (name)")
-				return nil
-			}
+	err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, name)
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if rel == ".git" || strings.HasPrefix(rel, ".boilerplate.lock") {
 			if entry.IsDir() {
-				return nil
-			}
-			content, err := os.ReadFile(name)
-			if err != nil {
-				return err
-			}
-			if strings.Contains(strings.ToLower(string(content)), "todo") {
-				found = append(found, rel)
+				return filepath.SkipDir
 			}
 			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
+		for _, allowed := range allowTodoUnder {
+			if strings.Contains(rel, allowed) {
+				return nil
+			}
+		}
+		if strings.Contains(strings.ToLower(rel), "todo") {
+			found = append(found, rel+" (name)")
+			return nil
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(strings.ToLower(string(content)), "todo") {
+			found = append(found, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(found) > 0 {
-		t.Fatalf("generated project still mentions todo:\n%s", strings.Join(found, "\n"))
+	return found
+}
+
+// TestSkeletonHasNoTodo scans the whole generated tree, web/ included (names,
+// contents and lock files), for the backend components and for every SPA.
+func TestSkeletonHasNoTodo(t *testing.T) {
+	for name, dir := range map[string]string{"backend": newSkeleton(t), "frontend": newFrontendSkeleton(t)} {
+		if found := todoMentions(t, dir); len(found) > 0 {
+			t.Errorf("%s skeleton still mentions todo:\n%s", name, strings.Join(found, "\n"))
+		}
 	}
 }
 
@@ -226,4 +245,98 @@ func TestSkeletonConfigsParse(t *testing.T) {
 	}
 	runIn(t, dir, "go", "mod", "tidy")
 	runIn(t, dir, "go", "test", "-count=1", "./internal/conf")
+}
+
+func readFile(t *testing.T, dir, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
+
+func TestFrontendSkeleton(t *testing.T) {
+	for _, name := range frontendNames {
+		t.Run(name, func(t *testing.T) {
+			dir := newFrontendSkeleton(t, name)
+			if found := todoMentions(t, dir); len(found) > 0 {
+				t.Fatalf("project mentions todo:\n%s", strings.Join(found, "\n"))
+			}
+			app := filepath.Join(dir, "web", name)
+			for _, file := range []string{"package.json", "package-lock.json", "index.html"} {
+				if _, err := os.Stat(filepath.Join(app, file)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if lock := readFile(t, dir, "web/"+name+"/package-lock.json"); !strings.Contains(lock, `"name": "`+name+`"`) {
+				t.Errorf("package-lock.json is not named %q", name)
+			}
+			err := filepath.WalkDir(filepath.Join(app, "src"), func(file string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				content, err := os.ReadFile(file)
+				if err != nil {
+					return err
+				}
+				for _, banned := range []string{"todos", "list-page", "fetch(", "clients/typescript"} {
+					if strings.Contains(string(content), banned) {
+						t.Errorf("%s mentions %q", file, banned)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(readFile(t, dir, "web/"+name+"/index.html"), "skeleton") {
+				t.Error("index.html does not show the project name")
+			}
+			for _, missing := range []string{"web/todos.ts", "web/list-page.ts", "web/todo.css", "clients/typescript/generated", ".github/workflows/frontend-contract.yml", "web/.lint/pagination.test.mjs"} {
+				if _, err := os.Stat(filepath.Join(dir, missing)); err == nil {
+					t.Errorf("%s must not exist in a none project", missing)
+				}
+			}
+			if strings.Contains(readFile(t, dir, "internal/server/spa.go"), "FRONTEND_TODO_API") {
+				t.Error("spa.go still reads FRONTEND_TODO_API")
+			}
+			compose := readFile(t, dir, "compose.boilerplate.yaml")
+			if strings.Contains(compose, "FRONTEND_TODO_API") || !strings.Contains(compose, "FRONTEND_API") {
+				t.Errorf("compose.boilerplate.yaml has the wrong frontend API variable:\n%s", compose)
+			}
+			// Every path the Dockerfile copies for this SPA must exist.
+			for _, line := range strings.Split(readFile(t, dir, "Dockerfile"), "\n") {
+				if !strings.HasPrefix(line, "COPY ") || strings.Contains(line, "--from=") {
+					continue
+				}
+				for _, field := range strings.Fields(line)[1:] {
+					if !strings.HasPrefix(field, "web/"+name+"/") && !strings.HasPrefix(field, "clients/") {
+						continue
+					}
+					if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(field, "*"))); err != nil && !strings.Contains(field, "*") {
+						t.Errorf("Dockerfile copies %s, which does not exist", field)
+					}
+				}
+			}
+			if testing.Short() {
+				t.Skip("npm needs the network")
+			}
+			runIn(t, dir, "npm", "--prefix", "web/"+name, "ci", "--no-audit", "--no-fund")
+			runIn(t, dir, "npm", "--prefix", "web/"+name, "run", "build")
+			if _, err := os.Stat(filepath.Join(app, "dist", "index.html")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestFrontendSkeletonLint(t *testing.T) {
+	if testing.Short() {
+		t.Skip("npm needs the network")
+	}
+	dir := newFrontendSkeleton(t)
+	runIn(t, dir, "npm", "--prefix", "web/.lint", "ci", "--no-audit", "--no-fund")
+	runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
+	runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
 }

@@ -273,8 +273,9 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	}
 	if slices.ContainsFunc(added, isFrontendComponent) {
 		// Keep shared frontend files that the project already owns.
-		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(frontendShared, name) })
-		for _, name := range sharedFrontend(state.Example) {
+		shared := frontendFiles(state.Example)
+		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(shared, name) })
+		for _, name := range shared {
 			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
 				paths = append(paths, name)
 			} else if err != nil {

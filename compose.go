@@ -176,8 +176,8 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	}
 	if skeleton {
 		prefix := envPrefix(module)
-		// FRONTEND_TODO_API belongs to the Todo SPA, which the skeleton does not ship.
-		rename := strings.NewReplacer("FRONTEND_TODO_API", "FRONTEND_TODO_API", "TODO_", prefix+"_", "todo", strings.ToLower(prefix))
+		// The Todo SPA's FRONTEND_TODO_API becomes the neutral FRONTEND_API.
+		rename := strings.NewReplacer("FRONTEND_TODO_API", "FRONTEND_API", "TODO_", prefix+"_", "todo", strings.ToLower(prefix))
 		return []byte(rename.Replace(out.String())), nil
 	}
 	return out.Bytes(), nil
