@@ -83,6 +83,11 @@ Follow the layering contract in `AGENTS.md` and `CLAUDE.md` when present.
    `internal/server/`.
 5. Run `make all`.
 
+Each injector in `cmd/server/components/` already pulls in the three
+`ProviderSet`s. Run `make lint-arch` (go-arch-lint, `.go-arch-lint.yml`) to
+check layer imports; `go test ./internal/archtest/` checks repo constructors,
+context flow and provider sets, and CI runs both.
+
 ## OAuth2 for REST and gRPC
 
 Select the `oauth2` component when creating a project or run

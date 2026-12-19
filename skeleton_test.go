@@ -427,3 +427,34 @@ func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 		})
 	}
 }
+
+// TestSkeletonWiresProviderSets keeps the none skeleton aligned with its
+// README and CLAUDE.md step 4: each layer declares a ProviderSet and every
+// injector pulls the sets in, so new constructors are wired in one place.
+func TestSkeletonWiresProviderSets(t *testing.T) {
+	dir := newSkeleton(t)
+	for _, layer := range []string{"biz", "data", "service"} {
+		entries, err := os.ReadDir(filepath.Join(dir, "internal", layer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		declared := false
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") &&
+				strings.Contains(readFile(t, dir, filepath.Join("internal", layer, e.Name())), "var ProviderSet = wire.NewSet(") {
+				declared = true
+			}
+		}
+		if !declared {
+			t.Errorf("internal/%s declares no ProviderSet", layer)
+		}
+	}
+	for _, c := range []string{"rest", "grpc", "consumer", "worker"} {
+		wireGo := readFile(t, dir, filepath.Join("cmd", "server", "components", c, "wire.go"))
+		for _, set := range []string{"data.ProviderSet", "biz.ProviderSet", "service.ProviderSet"} {
+			if !strings.Contains(wireGo, set) {
+				t.Errorf("%s/wire.go does not reference %s", c, set)
+			}
+		}
+	}
+}
