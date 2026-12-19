@@ -133,7 +133,7 @@ var base = []string{
 	".gitignore", ".dockerignore", "LICENSE", "README.md", "Dockerfile", "Makefile",
 	".gitlab-ci.yml", ".go-arch-lint.yml", "internal/archtest",
 	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
-	"cmd/server/main.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
+	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
@@ -157,11 +157,12 @@ var noneSharedFiles = []string{
 	"internal/observability/operation.go", "internal/service/service.go",
 }
 
-// todoAPITests are the Todo example's API tests that need more than one
-// component: the Todo scope table needs oauth2 and the transport it guards, and
-// the trace test runs SyncTodos over gRPC into the outbox. baseDir holds
-// fake-service versions of the same files that no project receives.
-func todoAPITests(names []string) []string {
+// apiTests are the API tests that need more than one component: the OAuth2
+// scope tables need oauth2 and the transport they guard, and the trace test
+// needs grpc. baseDir holds fake-service versions that example "none" receives;
+// the Todo overlay replaces them with the Todo scope table and a trace test
+// that runs SyncTodos over gRPC into the outbox.
+func apiTests(names []string) []string {
 	var files []string
 	if slices.Contains(names, "grpc") {
 		files = append(files, "cmd/server/grpc_trace_test.go")
@@ -214,8 +215,8 @@ func sourcePaths(names []string, example string) []string {
 	if hasTodo && withTodo {
 		files = append(files, todo...)
 		files = append(files, todoMigrationFiles...)
-		files = append(files, todoAPITests(names)...)
 	}
+	files = append(files, apiTests(names)...)
 	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
 		files = append(files, oauth2DisabledSource)
 	}
