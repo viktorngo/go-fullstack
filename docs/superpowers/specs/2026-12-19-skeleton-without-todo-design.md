@@ -93,8 +93,9 @@ hưởng.
   - **`go-arch-lint`** ([fe3dback/go-arch-lint](https://github.com/fe3dback/go-arch-lint))
     lo đồ thị import giữa `biz`, `data`, `service`, `server`, `cmd` và luật vendor
     (ví dụ `biz` không import `ent`; `database/sql` là thư viện chuẩn nên tool luôn cho phép, luật này do `archtest` giữ). Luật nằm trong
-    `.go-arch-lint.yml` ở gốc dự án sinh ra. Tool được khai báo bằng `tool`
-    directive trong `go.mod` để không cần bước cài riêng. Các file sinh ra
+    `.go-arch-lint.yml` ở gốc dự án sinh ra. Tool được chạy bằng
+    `go run github.com/fe3dback/go-arch-lint@v1.19.3 check` (không dùng `tool`
+    directive vì spike cho thấy nó kéo 41 dòng indirect vào `go.mod`). Các file sinh ra
     (`ent`, `*.pb.go`, `wire_gen.go`) bị loại khỏi phạm vi quét. Chạy trong CI
     (job riêng hoặc trong `go-check`). Việc gắn vào hook do builder thiết kế, vì
     `commit-gate.sh` làm việc trên snapshot của staged tree còn tool cần working
