@@ -340,7 +340,6 @@ const configProbe = `package conf_test
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/go-kratos/kratos/v3/config"
