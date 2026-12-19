@@ -340,3 +340,90 @@ func TestFrontendSkeletonLint(t *testing.T) {
 	runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
 	runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
 }
+
+// archLint is the pinned go-arch-lint the generated Makefile and CI run.
+const archLint = "github.com/fe3dback/go-arch-lint@v1.19.3"
+
+// archLintCheck runs the pinned go-arch-lint in dir.
+func archLintCheck(t *testing.T, dir string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("go", "run", archLint, "check", "--output-color=false")
+	cmd.Dir = dir
+	output, err := cmd.CombinedOutput()
+	return string(output), err
+}
+
+// TestArchLintFailsOnBadImport proves .go-arch-lint.yml catches biz importing
+// data in a generated project, and that the project is clean without it.
+func TestArchLintFailsOnBadImport(t *testing.T) {
+	if testing.Short() {
+		t.Skip("go run downloads go-arch-lint")
+	}
+	dir := newSkeleton(t)
+	bad := filepath.Join(dir, "internal", "biz", "arch_bad.go")
+	if err := os.WriteFile(bad, []byte("package biz\n\nimport _ \"example.com/skeleton/internal/data\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	output, err := archLintCheck(t, dir)
+	if err == nil || !strings.Contains(output, "shouldn't depend on example.com/skeleton/internal/data") {
+		t.Fatalf("go-arch-lint accepted biz importing data: %v\n%s", err, output)
+	}
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := archLintCheck(t, dir); err != nil {
+		t.Fatalf("go-arch-lint rejected the generated project: %v\n%s", err, output)
+	}
+}
+
+// TestSkeletonArchtestFailsOnConcreteRepo proves the generated archtest
+// rejects a repo constructor that returns its concrete type.
+func TestSkeletonArchtestFailsOnConcreteRepo(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go test in a generated project")
+	}
+	dir := newSkeleton(t)
+	repo := "package data\n\ntype NoteRepo struct{ data *Data }\n\nfunc NewNoteRepo(d *Data) *NoteRepo { return &NoteRepo{data: d} }\n"
+	if err := os.WriteFile(filepath.Join(dir, "internal", "data", "note.go"), []byte(repo), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "-count=1", "-run", "TestRepoConstructorsReturnBizInterface", "./internal/archtest/")
+	cmd.Dir = dir
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "NewNoteRepo") {
+		t.Fatalf("archtest accepted a concrete repo: %v\n%s", err, output)
+	}
+}
+
+// TestArchLintCleanOnGeneratedProjects runs both guards on example none and
+// todo projects, including ones with only some components.
+func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
+	if testing.Short() {
+		t.Skip("go run downloads go-arch-lint")
+	}
+	full := []string{"rest", "grpc", "consumer", "worker", "cronjob", "oauth2"}
+	for _, tc := range []struct {
+		name, example string
+		names         []string
+	}{
+		{"none", exampleNone, full},
+		{"todo", exampleTodo, full},
+		{"none-cronjob", exampleNone, []string{"cronjob"}},
+		{"none-frontend", exampleNone, []string{"frontend"}},
+		{"todo-rest", exampleTodo, []string{"rest"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "proj")
+			if err := newProject(dir, "example.com/proj", tc.names, tc.example); err != nil {
+				t.Fatal(err)
+			}
+			if output, err := archLintCheck(t, dir); err != nil || !strings.Contains(output, "OK - No warnings found") {
+				t.Fatalf("go-arch-lint: %v\n%s", err, output)
+			}
+			output := runIn(t, dir, "go", "test", "-count=1", "-v", "./internal/archtest/")
+			if !strings.Contains(output, "scanned") {
+				t.Errorf("archtest does not log the files it scanned:\n%s", output)
+			}
+		})
+	}
+}

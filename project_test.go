@@ -30,7 +30,7 @@ func TestRenderGitLabCI(t *testing.T) {
 	if err := yaml.Unmarshal(files[".gitlab-ci.yml"], &pipeline); err != nil {
 		t.Fatal(err)
 	}
-	for _, job := range []string{"go-check", "mysql-outbox", "frontend-check"} {
+	for _, job := range []string{"go-check", "arch-lint", "mysql-outbox", "frontend-check"} {
 		if len(pipeline[job].Script) == 0 {
 			t.Errorf("generated .gitlab-ci.yml has no script for %s", job)
 		}

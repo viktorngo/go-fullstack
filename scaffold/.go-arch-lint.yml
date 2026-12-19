@@ -1,0 +1,73 @@
+# Import rules between the layers of this service. Run them with
+# `make lint-arch` (CI runs the same pinned command). The rules follow the
+# layering contract: service speaks DTO <-> DO, biz owns the DO, data owns
+# the PO. internal/archtest (`go test ./...`) holds the rules this tool cannot
+# express, such as "biz uses api/... only for error reasons" and the
+# database/sql ban in biz (the tool always allows the standard library).
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+  deepScan: true
+  # A project holds only the components it was generated with, so some
+  # directories below may not exist yet.
+  ignoreNotFoundComponents: true
+
+# excludeFiles matches absolute paths, so each pattern starts with ^.*
+excludeFiles:
+  - '^.*\.pb\.go$'
+  - '^.*_grpc\.pb\.go$'
+  - '^.*_http\.pb\.go$'
+  - '^.*wire_gen\.go$'
+  - '^.*_test\.go$'
+  - '^.*/internal/data/ent/.*$'
+  - '^.*/testdata/.*$'
+
+components:
+  root:          { in: . }
+  api:           { in: api/** }
+  biz:           { in: internal/biz/** }
+  data:          { in: internal/data }
+  ent:           { in: internal/data/ent/** }
+  service:       { in: internal/service/** }
+  server:        { in: internal/server/** }
+  transport:     { in: internal/transport/** }
+  observability: { in: internal/observability/** }
+  conf:          { in: internal/conf/** }
+  cmd:           { in: cmd/** }
+
+commonComponents: [conf]
+
+# Third-party code biz may use. Storage clients and drivers (entgo.io/ent,
+# database drivers, Kafka, Temporal) are not listed, so biz cannot import
+# them. Add a vendor here only when it carries no storage or transport.
+vendors:
+  kratos: { in: github.com/go-kratos/kratos/** }
+  wire:   { in: github.com/google/wire }
+  uuid:   { in: github.com/google/uuid }
+  aip:    { in: go.einride.tech/aip/** }
+  otel:   { in: go.opentelemetry.io/otel/** }
+
+deps:
+  biz:
+    # api only for the error reason enums; internal/archtest checks the symbols.
+    mayDependOn: [api]
+    canUse: [kratos, wire, uuid, aip, otel]
+  data:
+    # api only for the event publisher, which builds the topic record.
+    mayDependOn: [biz, ent, api]
+    anyVendorDeps: true
+  service:
+    mayDependOn: [biz, api, transport]
+    anyVendorDeps: true
+  server:
+    mayDependOn: [root, api, biz, service, transport, observability]
+    anyVendorDeps: true
+  transport:
+    mayDependOn: [observability]
+    anyVendorDeps: true
+  observability:
+    anyVendorDeps: true
+  cmd:
+    anyProjectDeps: true
+    anyVendorDeps: true

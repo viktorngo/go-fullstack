@@ -1,4 +1,4 @@
-.PHONY: config api build generate all test
+.PHONY: config api build generate all test lint-arch
 
 config:
 	buf generate --template buf.gen.config.yaml
@@ -41,3 +41,7 @@ all: config
 
 test:
 	go test ./...
+
+# Check the import rules in .go-arch-lint.yml.
+lint-arch:
+	go run github.com/fe3dback/go-arch-lint@v1.19.3 check
