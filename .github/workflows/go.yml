@@ -49,6 +49,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go
 
+      - name: Install Buf
+        # newProject runs `make config` (buf generate); tests and the harness
+        # check below generate projects. Version matches docs/cli.md.
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - name: Get dependencies
         run: |
           go get -v -t -d ./...
@@ -76,6 +83,13 @@ jobs:
         uses: actions/setup-go@v5.0.0
         with:
           go-version-file: go.mod
+
+      - name: Install Buf
+        # newProject runs `make config` (buf generate); tests and the harness
+        # check below generate projects. Version matches docs/cli.md.
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Check the examples against the Todo source
         run: go run ./scripts harness_examples --check
