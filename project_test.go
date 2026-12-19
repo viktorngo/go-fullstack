@@ -865,3 +865,58 @@ func TestManifestVersionByExample(t *testing.T) {
 		}
 	}
 }
+
+// TestAddOnTodoProjectMatchesNew adds components to a todo project and expects
+// the same tree a todo project created with them has: add must take the Todo
+// forms from the overlay, not the Todo-free root files.
+func TestAddOnTodoProjectMatchesNew(t *testing.T) {
+	temp := t.TempDir()
+	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
+	if err := newProject(added, "example.com/service", []string{"rest"}, exampleTodo); err != nil {
+		t.Fatal(err)
+	}
+	if err := newProject(created, "example.com/service", []string{"rest", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if _, err := addComponents(root, []string{"grpc", "consumer", "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	read := func(dir string) map[string][]byte {
+		files := map[string][]byte{}
+		err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(dir, name)
+			if err != nil || rel == manifestName {
+				return err
+			}
+			files[filepath.ToSlash(rel)], err = os.ReadFile(name)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	got, want := read(added), read(created)
+	for name, content := range want {
+		if !bytes.Equal(got[name], content) {
+			t.Errorf("%s differs between add and new", name)
+		}
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("add wrote %s, which new does not", name)
+		}
+	}
+	// The overlay's Todo wiring must be what add installed.
+	if !bytes.Contains(got["internal/server/kafka.go"], []byte("todoEvents.HandleTodoEvent")) {
+		t.Error("add installed the Todo-free kafka.go in a todo project")
+	}
+}
