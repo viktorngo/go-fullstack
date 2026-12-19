@@ -17,6 +17,7 @@ openapi.yaml       linguist-generated=true
 clients/typescript/generated/** linguist-generated=true
 scaffold/examples/todo/clients/typescript/generated/** linguist-generated=true
 scaffold/examples/todo/internal/data/ent/** linguist-generated=true
+scaffold/examples/todo/**/wire_gen.go.tmpl linguist-generated=true
 *.pb.go.tmpl       linguist-generated=true
 
 # Binaries.
