@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -121,30 +122,74 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	}
 }
 
+// rootTreeDirs are the root directories that make up the Todo-free skeleton
+// (or, for deploy/, sit next to it) and must not mention todo.
+var rootTreeDirs = []string{"api", "cmd", "internal", "web", "configs", "clients", "deploy"}
+
+// rootTodoExempt lists the tracked root files allowed to mention todo. All are
+// operations demos that still describe the Todo stack (Kubernetes manifests
+// and rollout check, Prometheus/Grafana provisioning, alerts and dashboard).
+// They are never rendered into a project and are out of scope of the overlay
+// split; README.md, "Dormant demo entry points", lists them. Never add Go
+// code or a template source here: move it to todoOverlayDir instead.
+var rootTodoExempt = []string{
+	"deploy/kubernetes/README.md",
+	"deploy/kubernetes/STAGING-CHECKLIST.md",
+	"deploy/kubernetes/app/api.yaml",
+	"deploy/kubernetes/app/config.yaml",
+	"deploy/kubernetes/app/kustomization.yaml",
+	"deploy/kubernetes/app/worker.yaml",
+	"deploy/kubernetes/deploy.sh",
+	"deploy/kubernetes/migration-job.yaml",
+	"deploy/kubernetes/rollout-probe.py",
+	"deploy/kubernetes/verify-rollout.sh",
+	"deploy/observability/alerts.test.yaml",
+	"deploy/observability/alerts.yaml",
+	"deploy/observability/dashboards/todo.json",
+	"deploy/observability/prometheus.yaml",
+	"deploy/observability/provisioning.yaml",
+}
+
 // TestRootTreeHasNoTodo guards the root half of the overlay split: the root
-// template files are the Todo-free skeleton, and every Todo file lives under
-// todoOverlayDir. It scans the embedded root tree rather than a generated
-// project, so a Todo file added to the root fails even when no component
-// selects it.
+// tree is the Todo-free skeleton, and every Todo file lives under
+// todoOverlayDir. It scans the tracked files (git ls-files) of rootTreeDirs
+// rather than a generated project, so a Todo file added to the root fails
+// even when no component selects it or the embed list misses it.
 func TestRootTreeHasNoTodo(t *testing.T) {
-	var found []string
-	for _, dir := range []string{"api", "cmd", "internal", "web", "clients"} {
-		err := fs.WalkDir(templateFiles, dir, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			content, err := templateFiles.ReadFile(name)
-			if strings.Contains(strings.ToLower(name), "todo") || bytes.Contains(bytes.ToLower(content), []byte("todo")) {
-				found = append(found, name)
-			}
-			return err
-		})
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	cmd := exec.Command(git, append([]string{"ls-files", "-z", "--"}, rootTreeDirs...)...)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Skipf("not a git checkout: %v", err)
+	}
+	var found, staleExempt []string
+	for _, name := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if name == "" {
+			continue
+		}
+		content, err := os.ReadFile(filepath.FromSlash(name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // deleted in the working tree, not yet staged
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
+		mentions := strings.Contains(strings.ToLower(name), "todo") || bytes.Contains(bytes.ToLower(content), []byte("todo"))
+		switch exempt := slices.Contains(rootTodoExempt, name); {
+		case mentions && !exempt:
+			found = append(found, name)
+		case !mentions && exempt:
+			staleExempt = append(staleExempt, name)
+		}
 	}
 	if len(found) > 0 {
-		t.Errorf("root template files mention todo; move them to %s:\n%s", todoOverlayDir, strings.Join(found, "\n"))
+		t.Errorf("root files mention todo; move them to %s:\n%s", todoOverlayDir, strings.Join(found, "\n"))
+	}
+	if len(staleExempt) > 0 {
+		t.Errorf("rootTodoExempt lists files that no longer mention todo; drop them:\n%s", strings.Join(staleExempt, "\n"))
 	}
 }
 
@@ -295,6 +340,7 @@ const configProbe = `package conf_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/go-kratos/kratos/v3/config"
