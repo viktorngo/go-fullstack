@@ -1,10 +1,11 @@
 # Add a resource
 
-Follow the layering contract in `kratos-ddd.md` next to this guide and in the
-"Layering contract" section of the project's `README.md`. This guide walks through the add-a-resource checklist using a worked
-example, `Todo`. The example files are plain text (`.go.txt`) so they are never
-compiled or linted; the module path is `example.com/your-module`. Copy the
-shape, rename `Todo` to your resource, and set your own module path. The
+Follow the layering contract in `kratos-ddd.md` next to this guide; a project
+created without `--example` repeats it in the "Layering contract" section of
+`README.md`. This guide walks through the add-a-resource checklist using a
+worked example, `Todo`. The example files are plain text (`.go.txt`) so they
+are never compiled or linted; the module path is `example.com/your-module`.
+Copy the shape, rename `Todo` to your resource, and set your own module path. The
 examples mirror the real Todo source of the scaffold and are kept in sync by a
 drift check, so treat them as current.
 
