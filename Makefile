@@ -33,7 +33,7 @@ lint-frontend:
 	npm --prefix web/.lint run lint
 
 .PHONY: frontend frontend-react frontend-vue
-# Build the selected Todo SPA into web/<mode>/dist
+# Build the selected SPA into web/<mode>/dist
 frontend frontend-react frontend-vue:
 	npm --prefix web/$@ ci
 	npm --prefix web/$@ run build
@@ -42,6 +42,14 @@ frontend frontend-react frontend-vue:
 # Regenerate the Todo reference examples shipped in the agent harness
 harness-examples:
 	go run ./scripts harness_examples
+
+.PHONY: example-todo
+# Materialize the Todo example project into DIR (must not exist; default: a new temp dir)
+example-todo:
+	@dir="$(DIR)"; \
+		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/todo"; fi; \
+		go run ./scripts example_todo materialize "$$dir" && \
+		printf '\nTodo project: %s\nEdit it there, then copy changes back into scaffold/examples/todo (Go files as .go.tmpl).\n' "$$dir"
 
 .PHONY: build
 # build
@@ -77,6 +85,11 @@ smoke-boilerplate:
 .PHONY: smoke-observability
 # Start the observability stack, run the smoke suite, and open Grafana
 smoke-observability:
+	@# Dormant: the suite (tag observability_e2e) lives only in the Todo overlay
+	@# and is rendered into no project. See README.md, "Dormant demo entry points".
+	@test -f internal/observability/compose_test.go || { \
+		echo 'smoke-observability is dormant: its tests live in scaffold/examples/todo/internal/observability/compose_*_test.go.tmpl and no project renders them yet.' >&2; \
+		exit 1; }
 	docker compose -f compose.yaml up -d --wait --no-recreate
 	@set -e; \
 		http_addr=$$(docker compose -f compose.yaml port api 8000); \

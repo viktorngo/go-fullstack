@@ -49,7 +49,7 @@ database must exist. On an empty database the baseline creates both tables.
 
 ### Adopt an existing database
 
-Compare `SHOW CREATE TABLE` output with the [baseline SQL](../migrations)
+Compare `SHOW CREATE TABLE` output with the [baseline SQL](../../scaffold/examples/todo/deploy/migrations)
 before the first Atlas deploy. If the schema matches both `001` and `002`,
 pass `002` as the fourth argument to `deploy.sh`. If it matches `001` and has
 only `todos`, pass `001` so the Job creates `todo_outbox`. Resolve any schema
