@@ -97,9 +97,12 @@ hưởng.
     `go run github.com/fe3dback/go-arch-lint@v1.19.3 check` (không dùng `tool`
     directive vì spike cho thấy nó kéo 41 dòng indirect vào `go.mod`). Các file sinh ra
     (`ent`, `*.pb.go`, `wire_gen.go`) bị loại khỏi phạm vi quét. Chạy trong CI
-    (job riêng hoặc trong `go-check`). Việc gắn vào hook do builder thiết kế, vì
-    `commit-gate.sh` làm việc trên snapshot của staged tree còn tool cần working
-    tree.
+    (job `arch-lint`) và bằng `make lint-arch`. **Đã chọn (Task 6):** không gắn
+    `go-arch-lint` vào hook, vì `commit-gate.sh` làm việc trên snapshot của staged
+    tree còn tool cần working tree. Hook vẫn chạy `go test -count=1 ./...` và
+    `go vet ./...` trên snapshot cho mỗi module có file Go được stage (trừ khi dự
+    án cấu hình `project-check` riêng), nên `archtest` chạy theo trong hook;
+    `go-arch-lint` chỉ chạy trong CI và `make lint-arch`.
   - **`internal/archtest/`** (thu nhỏ từ
     `evals/project-implementer/boundaries_test.go`) chỉ giữ những gì
     `go-arch-lint` không biểu diễn được, chạy bởi `go test ./...`. Cụ thể là luật
