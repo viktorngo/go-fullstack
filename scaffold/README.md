@@ -126,6 +126,7 @@ checks for its source branch to avoid duplicate runs.
 | Job | When it runs | Checks |
 | --- | --- | --- |
 | `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
+| `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of each installed SPA |
 | `mysql-outbox` | `consumer` is installed | Outbox integration test against a disposable MySQL 8.4 instance |
 
@@ -250,6 +251,12 @@ Use the REST service URL as `FRONTEND_TODO_API` when it runs on the same
 Docker network. A Docker build without a target uses the project's default mode.
 
 With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewTodoServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `todoServiceListTodos`.
+
+Run `make lint-arch` to check the layer import rules in `.go-arch-lint.yml`
+with go-arch-lint, and `go test ./internal/archtest/` for the rules the tool
+cannot express, such as `biz` using `api/...` only for error reasons, repo
+constructors returning `biz` interfaces and no `context.Background()` in
+`service`, `biz` or `data`. CI runs both.
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.
 
