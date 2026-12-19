@@ -10,7 +10,15 @@ import (
 	"testing"
 )
 
-var allowTodoUnder = []string{"references/examples/", "references/add-a-resource.md"}
+// allowTodoUnder is the only place a generated project may mention todo: the
+// harness reference examples and the guide that points at them. Matching is by
+// path prefix from the project root, so the same names elsewhere do not count.
+var allowTodoUnder = []string{
+	".claude/agent-harness/references/examples/",
+	".claude/agent-harness/references/add-a-resource.md",
+	".agents/references/examples/",
+	".agents/references/add-a-resource.md",
+}
 
 var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob", "oauth2"}
 
@@ -74,7 +82,7 @@ func todoMentions(t *testing.T, dir string) []string {
 			return nil
 		}
 		for _, allowed := range allowTodoUnder {
-			if strings.Contains(rel, allowed) {
+			if strings.HasPrefix(rel, allowed) {
 				return nil
 			}
 		}
@@ -106,6 +114,75 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	for name, dir := range map[string]string{"backend": newSkeleton(t), "frontend": newFrontendSkeleton(t)} {
 		if found := todoMentions(t, dir); len(found) > 0 {
 			t.Errorf("%s skeleton still mentions todo:\n%s", name, strings.Join(found, "\n"))
+		}
+	}
+}
+
+// TestTodoExemptionIsLimitedToHarnessExamples proves the scan exempts only the
+// harness examples and guide: a todo mention anywhere else, including look-alike
+// paths and other harness files, is still reported.
+func TestTodoExemptionIsLimitedToHarnessExamples(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel string) {
+		t.Helper()
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("a Todo mention"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, rel := range []string{
+		".claude/agent-harness/references/examples/todo/internal/biz/todo.go.txt",
+		".claude/agent-harness/references/add-a-resource.md",
+		".agents/references/examples/todo/api/todo/v1/todo.proto",
+		".agents/references/add-a-resource.md",
+	} {
+		write(rel)
+	}
+	if found := todoMentions(t, dir); len(found) != 0 {
+		t.Fatalf("exempt paths were reported: %v", found)
+	}
+	for _, rel := range []string{
+		".claude/agent-harness/references/kratos-ddd.md",
+		".claude/agent-harness/skills/project-change/SKILL.md",
+		".agents/references/testing.md",
+		".agents/skills/project-plan/SKILL.md",
+		"internal/references/examples/notes.md",
+		"docs/references/add-a-resource.md",
+		".agents/references/other/add-a-resource.md",
+	} {
+		sub := t.TempDir()
+		path := filepath.Join(sub, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("a Todo mention"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if found := todoMentions(t, sub); len(found) != 1 {
+			t.Errorf("%s: want exactly one mention reported, got %v", rel, found)
+		}
+	}
+}
+
+// TestHarnessExamplesShipInEveryProject proves the none skeleton receives the
+// Todo reference examples (they live in the harness, which is in base).
+func TestHarnessExamplesShipInEveryProject(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "p")
+	components := append([]string{"agent-harness-claude-code", "agent-harness-codex"}, skeletonComponents...)
+	if err := newProject(dir, "example.com/skeleton", components, "none"); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{
+		".claude/agent-harness/references/examples/todo/internal/biz/todo.go.txt",
+		".claude/agent-harness/references/add-a-resource.md",
+		".agents/references/examples/todo/internal/service/todo.go.txt",
+		".agents/references/add-a-resource.md",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("none project is missing %s: %v", rel, err)
 		}
 	}
 }

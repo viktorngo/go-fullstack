@@ -34,6 +34,11 @@ frontend frontend-react frontend-vue:
 	npm --prefix web/$@ ci
 	npm --prefix web/$@ run build
 
+.PHONY: harness-examples
+# Regenerate the Todo reference examples shipped in the agent harness
+harness-examples:
+	go run ./scripts harness_examples
+
 .PHONY: build
 # build
 build:

@@ -64,3 +64,38 @@ jobs:
         env:
           TODO_OUTBOX_TEST_MYSQL_DSN: todo:todo-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/todo_test?parseTime=true&timeout=5s
         run: go test -v ./...
+
+  harness-examples-check:
+    name: Harness examples
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Check the examples against the Todo source
+        run: go run ./scripts harness_examples --check
+
+      - name: Compare the examples with a generated Todo project
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/go-fullstack" .
+          project="$RUNNER_TEMP/todo-project"
+          "$RUNNER_TEMP/go-fullstack" new "$project" --module example.com/ci-check --example todo \
+            --components rest,grpc,consumer,worker,agent-harness-claude-code,agent-harness-codex
+          for refs in .claude/agent-harness/references .agents/references; do
+            examples="$project/$refs/examples/todo"
+            # Reverse the rendering: .go.txt -> .go and the placeholder module
+            # -> the generated project's module, then diff with the real files.
+            while IFS= read -r -d '' file; do
+              rel="${file#"$examples"/}"
+              real="$project/${rel%.txt}"
+              case "$rel" in *.go.txt) ;; *) real="$project/$rel" ;; esac
+              sed 's#example.com/your-module#example.com/ci-check#g' "$file" | diff -u "$real" - \
+                || { echo "::error::$refs/examples/todo/$rel differs from the generated project"; exit 1; }
+            done < <(find "$examples" -type f -print0)
+          done

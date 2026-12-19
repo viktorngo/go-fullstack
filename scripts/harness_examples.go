@@ -1,0 +1,221 @@
+// Command harness_examples renders the Todo reference examples shipped in the
+// agent harness from the real Todo source, and checks they have not drifted.
+//
+//	go run ./scripts harness_examples          # regenerate
+//	go run ./scripts harness_examples --check  # exit 1 on drift
+//
+// The scripts directory belongs to the template repository only: it is not in
+// template.go's embed list, so generated projects never receive it.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const (
+	templateModule = "github.com/viktorngo/go-fullstack"
+	exampleModule  = "example.com/your-module"
+	exampleDir     = "examples/todo"
+)
+
+// harnessReferenceDirs are the references/ directories of the two harness
+// roots (Claude Code and Codex); both receive identical examples.
+var harnessReferenceDirs = []string{
+	"scaffold/agent-harness/.claude/agent-harness/references",
+	"scaffold/agent-harness/.agents/references",
+}
+
+// exampleSources is an explicit list; never glob, so adding a Todo file to the
+// examples is a deliberate act.
+func exampleSources() []string {
+	return []string{
+		"api/todo/v1/todo.proto",
+		"api/todo/v1/error_reason.proto",
+		"internal/biz/todo.go",
+		"internal/biz/todo_event.go",
+		"internal/biz/todo_event_test.go",
+		"internal/data/todo.go",
+		"internal/data/todo_event.go",
+		"internal/data/todo_reminder.go",
+		"internal/data/todo_test.go",
+		"internal/service/todo.go",
+		"internal/service/todo_event.go",
+		"internal/service/todo_workflow.go",
+		"internal/service/todo_test.go",
+	}
+}
+
+// renderExample maps a source path and content to the example target (relative
+// to the examples/todo directory) and its content.
+func renderExample(name string, content []byte) (string, []byte) {
+	target := name
+	if strings.HasSuffix(name, ".go") {
+		target += ".txt"
+	}
+	return target, bytes.ReplaceAll(content, []byte(templateModule), []byte(exampleModule))
+}
+
+// checkSourcesExist fails when a listed source is missing under root.
+func checkSourcesExist(root string) error {
+	for _, name := range exampleSources() {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			return fmt.Errorf("example source %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// render returns the expected examples as a map of target -> content.
+func render(root string) (map[string][]byte, error) {
+	if err := checkSourcesExist(root); err != nil {
+		return nil, err
+	}
+	out := map[string][]byte{}
+	for _, name := range exampleSources() {
+		content, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			return nil, err
+		}
+		target, rendered := renderExample(name, content)
+		out[target] = rendered
+	}
+	return out, nil
+}
+
+func generate(root string, stdout io.Writer) error {
+	want, err := render(root)
+	if err != nil {
+		return err
+	}
+	for _, ref := range harnessReferenceDirs {
+		dir := filepath.Join(root, ref, exampleDir)
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		for target, content := range want {
+			path := filepath.Join(dir, target)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(path, content, 0o644); err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(stdout, "wrote %d examples to %s\n", len(want), filepath.ToSlash(filepath.Join(ref, exampleDir)))
+	}
+	return nil
+}
+
+// drift lists every example file that is missing, stale or unexpected.
+func drift(root string) ([]string, error) {
+	want, err := render(root)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, ref := range harnessReferenceDirs {
+		dir := filepath.Join(root, ref, exampleDir)
+		have := map[string]bool{}
+		walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				if os.IsNotExist(err) {
+					return nil
+				}
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, path)
+			rel = filepath.ToSlash(rel)
+			have[rel] = true
+			label := filepath.ToSlash(filepath.Join(ref, exampleDir, rel))
+			expected, ok := want[rel]
+			if !ok {
+				problems = append(problems, label+" (unexpected file)")
+				return nil
+			}
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(content, expected) {
+				problems = append(problems, label+" (differs from source)")
+			}
+			return nil
+		})
+		if walkErr != nil {
+			return nil, walkErr
+		}
+		for target := range want {
+			if !have[target] {
+				problems = append(problems, filepath.ToSlash(filepath.Join(ref, exampleDir, target))+" (missing)")
+			}
+		}
+	}
+	slices.Sort(problems)
+	return problems, nil
+}
+
+var referencePathRE = regexp.MustCompile("`(examples/[^`\\s]+)`")
+
+// missingReferences returns the `examples/...` paths in md that do not exist
+// relative to refDir.
+func missingReferences(md []byte, refDir string) []string {
+	var missing []string
+	for _, match := range referencePathRE.FindAllSubmatch(md, -1) {
+		path := string(match[1])
+		if _, err := os.Stat(filepath.Join(refDir, path)); err != nil {
+			missing = append(missing, path)
+		}
+	}
+	return missing
+}
+
+// run executes the command against root and returns the exit code.
+func run(root string, args []string, stdout io.Writer) int {
+	if len(args) == 0 || args[0] != "harness_examples" {
+		fmt.Fprintln(stdout, "usage: go run ./scripts harness_examples [--check]")
+		return 2
+	}
+	check := false
+	for _, arg := range args[1:] {
+		if arg != "--check" {
+			fmt.Fprintf(stdout, "unknown argument %q\n", arg)
+			return 2
+		}
+		check = true
+	}
+	if check {
+		problems, err := drift(root)
+		if err != nil {
+			fmt.Fprintln(stdout, err)
+			return 1
+		}
+		if len(problems) > 0 {
+			fmt.Fprintln(stdout, "harness examples drifted from the Todo source; run `make harness-examples`:")
+			for _, problem := range problems {
+				fmt.Fprintln(stdout, "  "+problem)
+			}
+			return 1
+		}
+		return 0
+	}
+	if err := generate(root, stdout); err != nil {
+		fmt.Fprintln(stdout, err)
+		return 1
+	}
+	return 0
+}
+
+func main() {
+	os.Exit(run(".", os.Args[1:], os.Stdout))
+}
