@@ -1,77 +1,20 @@
-import { createTodo, listTodos } from '../../todos.js';
-import { readPage } from '../../list-page.js';
-import '../../todo.css';
+const projectName = "{{SERVICE_NAME}}";
 
-document.querySelector('#app')!.innerHTML = `
+const stack = [
+  'Go and Kratos for the backend runtimes under <code>cmd/server</code>',
+  'Protobuf API contracts under <code>api/</code>, generated with buf',
+  'Wire for dependency injection, one injector per runtime',
+  'Optional components for REST, gRPC, a Kafka consumer, a Temporal worker and a cron job',
+];
+
+const app = document.querySelector('#app')!;
+app.innerHTML = `
   <main>
-    <h1>Todos</h1>
-    <form>
-      <label for="title">New todo</label>
-      <div class="field">
-        <input id="title" name="title" required>
-        <button disabled>Add todo</button>
-      </div>
-    </form>
-    <p role="status">Loading todos…</p>
-    <ul></ul>
-    <button id="load-more" type="button" hidden>Load more</button>
+    <h1></h1>
+    <p>This is a static intro page generated with go-fullstack. Replace it with your application.</p>
+    <h2>Stack</h2>
+    <ul>${stack.map((item) => `<li>${item}</li>`).join('')}</ul>
+    <h2>Documentation</h2>
+    <p>Start with <code>README.md</code> in the project root. It covers the layering contract, how to add your first resource and how to manage components.</p>
   </main>`;
-
-const form = document.querySelector('form')!;
-const input = document.querySelector<HTMLInputElement>('#title')!;
-const status = document.querySelector('[role="status"]')!;
-const list = document.querySelector('ul')!;
-const button = form.querySelector('button')!;
-const more = document.querySelector<HTMLButtonElement>('#load-more')!;
-let nextPageToken: string | undefined;
-
-function setBusy(busy: boolean) {
-  button.disabled = busy;
-  more.disabled = busy;
-}
-
-async function loadTodos(success = '', pageToken?: string) {
-  setBusy(true);
-  try {
-    const page = await readPage(listTodos, pageToken);
-    const items = page.items.map(({ title, completed }) => {
-      const item = document.createElement('li');
-      item.textContent = (completed ? '✓ ' : '') + (title ?? '');
-      return item;
-    });
-    if (pageToken) {
-      list.append(...items);
-    } else {
-      list.replaceChildren(...items);
-    }
-    nextPageToken = page.nextPageToken;
-    more.hidden = !nextPageToken;
-    status.textContent = success || (list.children.length ? '' : 'No todos yet.');
-  } catch {
-    status.textContent = 'Could not load todos. Check that the REST API is running.';
-  } finally {
-    setBusy(false);
-  }
-}
-
-more.addEventListener('click', () => {
-  if (nextPageToken && !more.disabled) void loadTodos('', nextPageToken);
-});
-
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const title = input.value.trim();
-  if (!title || button.disabled) return;
-
-  setBusy(true);
-  try {
-    await createTodo(title);
-    form.reset();
-    await loadTodos('Todo added.');
-  } catch {
-    status.textContent = 'Could not add the todo. Check that the REST API is running.';
-    setBusy(false);
-  }
-});
-
-void loadTodos();
+app.querySelector('h1')!.textContent = projectName;

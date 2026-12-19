@@ -1,12 +1,9 @@
 import typescriptParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 
-const useAdapter = 'Call the generated Todo SDK through web/todos.ts.';
-const useSdk = 'Import endpoint functions from the generated SDK entry point.';
-const sdkPath = String.raw`(?:.*\x2F)?clients\x2Ftypescript(?:\x2F|$)`;
+const useAdapter = 'Do not call the network directly from SPA code. Add an API client module and allow it in web/.lint/eslint.config.mjs.';
 const httpPackages = String.raw`^(?:axios|cross-fetch|got|ky|node-fetch|ofetch|superagent|undici|wretch|(?:node:)?https?)(?:\x2F|$)`;
 const httpImport = { regex: httpPackages, message: useAdapter };
-const restrictedModule = `${httpPackages}|^${sdkPath}`;
 
 export default [
   { ignores: ['web/**/dist/', 'web/.lint/'] },
@@ -26,13 +23,13 @@ export default [
         checkGlobalObject: true,
       }],
       'no-restricted-imports': ['error', {
-        patterns: [httpImport, { regex: `^${sdkPath}`, message: useAdapter }],
+        patterns: [httpImport],
       }],
       'no-restricted-syntax': ['error', {
-        selector: `ImportExpression[source.value=/${restrictedModule}/]`,
+        selector: `ImportExpression[source.value=/${httpPackages}/]`,
         message: useAdapter,
       }, {
-        selector: `CallExpression[callee.name="require"][arguments.0.value=/${restrictedModule}/]`,
+        selector: `CallExpression[callee.name="require"][arguments.0.value=/${httpPackages}/]`,
         message: useAdapter,
       }],
     },
@@ -40,16 +37,5 @@ export default [
   {
     files: ['web/**/*.vue'],
     languageOptions: { parser: vueParser, parserOptions: { parser: typescriptParser } },
-  },
-  {
-    files: ['web/todos.ts'],
-    rules: {
-      'no-restricted-imports': ['error', {
-        patterns: [httpImport, {
-          regex: String.raw`^(?!\.\./clients/typescript/generated/index\.js$)${sdkPath}`,
-          message: useSdk,
-        }],
-      }],
-    },
   },
 ];

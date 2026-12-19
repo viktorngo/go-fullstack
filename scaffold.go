@@ -155,13 +155,7 @@ var skeletonVariants = skeletonVariantMap(
 	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
 	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
 	"internal/service/service.go", "internal/transport/kafka/metrics.go",
-	"openapi-ts.config.mjs",
 	"internal/server/spa.go", "internal/server/spa_test.go",
-	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
-	"web/frontend/package.json", "web/frontend/package-lock.json", "web/frontend/index.html", "web/frontend/src/main.ts",
-	"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/src/main.tsx",
-	"web/frontend-vue/package.json", "web/frontend-vue/package-lock.json", "web/frontend-vue/index.html",
-	"web/frontend-vue/src/App.vue", "web/frontend-vue/src/main.ts",
 )
 
 // skeletonVariantMap maps each generated path to <path>.tmpl under

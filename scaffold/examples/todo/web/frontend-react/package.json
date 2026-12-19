@@ -1,5 +1,5 @@
 {
-  "name": "frontend-react",
+  "name": "todo-frontend-react",
   "private": true,
   "type": "module",
   "scripts": { "build": "tsc && vite build" },

@@ -1,60 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { createTodo, listTodos, type Todo } from '../../todos.js';
-import { readPage } from '../../list-page.js';
-
-const todos = ref<Todo[]>([]);
-const nextPageToken = ref<string>();
-const title = ref('');
-const status = ref('Loading todos…');
-const busy = ref(true);
-
-async function loadTodos(success = '', pageToken?: string) {
-  busy.value = true;
-  try {
-    const page = await readPage(listTodos, pageToken);
-    todos.value = pageToken ? [...todos.value, ...page.items] : page.items;
-    nextPageToken.value = page.nextPageToken;
-    status.value = success || (todos.value.length ? '' : 'No todos yet.');
-  } catch {
-    status.value = 'Could not load todos. Check that the REST API is running.';
-  } finally {
-    busy.value = false;
-  }
-}
-
-onMounted(() => { void loadTodos(); });
-
-async function submit() {
-  const value = title.value.trim();
-  if (!value || busy.value) return;
-
-  busy.value = true;
-  try {
-    await createTodo(value);
-    title.value = '';
-    await loadTodos('Todo added.');
-  } catch {
-    status.value = 'Could not add the todo. Check that the REST API is running.';
-    busy.value = false;
-  }
-}
+const projectName = "{{SERVICE_NAME}}";
 </script>
 
 <template>
   <main>
-    <h1>Todos</h1>
-    <form @submit.prevent="submit">
-      <label for="title">New todo</label>
-      <div class="field">
-        <input id="title" v-model="title" name="title" required>
-        <button :disabled="busy">Add todo</button>
-      </div>
-    </form>
-    <p role="status">{{ status }}</p>
+    <h1>{{ projectName }}</h1>
+    <p>This is a static intro page generated with go-fullstack. Replace it with your application.</p>
+    <h2>Stack</h2>
     <ul>
-      <li v-for="todo in todos" :key="todo.id">{{ todo.completed ? '✓ ' : '' }}{{ todo.title }}</li>
+      <li>Go and Kratos for the backend runtimes under <code>cmd/server</code></li>
+      <li>Protobuf API contracts under <code>api/</code>, generated with buf</li>
+      <li>Wire for dependency injection, one injector per runtime</li>
+      <li>Optional components for REST, gRPC, a Kafka consumer, a Temporal worker and a cron job</li>
     </ul>
-    <button v-if="nextPageToken" type="button" :disabled="busy" @click="loadTodos('', nextPageToken)">Load more</button>
+    <h2>Documentation</h2>
+    <p>Start with <code>README.md</code> in the project root. It covers the layering contract, how to add your first resource and how to manage components.</p>
   </main>
 </template>

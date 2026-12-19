@@ -1,5 +1,5 @@
 {
-  "name": "frontend-vue",
+  "name": "todo-frontend-vue",
   "private": true,
   "type": "module",
   "scripts": { "build": "vue-tsc && vite build" },
