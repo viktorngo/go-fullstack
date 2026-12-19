@@ -29,7 +29,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 		restHTTPFile:         []byte(beforeHTTP),
 	}
 	for _, name := range []string{configProto, configBindings} {
-		data, err := templateFiles.ReadFile(name)
+		data, err := readBase(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +182,7 @@ func TestUpdateKeepsLegacyTodoProject(t *testing.T) {
 		if _, ok := files[name]; ok {
 			continue
 		}
-		data, err := templateFiles.ReadFile(name)
+		data, err := readBase(name)
 		if err != nil {
 			t.Fatal(err)
 		}

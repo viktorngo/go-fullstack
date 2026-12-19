@@ -461,7 +461,7 @@ func smokeOK(t *testing.T, err error, operation string) {
 }
 
 // smokeTodoEventDescriptor describes the fields of todo.v1.TodoEvent the smoke
-// test reads. The root tree has no Todo API package, so the generated project's
+// test reads. scaffold/base has no Todo API package, so the generated project's
 // wire format is decoded against this subset; other fields stay unknown.
 func smokeTodoEventDescriptor(t *testing.T) protoreflect.MessageDescriptor {
 	t.Helper()

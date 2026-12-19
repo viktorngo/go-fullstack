@@ -48,7 +48,7 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 // the skeleton declares no topics.
 func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
 	skeleton := example == exampleNone
-	data, err := templateFiles.ReadFile("compose.yaml")
+	data, err := readBase("compose.yaml")
 	if err != nil {
 		return nil, err
 	}

@@ -134,7 +134,7 @@ func fencedAfter(t *testing.T, doc, file string) string {
 // TestSkeletonGuideBufFiles keeps the Buf files the guides ask the reader to
 // copy identical to the ones a todo project ships.
 func TestSkeletonGuideBufFiles(t *testing.T) {
-	files, err := render([]string{"buf.gen.yaml", "scaffold/buf.api.yaml", "buf.lock"}, []string{"rest", "grpc"}, "example.com/documented", exampleTodo)
+	files, err := render([]string{"buf.gen.yaml", "buf.api.yaml", "buf.lock"}, []string{"rest", "grpc"}, "example.com/documented", exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 		}
 		bufFiles[name] = files[name]
 	}
-	readme, err := os.ReadFile("scaffold/README.md")
+	readme, err := os.ReadFile(filepath.Join(baseDir, "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

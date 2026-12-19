@@ -122,17 +122,22 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	}
 }
 
-// rootTreeDirs are the root directories that make up the Todo-free skeleton
-// (or, for deploy/, sit next to it) and must not mention todo.
-var rootTreeDirs = []string{"api", "cmd", "internal", "web", "configs", "clients", "deploy"}
+// rootTreeDirs are the directories that make up the Todo-free skeleton
+// (baseDir) or, for deploy/, sit next to it, and must not mention todo.
+var rootTreeDirs = []string{baseDir, "deploy"}
 
-// rootTodoExempt lists the tracked root files allowed to mention todo. All are
-// operations demos that still describe the Todo stack (Kubernetes manifests
-// and rollout check, Prometheus/Grafana provisioning, alerts and dashboard).
-// They are never rendered into a project and are out of scope of the overlay
-// split; README.md, "Dormant demo entry points", lists them. Never add Go
-// code or a template source here: move it to todoOverlayDir instead.
+// rootTodoExempt lists the tracked files allowed to mention todo. One is a
+// template: baseDir/compose.yaml, the Compose model written for the Todo
+// example, which renderComposeFor never copies verbatim (it picks services
+// and, for example none, replaces every Todo name; TestSkeletonComposeAndCI
+// checks the result). The others are operations demos that still describe
+// the Todo stack (Kubernetes manifests and rollout check, Prometheus/Grafana
+// provisioning, alerts and dashboard). They are never rendered into a project
+// and are out of scope of the overlay split; README.md, "Dormant demo entry
+// points", lists them. Never add Go code or another template source here:
+// move it to todoOverlayDir instead.
 var rootTodoExempt = []string{
+	baseDir + "/compose.yaml",
 	"deploy/kubernetes/README.md",
 	"deploy/kubernetes/STAGING-CHECKLIST.md",
 	"deploy/kubernetes/app/api.yaml",
@@ -150,11 +155,11 @@ var rootTodoExempt = []string{
 	"deploy/observability/provisioning.yaml",
 }
 
-// TestRootTreeHasNoTodo guards the root half of the overlay split: the root
-// tree is the Todo-free skeleton, and every Todo file lives under
-// todoOverlayDir. It scans the tracked files (git ls-files) of rootTreeDirs
-// rather than a generated project, so a Todo file added to the root fails
-// even when no component selects it or the embed list misses it.
+// TestRootTreeHasNoTodo guards the base half of the overlay split: baseDir is
+// the Todo-free skeleton, and every Todo file lives under todoOverlayDir. It
+// scans the tracked files (git ls-files) of rootTreeDirs rather than a
+// generated project, so a Todo file added to baseDir fails even when no
+// component selects it or the embed list misses it.
 func TestRootTreeHasNoTodo(t *testing.T) {
 	git, err := exec.LookPath("git")
 	if err != nil {
@@ -186,7 +191,7 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 		}
 	}
 	if len(found) > 0 {
-		t.Errorf("root files mention todo; move them to %s:\n%s", todoOverlayDir, strings.Join(found, "\n"))
+		t.Errorf("skeleton files mention todo; move them to %s:\n%s", todoOverlayDir, strings.Join(found, "\n"))
 	}
 	if len(staleExempt) > 0 {
 		t.Errorf("rootTodoExempt lists files that no longer mention todo; drop them:\n%s", strings.Join(staleExempt, "\n"))

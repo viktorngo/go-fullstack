@@ -16,9 +16,15 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-var projectRoot = flag.String("project", "../..", "Kratos project to check")
+// projectRoot is the generated Kratos project to check. The repository root is
+// no longer a Kratos project (the skeleton lives in scaffold/base as .tmpl
+// files), so the check runs only when eval.py passes -project.
+var projectRoot = flag.String("project", "", "Kratos project to check")
 
 func TestDDDBoundaries(t *testing.T) {
+	if *projectRoot == "" {
+		t.Skip("pass -project <generated project>; eval.py does")
+	}
 	goMod, err := os.ReadFile(filepath.Join(*projectRoot, "go.mod"))
 	if err != nil {
 		t.Fatal(err)

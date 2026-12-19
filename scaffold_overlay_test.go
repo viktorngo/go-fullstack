@@ -46,15 +46,15 @@ func renderFor(t *testing.T, names []string, example string) map[string][]byte {
 	return files
 }
 
-func TestOverlayReplacesRootFileForTodo(t *testing.T) {
+func TestOverlayReplacesBaseFileForTodo(t *testing.T) {
 	withOverlay(t, map[string]string{
 		"internal/server/health.go": "package server\n\n// overlay\nimport _ \"github.com/viktorngo/go-fullstack/internal/conf\"\n",
 	})
 	got := string(renderFor(t, []string{"rest"}, exampleTodo)["internal/server/health.go"])
 	if !strings.Contains(got, "// overlay") {
-		t.Fatalf("overlay did not replace the root file:\n%s", got)
+		t.Fatalf("overlay did not replace the base file:\n%s", got)
 	}
-	// Overlay content goes through the same module rewrite as root files.
+	// Overlay content goes through the same module rewrite as base files.
 	if !strings.Contains(got, overlayTestModule+"/internal/conf") || strings.Contains(got, templateModule) {
 		t.Fatalf("module was not rewritten in overlay content:\n%s", got)
 	}
@@ -62,7 +62,7 @@ func TestOverlayReplacesRootFileForTodo(t *testing.T) {
 
 func TestOverlayAddsFilesAndStripsTmpl(t *testing.T) {
 	withOverlay(t, map[string]string{
-		// A new file inside a directory source the root already has.
+		// A new file inside a directory source the base already has.
 		"internal/data/ent/overlay_extra.go.tmpl": "package ent\n",
 	})
 	files := renderFor(t, []string{"rest"}, exampleTodo)
@@ -74,7 +74,7 @@ func TestOverlayAddsFilesAndStripsTmpl(t *testing.T) {
 	}
 }
 
-func TestOverlaySuppliesSourceMissingFromRoot(t *testing.T) {
+func TestOverlaySuppliesSourceMissingFromBase(t *testing.T) {
 	withOverlay(t, map[string]string{
 		"internal/biz/overlay_only.go.tmpl":    "package biz\n",
 		"internal/overlay_only_dir/a.go.tmpl":  "package dir\n",
@@ -217,10 +217,7 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 	for _, c := range catalog {
 		names = append(names, c.name)
 	}
-	var logical []string
-	for _, source := range append(slices.Clone(base), sourcePaths(names, exampleTodo)...) {
-		logical = append(logical, strings.TrimPrefix(source, "scaffold/"))
-	}
+	logical := append(slices.Clone(base), sourcePaths(names, exampleTodo)...)
 	exempt := slices.Concat(overlayDormant, overlayRegenerated)
 	seen := map[string]bool{}
 	err := fs.WalkDir(templateFiles, todoOverlayDir, func(name string, entry fs.DirEntry, err error) error {

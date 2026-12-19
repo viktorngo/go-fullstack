@@ -293,7 +293,7 @@ var skeletonRewrites = map[string]string{
 }
 
 // driftPair returns the Todo file and the Todo-free copy compared for target:
-// the Todo form lives in the overlay, the Todo-free form in the root tree.
+// the Todo form lives in the overlay, the Todo-free form in baseDir.
 func driftPair(target string) (real, skeleton string) {
 	return overlayPath(target), realSource(".", target)
 }
@@ -308,7 +308,7 @@ func overlayPath(target string) string {
 }
 
 // overlayReplacements lists the generated paths whose Todo overlay file
-// replaces a file of the root tree.
+// replaces a baseDir file.
 func overlayReplacements(t *testing.T) []string {
 	t.Helper()
 	var targets []string
@@ -332,12 +332,13 @@ func overlayReplacements(t *testing.T) []string {
 	return targets
 }
 
-// realSource is the root template file for target.
+// realSource is the baseDir template file for target, with or without ".tmpl".
 func realSource(root, target string) string {
-	if p := filepath.Join(root, "scaffold", target); fileExists(p) {
+	p := filepath.Join(root, baseDir, target)
+	if fileExists(p) {
 		return p
 	}
-	return filepath.Join(root, target)
+	return p + ".tmpl"
 }
 
 func fileExists(p string) bool {
@@ -431,7 +432,7 @@ func TestSkeletonCopiesMatchRealFiles(t *testing.T) {
 	}
 	for _, target := range slices.Concat(slices.Collect(maps.Keys(skeletonDrift)), slices.Collect(maps.Keys(skeletonRewrites))) {
 		if !slices.Contains(targets, target) {
-			t.Errorf("%s: no overlay file replaces a root file of this path; drop the stale rule", target)
+			t.Errorf("%s: no overlay file replaces a base file of this path; drop the stale rule", target)
 		}
 	}
 	for target, rule := range skeletonDrift {

@@ -30,7 +30,7 @@ func existingOAuth2(root *os.Root, names []string) ([]byte, bool, error) {
 func installOAuth2(root *os.Root, files map[string][]byte, installed []string, module string, current []byte, bundled bool) ([]rewrite, error) {
 	var updates []rewrite
 	if current != nil {
-		disabled, err := templateFiles.ReadFile(oauth2DisabledSource)
+		disabled, err := readBase(oauth2DisabledSource)
 		if err != nil {
 			return nil, err
 		}

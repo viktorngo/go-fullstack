@@ -24,7 +24,7 @@ const (
 	openAPIEmbedSource     = openAPIDir + "/openapi.go"
 	oauth2Component        = "oauth2"
 	oauth2ServerFile       = "internal/server/oauth2.go"
-	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
+	oauth2DisabledSource   = "oauth2-disabled.go"
 	agentHarnessAlias      = "agent-harness"
 	claudeHarnessComponent = "agent-harness-claude-code"
 	codexHarnessComponent  = "agent-harness-codex"
@@ -33,7 +33,13 @@ const (
 	codexCommitGate        = ".codex/agent-harness/commit-gate.sh"
 )
 
-// todoOverlayDir holds the Todo example as an overlay on the root tree; see
+// baseDir holds the Todo-free project skeleton. A file there sits at its
+// logical path (the path a project receives it at, before render's special
+// renames); Go files carry a ".tmpl" suffix so the CLI module does not compile
+// them. See layerFiles.
+const baseDir = "scaffold/base"
+
+// todoOverlayDir holds the Todo example as an overlay on baseDir; see
 // overlaySource and scaffold/examples/todo/README.md.
 const todoOverlayDir = "scaffold/examples/todo"
 
@@ -48,22 +54,22 @@ type component struct {
 
 var catalog = []component{
 	{"rest", "REST API", []string{
-		"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
+		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
 		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs", "clients/typescript/config.ts",
 	}},
 	{"grpc", "gRPC API", []string{
-		"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
+		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
 	}},
 	{oauth2Component, "OAuth2 JWT authentication for REST or gRPC", []string{
 		oauth2ServerFile, "internal/server/oauth2_test.go",
 	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
-		"scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
+		"configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
 		"internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
 		"internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
-		"scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
+		"configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
 	{"cronjob", "One-shot scheduled job", []string{"internal/biz/maintenance.go"}},
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
@@ -124,9 +130,9 @@ func isFrontendComponent(name string) bool {
 }
 
 var base = []string{
-	".gitignore", ".dockerignore", "LICENSE", "scaffold/README.md", "scaffold/Dockerfile", "scaffold/Makefile",
-	"scaffold/.gitlab-ci.yml", "scaffold/.go-arch-lint.yml", "scaffold/internal/archtest",
-	"scaffold/configs/config.yaml", "scaffold/buf.yaml", "buf.gen.config.yaml",
+	".gitignore", ".dockerignore", "LICENSE", "README.md", "Dockerfile", "Makefile",
+	".gitlab-ci.yml", ".go-arch-lint.yml", "internal/archtest",
+	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
 	"cmd/server/main.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
@@ -134,8 +140,8 @@ var base = []string{
 var todoMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}
 
 var todo = []string{
-	"buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
-	"scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
+	"buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
+	"configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
 	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go",
 	"internal/service/todo.go", "internal/service/todo_test.go",
@@ -143,7 +149,7 @@ var todo = []string{
 
 // noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
-// The root tree holds their Todo-free form; example "todo" takes data.go and
+// baseDir holds their Todo-free form; example "todo" takes data.go and
 // operation.go from the overlay and its own ProviderSets from the Todo files.
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
@@ -153,7 +159,7 @@ var noneSharedFiles = []string{
 
 // todoAPITests are the Todo example's API tests that need more than one
 // component: the Todo scope table needs oauth2 and the transport it guards, and
-// the trace test runs SyncTodos over gRPC into the outbox. The root tree holds
+// the trace test runs SyncTodos over gRPC into the outbox. baseDir holds
 // fake-service versions of the same files that no project receives.
 func todoAPITests(names []string) []string {
 	var files []string
@@ -226,20 +232,25 @@ func sourcePaths(names []string, example string) []string {
 }
 
 // sourceFiles reads the template files of one logical source path (a file or a
-// directory), keyed by their path in the template. For example "todo" it then
-// merges overlaySource on top.
+// directory), keyed by their logical path. The agent harness is read from
+// agentHarnessSource and keyed by its template path; every other source comes
+// from baseDir. For example "todo" overlaySource is merged on top.
 func sourceFiles(source, example string) (map[string][]byte, error) {
-	files := make(map[string][]byte)
-	rootErr := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+	if strings.HasPrefix(source, agentHarnessSource) {
+		files := make(map[string][]byte)
+		err := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			content, err := templateFiles.ReadFile(name)
+			files[name] = content
 			return err
-		}
-		content, err := templateFiles.ReadFile(name)
-		files[name] = content
-		return err
-	})
-	if rootErr != nil && !errors.Is(rootErr, fs.ErrNotExist) {
-		return nil, rootErr
+		})
+		return files, err
+	}
+	files, err := layerFiles(templateFiles, baseDir, source, false)
+	if err != nil {
+		return nil, err
 	}
 	if example == exampleTodo {
 		overlay, err := overlaySource(source)
@@ -248,52 +259,66 @@ func sourceFiles(source, example string) (map[string][]byte, error) {
 		}
 		maps.Copy(files, overlay)
 	}
-	if rootErr != nil && len(files) == 0 {
-		// Neither the root tree nor the overlay has this source.
-		return nil, rootErr
+	if len(files) == 0 {
+		// Neither baseDir nor the overlay has this source.
+		return nil, &fs.PathError{Op: "open", Path: baseDir + "/" + source, Err: fs.ErrNotExist}
 	}
 	return files, nil
 }
 
+// readBase returns the baseDir file at a logical path, as render reads it.
+func readBase(logical string) ([]byte, error) {
+	files, err := layerFiles(templateFiles, baseDir, logical, false)
+	if err != nil {
+		return nil, err
+	}
+	content, ok := files[logical]
+	if !ok {
+		return nil, &fs.PathError{Op: "open", Path: baseDir + "/" + logical, Err: fs.ErrNotExist}
+	}
+	return content, nil
+}
+
 // overlaySource returns the Todo overlay files for one logical source path,
-// keyed by the template path they replace or add (as if they lived in the
-// root tree), so render treats them exactly like root files.
-//
-// The logical path of source is its generated path before render's special
-// renames: "scaffold/" is dropped, so "scaffold/configs/todo.yaml" maps to
-// todoOverlayDir+"/configs/todo.yaml". The overlay holds either that file, a
-// directory of that name, or the file with a ".tmpl" suffix, which is
-// stripped from the target name (x.go.tmpl -> x.go). Only selected sources
-// are passed in, so component gating carries over to the overlay. The agent
-// harness and the disabled OAuth2 stub never take an overlay.
-// todoOverlayDir+"/README.md" documents the overlay and is never rendered; a
-// project README override is README.md.tmpl.
+// keyed by the logical path they replace or add, so render treats them exactly
+// like baseDir files. Only selected sources are passed in, so component gating
+// carries over to the overlay. The agent harness and the disabled OAuth2 stub
+// never take an overlay. todoOverlayDir+"/README.md" documents the overlay and
+// is never rendered; a project README override is README.md.tmpl.
 func overlaySource(source string) (map[string][]byte, error) {
 	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource {
 		return nil, nil
 	}
-	logical := strings.TrimPrefix(source, "scaffold/")
+	return layerFiles(overlayFiles, todoOverlayDir, source, true)
+}
+
+// layerFiles reads the files of one logical source path from a template
+// layer rooted at dir (baseDir or todoOverlayDir), keyed by logical path. The
+// layer holds either that file, a directory of that name, or the file with a
+// ".tmpl" suffix, which is stripped from the target name (x.go.tmpl -> x.go);
+// keeping both x and x.tmpl is an error. A missing source yields no files.
+// With skipReadme, dir+"/README.md" is layer documentation and never read.
+func layerFiles(fsys fs.FS, dir, logical string, skipReadme bool) (map[string][]byte, error) {
 	files := make(map[string][]byte)
 	add := func(name string) error {
-		rel := strings.TrimPrefix(name, todoOverlayDir+"/")
-		if rel == "README.md" {
+		rel := strings.TrimPrefix(name, dir+"/")
+		if skipReadme && rel == "README.md" {
 			return nil
 		}
 		plain := strings.TrimSuffix(rel, ".tmpl")
-		target := source + strings.TrimPrefix(plain, logical)
-		if _, dup := files[target]; dup {
-			return fmt.Errorf("overlay %s: both %s and %s.tmpl exist", todoOverlayDir, plain, plain)
+		if _, dup := files[plain]; dup {
+			return fmt.Errorf("template layer %s: both %s and %s.tmpl exist", dir, plain, plain)
 		}
-		content, err := fs.ReadFile(overlayFiles, name)
-		files[target] = content
+		content, err := fs.ReadFile(fsys, name)
+		files[plain] = content
 		return err
 	}
-	for _, candidate := range []string{todoOverlayDir + "/" + logical, todoOverlayDir + "/" + logical + ".tmpl"} {
-		err := fs.WalkDir(overlayFiles, candidate, func(name string, entry fs.DirEntry, err error) error {
+	for _, candidate := range []string{dir + "/" + logical, dir + "/" + logical + ".tmpl"} {
+		err := fs.WalkDir(fsys, candidate, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
 			}
-			if name != candidate && !strings.HasPrefix(name, todoOverlayDir+"/"+logical+"/") {
+			if name != candidate && !strings.HasPrefix(name, dir+"/"+logical+"/") {
 				return nil
 			}
 			return add(name)
@@ -318,12 +343,12 @@ func render(files []string, names []string, module, example string) (map[string]
 				result[target] = content
 				continue
 			}
-			target := strings.TrimPrefix(name, "scaffold/")
+			target := name
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
 			}
-			// Root files are the Todo-free skeleton and name the service with
-			// tokens; Todo overlay files carry none.
+			// baseDir files are the Todo-free skeleton and name the service
+			// with tokens; Todo overlay files carry none.
 			content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
 			content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
 			content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))
@@ -425,7 +450,7 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 		return nil
 	}
 	if _, present := files["Makefile"]; !present {
-		data, err := templateFiles.ReadFile("scaffold/Makefile")
+		data, err := readBase("Makefile")
 		if err != nil {
 			return err
 		}
