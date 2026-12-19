@@ -53,8 +53,9 @@ jobs:
         run: go build -v ./...
 
       - name: Test
-        # The root tree is the Todo-free skeleton: the MySQL outbox test lives
-        # in the Todo overlay and runs in the example-todo job.
+        # The skeleton (scaffold/base) is .tmpl source and runs in generated
+        # projects only; the MySQL outbox test lives in the Todo overlay and
+        # runs in the example-todo job.
         run: go test -v ./...
 
   harness-examples-check:
@@ -76,8 +77,8 @@ jobs:
 
   example-todo:
     name: Example Todo
-    # Generates the Todo example (scaffold/examples/todo overlay on the root
-    # tree) through the CLI and checks the generated project.
+    # Generates the Todo example (scaffold/examples/todo overlay on
+    # scaffold/base) through the CLI and checks the generated project.
     runs-on: ubuntu-latest
     services:
       mysql:

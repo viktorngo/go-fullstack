@@ -22,10 +22,12 @@ def seed_project(directory):
     project.mkdir()
     for name in ("AGENTS.md", "go.mod", "go.sum"):
         shutil.copyfile(ROOT / name, project / name)
-    for raw in git(ROOT, "ls-files", "-z", "--", "api/", "internal/").split(b"\0"):
+    # The skeleton lives in scaffold/base; Go sources there end in .tmpl.
+    base = "scaffold/base/"
+    for raw in git(ROOT, "ls-files", "-z", "--", base + "api/", base + "internal/").split(b"\0"):
         if raw:
             name = os.fsdecode(raw)
-            target = project / name
+            target = project / name.removeprefix(base).removesuffix(".tmpl")
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, target)
 
