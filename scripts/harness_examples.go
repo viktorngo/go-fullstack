@@ -1,5 +1,6 @@
 // Command harness_examples renders the Todo reference examples shipped in the
-// agent harness from the real Todo source, and checks they have not drifted.
+// agent harness from the Todo overlay (scaffold/examples/todo, the files a
+// `--example todo` project is generated from), and checks they have not drifted.
 //
 //	go run ./scripts harness_examples          # regenerate
 //	go run ./scripts harness_examples --check  # exit 1 on drift

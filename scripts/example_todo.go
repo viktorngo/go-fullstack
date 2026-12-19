@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -24,10 +27,17 @@ func exampleTodoArgs(dir string) []string {
 
 // materializeTodo generates the Todo example project into dir by running the
 // generator CLI from root (`go run . new ...`), so it takes the same path as a
-// user's `go-fullstack new` (newProject). dir must not exist yet.
+// user's `go-fullstack new` (newProject). dir must not exist yet and its
+// parent must exist: newProject stages next to dir and then creates dir with
+// os.Mkdir. The check here fails fast, before the CLI is built.
 func materializeTodo(root, dir string, stdout io.Writer) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(abs); err == nil {
+		return fmt.Errorf("materialize Todo project: %s already exists", abs)
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	cmd := exec.Command("go", append([]string{"run", "."}, exampleTodoArgs(abs)...)...)

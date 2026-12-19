@@ -264,8 +264,9 @@ func sourceFiles(source, example string) (map[string][]byte, error) {
 // directory of that name, or the file with a ".tmpl" suffix, which is
 // stripped from the target name (x.go.tmpl -> x.go). Only selected sources
 // are passed in, so component gating carries over to the overlay. The agent
-// harness and the disabled OAuth2 stub never take an overlay. todoOverlayDir+"/README.md" documents the overlay and is never
-// rendered; a project README override is README.md.tmpl.
+// harness and the disabled OAuth2 stub never take an overlay.
+// todoOverlayDir+"/README.md" documents the overlay and is never rendered; a
+// project README override is README.md.tmpl.
 func overlaySource(source string) (map[string][]byte, error) {
 	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource {
 		return nil, nil
@@ -277,9 +278,10 @@ func overlaySource(source string) (map[string][]byte, error) {
 		if rel == "README.md" {
 			return nil
 		}
-		target := source + strings.TrimPrefix(strings.TrimSuffix(rel, ".tmpl"), logical)
+		plain := strings.TrimSuffix(rel, ".tmpl")
+		target := source + strings.TrimPrefix(plain, logical)
 		if _, dup := files[target]; dup {
-			return fmt.Errorf("overlay %s: both %s and %s.tmpl exist", todoOverlayDir, strings.TrimSuffix(rel, ".tmpl"), strings.TrimSuffix(rel, ".tmpl"))
+			return fmt.Errorf("overlay %s: both %s and %s.tmpl exist", todoOverlayDir, plain, plain)
 		}
 		content, err := fs.ReadFile(overlayFiles, name)
 		files[target] = content

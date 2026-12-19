@@ -6,8 +6,13 @@ on a Todo project); example `none` never reads it.
 
 Convention:
 
-- A file here at `<path>` replaces, or adds, the generated file `<path>`.
-  The overlay wins over the root file with the same path.
+- A file here at `<path>` replaces, or adds, the template file at the
+  logical path `<path>`: the path in `sourcePaths` with the `scaffold/`
+  prefix dropped, before render renames it. For example `configs/todo.yaml`
+  overrides `scaffold/configs/todo.yaml`, and
+  `internal/openapi/openapi.go.tmpl` overrides `internal/openapi/openapi.go`
+  even though a project receives that file as `openapi.go` at its root. The
+  overlay wins over the root file with the same logical path.
 - A `.tmpl` suffix is stripped from the target name: `x.go.tmpl` becomes
   `x.go`. Use it for Go code that would not compile in the template's own
   build (it imports Todo-only packages), and for any file whose target name
@@ -22,6 +27,27 @@ Convention:
   double braces) here: render replaces them in every file, overlay included.
   `TestOverlayHasNoScaffoldTokens` enforces this.
 - No nested `go.mod`.
+
+## Work on the Todo example
+
+The overlay does not build on its own. Edit it through a generated project:
+
+1. Materialize the project: `make example-todo` (into a temporary directory,
+   printed at the end) or `make example-todo DIR=/path/to/new-dir`. It runs
+   `go run ./scripts example_todo materialize <dir>`, which calls
+   `go-fullstack new --example todo` with every Todo component and the
+   template module, so import paths match the overlay. `<dir>` must not exist.
+2. Change, regenerate (`make api`, `make generate`, `make client-ts`) and test
+   in that project.
+3. Copy each changed file back to the same logical path here, adding `.tmpl`
+   to Go files (`x.go` becomes `x.go.tmpl`). Files the generator renames
+   (`openapi.go`, `openapi.yaml`, `buf.api.yaml`, configs) go back to their
+   logical path. Run `go run ./scripts harness_examples` if a file listed in
+   `scripts/harness_examples.go` changed.
+
+CI job `example-todo` in `.github/workflows/go.yml` materializes the same
+project and fails when its Ent, Wire, OpenAPI or TypeScript SDK output differs
+from a fresh generation.
 
 This README is documentation for template maintainers and is never rendered
 into a generated project.

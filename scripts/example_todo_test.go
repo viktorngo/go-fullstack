@@ -26,6 +26,16 @@ func TestExampleTodoUsage(t *testing.T) {
 	}
 }
 
+// TestExampleTodoRefusesExistingDir checks the target is rejected before the
+// CLI runs, matching newProject, which never writes into an existing directory.
+func TestExampleTodoRefusesExistingDir(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if code := run(repoRoot(t), []string{"example_todo", "materialize", dir}, &out); code != 1 || !strings.Contains(out.String(), "already exists") {
+		t.Fatalf("code %d, output %q", code, out.String())
+	}
+}
+
 // TestExampleTodoMaterialize generates the project through the CLI (buf and
 // make required), so it is skipped with -short.
 func TestExampleTodoMaterialize(t *testing.T) {
