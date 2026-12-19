@@ -14,15 +14,15 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-var kafkaMeter = otel.Meter("todo-service")
+var kafkaMeter = otel.Meter("{{SERVICE_NAME}}")
 
-var consumerLagMetric, _ = kafkaMeter.Int64ObservableGauge("todo.kafka.consumer.lag",
+var consumerLagMetric, _ = kafkaMeter.Int64ObservableGauge("kafka.consumer.lag",
 	metric.WithDescription("Kafka end offset minus the consumer group's committed offset, summed over topic partitions"))
 
-var dlqMessages, _ = kafkaMeter.Int64Counter("todo.kafka.dlq.messages",
+var dlqMessages, _ = kafkaMeter.Int64Counter("kafka.dlq.messages",
 	metric.WithDescription("Kafka records acknowledged by the broker on a dead-letter topic"))
 
-var dlqLastPublished, _ = kafkaMeter.Int64Gauge("todo.kafka.dlq.last.published.timestamp",
+var dlqLastPublished, _ = kafkaMeter.Int64Gauge("kafka.dlq.last.published.timestamp",
 	metric.WithDescription("Unix time of the latest broker-acknowledged dead-letter write"), metric.WithUnit("s"))
 
 func (s *Server) registerMetrics(ctx context.Context, client *kgo.Client, topics []string) func() {

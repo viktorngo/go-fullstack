@@ -4,11 +4,10 @@ import "embed"
 
 // templateFiles contains the scaffold and the shared Kratos example.
 //
-//go:embed .gitignore .dockerignore LICENSE go.mod go.sum compose.yaml buf.gen.yaml buf.gen.config.yaml buf.lock api openapi-ts.config.mjs clients/typescript/config.ts cmd/server/main.go cmd/server/migrate.go cmd/server/telemetry.go cmd/server/components internal scaffold
+//go:embed .gitignore .dockerignore LICENSE go.mod go.sum compose.yaml buf.gen.config.yaml all:api openapi-ts.config.mjs clients/typescript/config.ts cmd/server/main.go cmd/server/migrate.go cmd/server/telemetry.go cmd/server/components internal scaffold
 //go:embed web/tsconfig.json web/*/package.json web/*/package-lock.json web/*/index.html web/*/tsconfig.json web/*/src web/frontend-vue/vite.config.ts
 //go:embed web/.lint/package.json web/.lint/package-lock.json web/.lint/eslint.config.mjs web/.lint/eslint.test.mjs
 //go:embed scaffold/.gitlab-ci.yml scaffold/.go-arch-lint.yml
-//go:embed all:scaffold/skeleton
 //go:embed all:scaffold/agent-harness
 //go:embed all:scaffold/examples/todo
 var templateFiles embed.FS

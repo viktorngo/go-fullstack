@@ -11,5 +11,5 @@ import (
 )
 
 func newRESTApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, hs *server.HTTPServer) *kratos.App {
-	return factory(c, logger, components.Health(c, ":8081", data.ConfiguredTodoReadiness(d)), hs)
+	return factory(c, logger, components.Health(c, ":8081", data.Readiness(d)), hs)
 }

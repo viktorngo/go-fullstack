@@ -7,13 +7,11 @@
 package worker
 
 import (
-	"github.com/go-kratos/kratos/v3"
 	"github.com/viktorngo/go-fullstack/cmd/server/components"
-	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
 	"github.com/viktorngo/go-fullstack/internal/server"
-	"github.com/viktorngo/go-fullstack/internal/service"
+	"github.com/go-kratos/kratos/v3"
 	"log/slog"
 )
 
@@ -29,10 +27,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 		cleanup()
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoEventUsecase := biz.NewTodoReminderUsecase(todoRepo, logger)
-	todoActivities := service.NewTodoActivities(todoEventUsecase)
-	temporalServer := server.NewTemporalServer(confServer, client, todoActivities)
+	temporalServer := server.NewTemporalServer(confServer, client)
 	app := newWorkerApp(confServer, logger, appFactory, dataData, temporalServer)
 	return app, func() {
 		cleanup2()

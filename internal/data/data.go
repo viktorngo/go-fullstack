@@ -8,7 +8,6 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/viktorngo/go-fullstack/internal/conf"
-	"github.com/viktorngo/go-fullstack/internal/data/ent"
 
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -17,57 +16,55 @@ import (
 
 // Data holds the long-lived storage clients shared by repos.
 type Data struct {
-	db     *ent.Client
+	// driver is nil when no database is configured. Once the project defines
+	// an ent schema, build the generated *ent.Client on top of it here.
 	driver *entsql.Driver
 
 	// producer is nil when no Kafka broker is configured.
-	producer        *kgo.Client
-	todoEventsTopic string
+	producer *kgo.Client
 }
 
-// NewData opens the database client and the Kafka producer and returns them
-// with a cleanup function.
+// NewData opens the database driver and the Kafka producer when they are
+// configured and returns them with a cleanup function.
 func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
-	dc := c.GetDatabase()
-	driver, err := entsql.Open(dc.GetDriver(), dc.GetSource())
-	if err != nil {
-		return nil, nil, err
-	}
-	db := ent.NewClient(ent.Driver(driver))
-	if dc.GetDebug() {
-		db = db.Debug()
-	}
-	// Auto migration is a convenience for local development. In production,
-	// apply schema changes as a separate reviewed step instead.
-	if dc.GetAutoMigrate() {
-		if err := db.Schema.Create(context.Background()); err != nil {
-			db.Close()
+	var driver *entsql.Driver
+	if dc := c.GetDatabase(); dc.GetDriver() != "" {
+		var err error
+		driver, err = entsql.Open(dc.GetDriver(), dc.GetSource())
+		if err != nil {
 			return nil, nil, err
 		}
 	}
-
 	producer, err := newProducer(c.GetKafka())
 	if err != nil {
-		db.Close()
+		if driver != nil {
+			driver.Close()
+		}
 		return nil, nil, err
 	}
-	stopOutboxMetrics := registerOutboxMetrics(db, logger)
 	cleanup := func() {
-		stopOutboxMetrics()
 		logger.Info("closing the data resources")
 		if producer != nil {
 			producer.Close()
 		}
-		if err := db.Close(); err != nil {
-			logger.Error("failed closing the database", "err", err)
+		if driver != nil {
+			if err := driver.Close(); err != nil {
+				logger.Error("failed closing the database", "err", err)
+			}
 		}
 	}
-	return &Data{
-		db:              db,
-		driver:          driver,
-		producer:        producer,
-		todoEventsTopic: c.GetKafka().GetTodoEventsTopic(),
-	}, cleanup, nil
+	return &Data{driver: driver, producer: producer}, cleanup, nil
+}
+
+// Readiness reports whether the configured storage is reachable. It succeeds
+// when no database is configured.
+func Readiness(d *Data) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if d.driver == nil {
+			return nil
+		}
+		return d.driver.DB().PingContext(ctx)
+	}
 }
 
 // newProducer builds the shared producer. franz-go defaults to acks=all and

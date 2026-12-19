@@ -354,8 +354,6 @@ type Server_Kafka struct {
 	Brokers []string               `protobuf:"bytes,1,rep,name=brokers,proto3" json:"brokers,omitempty"`
 	// Consumer group id. Every replica of the worker joins the same group.
 	Group string `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`
-	// Topic carrying todo change events, consumed by TodoEventHandler.
-	TodoEventsTopic string `protobuf:"bytes,3,opt,name=todo_events_topic,json=todoEventsTopic,proto3" json:"todo_events_topic,omitempty"`
 	// Upper bound of records handled per poll. Bounds the time rebalances
 	// stay blocked while a batch is in flight.
 	MaxPollRecords int32 `protobuf:"varint,4,opt,name=max_poll_records,json=maxPollRecords,proto3" json:"max_poll_records,omitempty"`
@@ -409,13 +407,6 @@ func (x *Server_Kafka) GetBrokers() []string {
 func (x *Server_Kafka) GetGroup() string {
 	if x != nil {
 		return x.Group
-	}
-	return ""
-}
-
-func (x *Server_Kafka) GetTodoEventsTopic() string {
-	if x != nil {
-		return x.TodoEventsTopic
 	}
 	return ""
 }
@@ -568,12 +559,10 @@ func (x *Data_Database) GetAutoMigrate() bool {
 
 // Kafka configures the producer used by repos that publish events.
 type Data_Kafka struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Brokers []string               `protobuf:"bytes,1,rep,name=brokers,proto3" json:"brokers,omitempty"`
-	// Topic receiving todo change events.
-	TodoEventsTopic string `protobuf:"bytes,2,opt,name=todo_events_topic,json=todoEventsTopic,proto3" json:"todo_events_topic,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Brokers       []string               `protobuf:"bytes,1,rep,name=brokers,proto3" json:"brokers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Data_Kafka) Reset() {
@@ -613,22 +602,13 @@ func (x *Data_Kafka) GetBrokers() []string {
 	return nil
 }
 
-func (x *Data_Kafka) GetTodoEventsTopic() string {
-	if x != nil {
-		return x.TodoEventsTopic
-	}
-	return ""
-}
-
 // Temporal configures the client used to start workflows.
 type Data_Temporal struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	HostPort  string                 `protobuf:"bytes,1,opt,name=host_port,json=hostPort,proto3" json:"host_port,omitempty"`
 	Namespace string                 `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	// Task queue the todo workflows run on; must match server.temporal.
-	TaskQueue string `protobuf:"bytes,3,opt,name=task_queue,json=taskQueue,proto3" json:"task_queue,omitempty"`
-	// Delay before the reminder workflow checks an unfinished todo.
-	ReminderDelay *durationpb.Duration `protobuf:"bytes,4,opt,name=reminder_delay,json=reminderDelay,proto3" json:"reminder_delay,omitempty"`
+	// Task queue workflows run on; must match server.temporal.
+	TaskQueue     string `protobuf:"bytes,3,opt,name=task_queue,json=taskQueue,proto3" json:"task_queue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -684,13 +664,6 @@ func (x *Data_Temporal) GetTaskQueue() string {
 	return ""
 }
 
-func (x *Data_Temporal) GetReminderDelay() *durationpb.Duration {
-	if x != nil {
-		return x.ReminderDelay
-	}
-	return nil
-}
-
 var File_conf_conf_proto protoreflect.FileDescriptor
 
 const file_conf_conf_proto_rawDesc = "" +
@@ -699,7 +672,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"kratos.api\x1a\x1egoogle/protobuf/duration.proto\"]\n" +
 	"\tBootstrap\x12*\n" +
 	"\x06server\x18\x01 \x01(\v2\x12.kratos.api.ServerR\x06server\x12$\n" +
-	"\x04data\x18\x02 \x01(\v2\x10.kratos.api.DataR\x04data\"\xe5\x06\n" +
+	"\x04data\x18\x02 \x01(\v2\x10.kratos.api.DataR\x04data\"\xbf\x06\n" +
 	"\x06Server\x12+\n" +
 	"\x04http\x18\x01 \x01(\v2\x17.kratos.api.Server.HTTPR\x04http\x12+\n" +
 	"\x04grpc\x18\x02 \x01(\v2\x17.kratos.api.Server.GRPCR\x04grpc\x12.\n" +
@@ -716,20 +689,19 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\x04GRPC\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x12\n" +
 	"\x04addr\x18\x02 \x01(\tR\x04addr\x123\n" +
-	"\atimeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x1a\x8d\x02\n" +
+	"\atimeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x1a\xe7\x01\n" +
 	"\x05Kafka\x12\x18\n" +
 	"\abrokers\x18\x01 \x03(\tR\abrokers\x12\x14\n" +
-	"\x05group\x18\x02 \x01(\tR\x05group\x12*\n" +
-	"\x11todo_events_topic\x18\x03 \x01(\tR\x0ftodoEventsTopic\x12(\n" +
+	"\x05group\x18\x02 \x01(\tR\x05group\x12(\n" +
 	"\x10max_poll_records\x18\x04 \x01(\x05R\x0emaxPollRecords\x12\x1f\n" +
 	"\vmax_retries\x18\x05 \x01(\x05R\n" +
 	"maxRetries\x12>\n" +
 	"\rretry_backoff\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\fretryBackoff\x12\x1d\n" +
 	"\n" +
-	"dlq_suffix\x18\a \x01(\tR\tdlqSuffix\x1a)\n" +
+	"dlq_suffix\x18\a \x01(\tR\tdlqSuffixJ\x04\b\x03\x10\x04\x1a)\n" +
 	"\bTemporal\x12\x1d\n" +
 	"\n" +
-	"task_queue\x18\x01 \x01(\tR\ttaskQueue\"\x9c\x04\n" +
+	"task_queue\x18\x01 \x01(\tR\ttaskQueue\"\xb3\x03\n" +
 	"\x04Data\x125\n" +
 	"\bdatabase\x18\x01 \x01(\v2\x19.kratos.api.Data.DatabaseR\bdatabase\x12,\n" +
 	"\x05kafka\x18\x03 \x01(\v2\x16.kratos.api.Data.KafkaR\x05kafka\x125\n" +
@@ -738,16 +710,14 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\x06driver\x18\x01 \x01(\tR\x06driver\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +
 	"\x05debug\x18\x03 \x01(\bR\x05debug\x12!\n" +
-	"\fauto_migrate\x18\x04 \x01(\bR\vautoMigrate\x1aM\n" +
+	"\fauto_migrate\x18\x04 \x01(\bR\vautoMigrate\x1a'\n" +
 	"\x05Kafka\x12\x18\n" +
-	"\abrokers\x18\x01 \x03(\tR\abrokers\x12*\n" +
-	"\x11todo_events_topic\x18\x02 \x01(\tR\x0ftodoEventsTopic\x1a\xa6\x01\n" +
+	"\abrokers\x18\x01 \x03(\tR\abrokersJ\x04\b\x02\x10\x03\x1ad\n" +
 	"\bTemporal\x12\x1b\n" +
 	"\thost_port\x18\x01 \x01(\tR\bhostPort\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x1d\n" +
 	"\n" +
-	"task_queue\x18\x03 \x01(\tR\ttaskQueue\x12@\n" +
-	"\x0ereminder_delay\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\rreminderDelayJ\x04\b\x02\x10\x03R\x05redisB6Z4github.com/viktorngo/go-fullstack/internal/conf;confb\x06proto3"
+	"task_queue\x18\x03 \x01(\tR\ttaskQueueJ\x04\b\x02\x10\x03R\x05redisB6Z4github.com/viktorngo/go-fullstack/internal/conf;confb\x06proto3"
 
 var (
 	file_conf_conf_proto_rawDescOnce sync.Once
@@ -789,12 +759,11 @@ var file_conf_conf_proto_depIdxs = []int32{
 	10, // 10: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
 	10, // 11: kratos.api.Server.GRPC.timeout:type_name -> google.protobuf.Duration
 	10, // 12: kratos.api.Server.Kafka.retry_backoff:type_name -> google.protobuf.Duration
-	10, // 13: kratos.api.Data.Temporal.reminder_delay:type_name -> google.protobuf.Duration
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_conf_conf_proto_init() }

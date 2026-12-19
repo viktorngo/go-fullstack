@@ -2,22 +2,13 @@ package main
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"entgo.io/ent/dialect"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
-	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
-	"github.com/viktorngo/go-fullstack/internal/data"
 	"github.com/viktorngo/go-fullstack/internal/server"
-	"github.com/viktorngo/go-fullstack/internal/service"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -26,15 +17,43 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
-	"modernc.org/sqlite"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-func init() {
-	// NewData uses the Ent dialect name when opening its SQL driver.
-	sql.Register(dialect.SQLite, &sqlite.Driver{})
+const traceEchoMethod = "/trace.v1.TraceService/Echo"
+
+// traceEchoDesc is a bidirectional stream that answers each message with the
+// trace headers a handler would write next to its event (an outbox row, a
+// Kafka record): the context the server span hands to the usecase.
+var traceEchoDesc = grpc.ServiceDesc{
+	ServiceName: "trace.v1.TraceService",
+	HandlerType: (*any)(nil),
+	Streams: []grpc.StreamDesc{{
+		StreamName:    "Echo",
+		ServerStreams: true,
+		ClientStreams: true,
+		Handler: func(_ any, stream grpc.ServerStream) error {
+			for {
+				var in wrapperspb.StringValue
+				if err := stream.RecvMsg(&in); errors.Is(err, io.EOF) {
+					return nil
+				} else if err != nil {
+					return err
+				}
+				headers := propagation.MapCarrier{}
+				otel.GetTextMapPropagator().Inject(stream.Context(), headers)
+				if err := stream.SendMsg(wrapperspb.String(headers.Get("traceparent"))); err != nil {
+					return err
+				}
+			}
+		},
+	}},
 }
 
-func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
+// TestGRPCStreamPropagatesTraceToHandler checks that a gRPC stream continues the
+// caller's W3C trace in one server span and that the handler's context carries
+// that span, so headers stored for later hops point to it.
+func TestGRPCStreamPropagatesTraceToHandler(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	propagator := propagation.TraceContext{}
@@ -47,16 +66,8 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 		_ = provider.Shutdown(context.Background())
 	})
 
-	dsn := "file:" + filepath.Join(t.TempDir(), "todo.db") + "?_pragma=foreign_keys(1)"
-	d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{
-		Driver: dialect.SQLite, Source: dsn, AutoMigrate: true,
-	}}, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(cleanup)
-	todo := service.NewTodoService(biz.NewTodoUsecase(data.NewTodoRepo(d)))
-	srv := server.NewGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, todo, nil)
+	srv := server.NewGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, nil)
+	srv.RegisterService(&traceEchoDesc, struct{}{})
 	endpoint, err := srv.Endpoint()
 	if err != nil {
 		t.Fatal(err)
@@ -79,49 +90,36 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-	stream, err := v1.NewTodoServiceClient(conn).SyncTodos(metadata.AppendToOutgoingContext(ctx, "traceparent", traceparent))
+	stream, err := conn.NewStream(metadata.AppendToOutgoingContext(ctx, "traceparent", traceparent),
+		&traceEchoDesc.Streams[0], traceEchoMethod)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := stream.Send(&v1.SyncTodoRequest{Action: "create", Todo: &v1.Todo{Title: "traced Todo"}}); err != nil {
+	if err := stream.SendMsg(wrapperspb.String("ping")); err != nil {
 		t.Fatal(err)
 	}
 	if err := stream.CloseSend(); err != nil {
 		t.Fatal(err)
 	}
-	event, err := stream.Recv()
-	if err != nil || event.GetAction() != "created" {
-		t.Fatalf("SyncTodos returned %v, %v; want created event", event, err)
+	var reply wrapperspb.StringValue
+	if err := stream.RecvMsg(&reply); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
-		t.Fatalf("SyncTodos close returned %v, want EOF", err)
+	if err := stream.RecvMsg(&wrapperspb.StringValue{}); !errors.Is(err, io.EOF) {
+		t.Fatalf("stream close returned %v, want EOF", err)
 	}
 
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != v1.TodoService_SyncTodos_FullMethodName {
-		t.Fatalf("expected one SyncTodos server span, got %v", spans)
+	if len(spans) != 1 || spans[0].Name() != traceEchoMethod {
+		t.Fatalf("expected one Echo server span, got %v", spans)
 	}
 	span := spans[0]
 	remote := trace.SpanContextFromContext(propagator.Extract(ctx, propagation.MapCarrier{"traceparent": traceparent}))
 	if !span.Parent().Equal(remote) || span.SpanKind() != trace.SpanKindServer {
 		t.Fatalf("span parent = %v, kind = %v; want the client parent and server kind", span.Parent(), span.SpanKind())
 	}
-
-	db, err := sql.Open(dialect.SQLite, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var rawHeaders []byte
-	if err := db.QueryRowContext(ctx, "SELECT trace_headers FROM todo_outbox WHERE todo_id = ?", event.GetTodo().GetId()).Scan(&rawHeaders); err != nil {
-		t.Fatal(err)
-	}
-	var headers propagation.MapCarrier
-	if err := json.Unmarshal(rawHeaders, &headers); err != nil {
-		t.Fatal(err)
-	}
-	stored := trace.SpanContextFromContext(propagator.Extract(ctx, headers))
+	stored := trace.SpanContextFromContext(propagator.Extract(ctx, propagation.MapCarrier{"traceparent": reply.GetValue()}))
 	if stored.TraceID() != remote.TraceID() || stored.SpanID() != span.SpanContext().SpanID() {
-		t.Fatalf("outbox trace headers %v do not point to the SyncTodos server span", headers)
+		t.Fatalf("handler trace headers %q do not point to the Echo server span", reply.GetValue())
 	}
 }

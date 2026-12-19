@@ -17,11 +17,8 @@ import (
 
 func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*kratos.App, func(), error) {
 	panic(wire.Build(
-		data.NewData,
-		data.NewTodoRepo,
-		data.NewTemporalClient,
-		biz.NewTodoReminderUsecase,
-		service.NewTodoActivities,
+		// Each layer exports a ProviderSet; register new constructors there.
+		wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),
 		server.NewTemporalServer,
 		newWorkerApp,
 	))

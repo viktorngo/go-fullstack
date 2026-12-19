@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +11,6 @@ import (
 
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/gorilla/websocket"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/grpc"
@@ -24,41 +22,6 @@ import (
 	"google.golang.org/protobuf/types/known/typepb"
 )
 
-type streamingTodoService struct {
-	v1.UnimplementedTodoServiceServer
-}
-
-type idleSyncService struct {
-	streamingTodoService
-	entered  chan struct{}
-	canceled chan struct{}
-}
-
-func (s idleSyncService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
-	close(s.entered)
-	_, err := stream.Recv()
-	if stream.Context().Err() == nil {
-		<-stream.Context().Done()
-	}
-	close(s.canceled)
-	return err
-}
-
-func (streamingTodoService) WatchTodos(_ *v1.WatchTodosRequest, stream v1.TodoService_WatchTodosServer) error {
-	return stream.Send(&v1.TodoEvent{Action: "snapshot"})
-}
-
-func (streamingTodoService) SyncTodos(stream v1.TodoService_SyncTodosServer) error {
-	req, err := stream.Recv()
-	if err != nil {
-		return err
-	}
-	if req.GetAction() == "invalid" {
-		return errors.New("invalid action")
-	}
-	return stream.Send(&v1.TodoEvent{Action: req.GetAction()})
-}
-
 func TestSwaggerUI(t *testing.T) {
 	t.Setenv("KRATOS_SWAGGER_ENABLED", "true")
 	srv := newHTTPServer(&conf.Server{}, nil)
@@ -66,7 +29,7 @@ func TestSwaggerUI(t *testing.T) {
 		path, contentType, content string
 	}{
 		{"/api/docs", "text/html", "url: '/api/docs/openapi.yaml'"},
-		{"/api/docs/openapi.yaml", "application/yaml", "/v1/todos/list:"},
+		{"/api/docs/openapi.yaml", "application/yaml", "openapi:"},
 		{"/api/docs/swagger-ui.css", "text/css", ".swagger-ui"},
 		{"/api/docs/swagger-ui-bundle.js", "javascript", "SwaggerUIBundle"},
 	} {
@@ -90,119 +53,6 @@ func TestSwaggerDisabledByDefault(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, rec.Code)
 		}
-	}
-}
-
-func TestTodoStreamingRoutes(t *testing.T) {
-	srv := newHTTPServer(&conf.Server{}, nil)
-	srv.registerTodo(streamingTodoService{})
-
-	t.Run("SSE", func(t *testing.T) {
-		recorder := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/v1/todos/watch", nil)
-		req.Header.Set("Accept", "text/event-stream")
-		srv.ServeHTTP(recorder, req)
-		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "snapshot") {
-			t.Fatalf("watch returned %d: %s", recorder.Code, recorder.Body.String())
-		}
-	})
-
-	t.Run("WebSocket", func(t *testing.T) {
-		endpoint := httptest.NewServer(srv)
-		defer endpoint.Close()
-		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-		defer cancel()
-		client, err := kratoshttp.NewClient(ctx, kratoshttp.WithEndpoint(endpoint.URL))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer client.Close()
-		stream, err := v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stream.Send(&v1.SyncTodoRequest{Action: "create"}); err != nil {
-			t.Fatal(err)
-		}
-		event, err := stream.Recv()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if event.GetAction() != "create" {
-			t.Fatalf("sync event action = %q, want create", event.GetAction())
-		}
-		if err := stream.CloseSend(); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := stream.Recv(); err != io.EOF {
-			t.Fatalf("stream ended with %v, want EOF", err)
-		}
-		stream, err = v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stream.Send(&v1.SyncTodoRequest{Action: "invalid"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := stream.Recv(); err == nil || err.Error() != "invalid action" {
-			t.Fatalf("invalid action returned %v, want the original service error", err)
-		}
-		stream, err = v1.NewTodoServiceHTTPClient(client).SyncTodos(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeErr := stream.Send(&v1.SyncTodoRequest{Action: strings.Repeat(" ", maxHTTPPayloadBytes)})
-		if _, err := stream.Recv(); !websocket.IsCloseError(err, websocket.CloseMessageTooBig) {
-			t.Fatalf("oversized message on the generated route: write=%v read=%v, want close code 1009", writeErr, err)
-		}
-	})
-}
-
-type payloadTodoService struct {
-	streamingTodoService
-	calls int
-}
-
-func (s *payloadTodoService) CreateTodo(_ context.Context, req *v1.CreateTodoRequest) (*v1.Todo, error) {
-	s.calls++
-	return req.GetTodo(), nil
-}
-
-func TestHTTPPayloadLimit(t *testing.T) {
-	todo := &payloadTodoService{}
-	srv := newHTTPServer(&conf.Server{}, nil)
-	srv.registerTodo(todo)
-	const payload = `{"title":"bounded"}`
-	for _, tc := range []struct {
-		name    string
-		size    int
-		unknown bool
-		want    int
-	}{
-		{"at limit", maxHTTPPayloadBytes, true, http.StatusOK},
-		{"above declared limit", maxHTTPPayloadBytes + 1, false, http.StatusRequestEntityTooLarge},
-		{"above streamed limit", maxHTTPPayloadBytes + 1, true, http.StatusRequestEntityTooLarge},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/v1/todos/create", strings.NewReader(payload+strings.Repeat(" ", tc.size-len(payload))))
-			if tc.unknown {
-				req.ContentLength = -1
-			}
-			req.Header.Set("Content-Type", "application/json")
-			response := httptest.NewRecorder()
-			before := todo.calls
-			srv.ServeHTTP(response, req)
-			if response.Code != tc.want {
-				t.Fatalf("response = %d, want %d", response.Code, tc.want)
-			}
-			if tc.want == http.StatusOK {
-				if todo.calls != before+1 {
-					t.Fatal("bounded body did not reach the service")
-				}
-			} else if todo.calls != before {
-				t.Fatal("rejected body reached the service")
-			}
-		})
 	}
 }
 
@@ -300,53 +150,6 @@ func TestWebSocketPayloadLimit(t *testing.T) {
 				t.Fatalf("bounded message returned %s, %v", reply, err)
 			}
 		})
-	}
-}
-
-func TestHTTPShutdownClosesWebSocket(t *testing.T) {
-	srv := newHTTPServer(&conf.Server{Http: &conf.Server_HTTP{Addr: "127.0.0.1:0"}}, nil)
-	handler := idleSyncService{entered: make(chan struct{}), canceled: make(chan struct{})}
-	srv.registerTodo(handler)
-	endpoint, err := srv.Endpoint()
-	if err != nil {
-		t.Fatal(err)
-	}
-	exit := make(chan error, 1)
-	go func() { exit <- srv.Start(t.Context()) }()
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = srv.Stop(ctx)
-	})
-
-	dialer := websocket.Dialer{HandshakeTimeout: time.Second}
-	conn, _, err := dialer.DialContext(t.Context(), "ws://"+endpoint.Host+"/v1/todos/sync", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	select {
-	case <-handler.entered:
-	case <-ctx.Done():
-		t.Fatal("SyncTodos did not start")
-	}
-	if err := srv.Stop(ctx); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-handler.canceled:
-	default:
-		t.Fatal("Stop returned before the stream handler exited")
-	}
-	select {
-	case err := <-exit:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-ctx.Done():
-		t.Fatal("HTTP server did not exit")
 	}
 }
 

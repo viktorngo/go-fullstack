@@ -4,12 +4,11 @@ import (
 	"log/slog"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
-	"github.com/viktorngo/go-fullstack/internal/service"
 	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
 )
 
-// NewKafkaServer creates the consumer server and registers topic handlers.
-func NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler) *kafka.Server {
+// NewKafkaServer creates the consumer server. It registers no handler yet.
+func NewKafkaServer(c *conf.Server, logger *slog.Logger) *kafka.Server {
 	kc := c.GetKafka()
 	opts := []kafka.Option{
 		kafka.Brokers(kc.GetBrokers()...),
@@ -29,6 +28,6 @@ func NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.Tod
 		opts = append(opts, kafka.DLQSuffix(s))
 	}
 	srv := kafka.NewServer(opts...)
-	srv.Handle(kc.GetTodoEventsTopic(), todoEvents.HandleTodoEvent)
+	// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).
 	return srv
 }

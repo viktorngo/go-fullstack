@@ -7,13 +7,11 @@
 package grpcmode
 
 import (
-	"github.com/go-kratos/kratos/v3"
 	"github.com/viktorngo/go-fullstack/cmd/server/components"
-	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
 	"github.com/viktorngo/go-fullstack/internal/server"
-	"github.com/viktorngo/go-fullstack/internal/service"
+	"github.com/go-kratos/kratos/v3"
 	"log/slog"
 )
 
@@ -24,15 +22,12 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewConfiguredTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
-	todoService := service.NewTodoService(todoUsecase)
 	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	grpcServer := server.NewGRPCServer(confServer, todoService, oAuth2Authorizer)
+	grpcServer := server.NewGRPCServer(confServer, oAuth2Authorizer)
 	app := newGRPCApp(confServer, logger, appFactory, dataData, grpcServer)
 	return app, func() {
 		cleanup2()

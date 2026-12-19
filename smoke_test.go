@@ -26,10 +26,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 const (
@@ -381,10 +384,14 @@ func checkSmokeKafka(t *testing.T, ctx context.Context, kafka *kgo.Client, admin
 		t.Fatalf("Kafka event count %d, want 1", len(records))
 	}
 	record := records[0]
-	var event v1.TodoEvent
-	smokeOK(t, proto.Unmarshal(record.Value, &event), "decode Kafka TodoEvent")
-	if string(record.Key) != todo.ID || event.GetTodo().GetId() != todo.ID || event.GetTodo().GetTitle() != todo.Title || event.GetAction() != "created" {
-		t.Fatalf("unexpected Kafka message: key=%q event=%v", record.Key, &event)
+	event := dynamicpb.NewMessage(smokeTodoEventDescriptor(t))
+	smokeOK(t, proto.Unmarshal(record.Value, event), "decode Kafka TodoEvent")
+	fields := event.Descriptor().Fields()
+	item := event.Get(fields.ByName("todo")).Message()
+	itemFields := item.Descriptor().Fields()
+	if string(record.Key) != todo.ID || item.Get(itemFields.ByName("id")).String() != todo.ID ||
+		item.Get(itemFields.ByName("title")).String() != todo.Title || event.Get(fields.ByName("action")).String() != "created" {
+		t.Fatalf("unexpected Kafka message: key=%q event=%v", record.Key, event)
 	}
 	headers := make(map[string]string)
 	for _, header := range record.Headers {
@@ -451,4 +458,31 @@ func smokeOK(t *testing.T, err error, operation string) {
 	if err != nil {
 		t.Fatalf("%s: %v", operation, err)
 	}
+}
+
+// smokeTodoEventDescriptor describes the fields of todo.v1.TodoEvent the smoke
+// test reads. The root tree has no Todo API package, so the generated project's
+// wire format is decoded against this subset; other fields stay unknown.
+func smokeTodoEventDescriptor(t *testing.T) protoreflect.MessageDescriptor {
+	t.Helper()
+	str := descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()
+	msg := descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum()
+	optional := descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum()
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:    proto.String("smoke/todo_event.proto"),
+		Package: proto.String("todo.v1"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{Name: proto.String("Todo"), Field: []*descriptorpb.FieldDescriptorProto{
+				{Name: proto.String("id"), JsonName: proto.String("id"), Number: proto.Int32(1), Type: str, Label: optional},
+				{Name: proto.String("title"), JsonName: proto.String("title"), Number: proto.Int32(2), Type: str, Label: optional},
+			}},
+			{Name: proto.String("TodoEvent"), Field: []*descriptorpb.FieldDescriptorProto{
+				{Name: proto.String("action"), JsonName: proto.String("action"), Number: proto.Int32(1), Type: str, Label: optional},
+				{Name: proto.String("todo"), JsonName: proto.String("todo"), Number: proto.Int32(2), Type: msg, Label: optional, TypeName: proto.String(".todo.v1.Todo")},
+			}},
+		},
+	}, nil)
+	smokeOK(t, err, "build the TodoEvent descriptor")
+	return file.Messages().ByName("TodoEvent")
 }

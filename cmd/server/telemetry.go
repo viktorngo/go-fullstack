@@ -23,7 +23,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-const defaultServiceName = "todo-service"
+const defaultServiceName = "{{SERVICE_NAME}}"
 
 // setupTelemetry installs providers before Wire builds transport middleware and clients.
 // A tracer provider is always installed so spans propagate even without an OTLP endpoint.
@@ -139,6 +139,6 @@ func newLogger(mode string, res *resource.Resource, provider *sdklog.LoggerProvi
 	if provider == nil {
 		return stdout
 	}
-	otlp := otelslog.NewHandler("todo-service", otelslog.WithLoggerProvider(provider))
+	otlp := otelslog.NewHandler("{{SERVICE_NAME}}", otelslog.WithLoggerProvider(provider))
 	return slog.New(slog.NewMultiHandler(stdout.Handler(), otlp))
 }

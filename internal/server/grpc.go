@@ -3,10 +3,8 @@ package server
 import (
 	"context"
 
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/observability"
-	"github.com/viktorngo/go-fullstack/internal/service"
 
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3/middleware"
@@ -16,9 +14,9 @@ import (
 )
 
 // NewGRPCServer new a gRPC server.
-func NewGRPCServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *grpc.Server {
+func NewGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *grpc.Server {
 	srv := newGRPCServer(c, auth)
-	v1.RegisterTodoServiceServer(srv, todo)
+	// Register generated gRPC services here: v1.Register<Resource>ServiceServer(srv, svc).
 	return srv
 }
 

@@ -19,7 +19,6 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/golang-jwt/jwt/v5"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	health "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -160,12 +159,10 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 }
 
 func requiredOAuth2Scope(operation string) string {
+	// Map each operation to the scope your project defines, e.g.
+	// case v1.<Resource>Service_Get<Resource>_FullMethodName: return "<resource>.read".
+	// An operation without a scope is rejected for every token.
 	switch operation {
-	case v1.TodoService_GetTodo_FullMethodName, v1.TodoService_ListTodos_FullMethodName, v1.TodoService_WatchTodos_FullMethodName:
-		return "todo.read"
-	case v1.TodoService_CreateTodo_FullMethodName, v1.TodoService_UpdateTodo_FullMethodName,
-		v1.TodoService_DeleteTodo_FullMethodName, v1.TodoService_SyncTodos_FullMethodName:
-		return "todo.write"
 	default:
 		return ""
 	}

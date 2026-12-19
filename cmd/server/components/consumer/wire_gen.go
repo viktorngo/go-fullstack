@@ -7,13 +7,11 @@
 package consumer
 
 import (
-	"github.com/go-kratos/kratos/v3"
 	"github.com/viktorngo/go-fullstack/cmd/server/components"
-	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
 	"github.com/viktorngo/go-fullstack/internal/server"
-	"github.com/viktorngo/go-fullstack/internal/service"
+	"github.com/go-kratos/kratos/v3"
 	"log/slog"
 )
 
@@ -24,24 +22,9 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoReminderScheduler, cleanup2, err := data.NewOptionalTodoReminderScheduler(confData, logger)
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	todoEventUsecase := biz.NewTodoEventUsecase(todoRepo, todoReminderScheduler, logger)
-	todoEventHandler := service.NewTodoEventHandler(todoEventUsecase)
-	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler)
-	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
-	if err != nil {
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer, todoOutboxRelay)
+	kafkaServer := server.NewKafkaServer(confServer, logger)
+	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer)
 	return app, func() {
-		cleanup2()
 		cleanup()
 	}, nil
 }

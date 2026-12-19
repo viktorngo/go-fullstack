@@ -11,8 +11,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-var operationDuration, _ = otel.Meter("todo-service").Float64Histogram(
-	"todo.operation.duration",
+var operationDuration, _ = otel.Meter("{{SERVICE_NAME}}").Float64Histogram(
+	"operation.duration",
 	metric.WithDescription("Elapsed time of API requests, Kafka record processing, and Temporal activity attempts"),
 	metric.WithUnit("s"),
 	metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),

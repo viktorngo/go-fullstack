@@ -21,8 +21,6 @@ const (
 	templateModule         = "github.com/viktorngo/go-fullstack"
 	openAPIDir             = "internal/openapi"
 	openAPIEmbedSource     = openAPIDir + "/openapi.go"
-	skeletonDir            = "scaffold/skeleton/"
-	skeletonAPIKeep        = skeletonDir + "api/.gitkeep"
 	oauth2Component        = "oauth2"
 	oauth2ServerFile       = "internal/server/oauth2.go"
 	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
@@ -142,38 +140,13 @@ var todo = []string{
 	"internal/service/todo.go", "internal/service/todo_test.go",
 }
 
-// skeletonVariants maps a generated path to its Todo-free replacement under
-// scaffold/skeleton/. render applies it only for example "none".
-var skeletonVariants = skeletonVariantMap(
-	"cmd/server/components/rest/app.go", "cmd/server/components/rest/wire.go", "cmd/server/components/rest/wire_gen.go",
-	"cmd/server/components/grpc/app.go", "cmd/server/components/grpc/wire.go", "cmd/server/components/grpc/wire_gen.go",
-	"cmd/server/components/consumer/app.go", "cmd/server/components/consumer/wire.go", "cmd/server/components/consumer/wire_gen.go",
-	"cmd/server/components/worker/app.go", "cmd/server/components/worker/wire.go", "cmd/server/components/worker/wire_gen.go",
-	"internal/biz/biz.go", "internal/conf/conf.proto",
-	"internal/data/data.go", "internal/data/providers.go",
-	"internal/observability/operation.go", "internal/openapi/openapi.go",
-	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
-	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
-	"internal/service/service.go", "internal/transport/kafka/metrics.go",
-	"internal/server/spa.go", "internal/server/spa_test.go",
-)
-
-// skeletonVariantMap maps each generated path to <path>.tmpl under
-// scaffold/skeleton/. The suffix keeps the variants out of the template's own
-// Go build.
-func skeletonVariantMap(targets ...string) map[string]string {
-	variants := make(map[string]string, len(targets))
-	for _, target := range targets {
-		variants[target] = skeletonDir + target + ".tmpl"
-	}
-	return variants
-}
-
-// skeletonFiles are the shared infrastructure files that example "none" keeps
+// noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
-var skeletonFiles = []string{
+// The root tree holds their Todo-free form; example "todo" takes data.go and
+// operation.go from the overlay and its own ProviderSets from the Todo files.
+var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
-	skeletonAPIKeep,
+	"api/.gitkeep",
 	"internal/observability/operation.go", "internal/service/service.go",
 }
 
@@ -219,7 +192,7 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, oauth2DisabledSource)
 	}
 	if hasTodo && !withTodo {
-		files = append(files, skeletonFiles...)
+		files = append(files, noneSharedFiles...)
 	}
 	if hasTemporal && withTodo {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
@@ -270,11 +243,10 @@ func sourceFiles(source, example string) (map[string][]byte, error) {
 // directory of that name, or the file with a ".tmpl" suffix, which is
 // stripped from the target name (x.go.tmpl -> x.go). Only selected sources
 // are passed in, so component gating carries over to the overlay. The agent
-// harness, the disabled OAuth2 stub and the none-only api/.gitkeep never take
-// an overlay. todoOverlayDir+"/README.md" documents the overlay and is never
+// harness and the disabled OAuth2 stub never take an overlay. todoOverlayDir+"/README.md" documents the overlay and is never
 // rendered; a project README override is README.md.tmpl.
 func overlaySource(source string) (map[string][]byte, error) {
-	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource || source == skeletonAPIKeep {
+	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource {
 		return nil, nil
 	}
 	logical := strings.TrimPrefix(source, "scaffold/")
@@ -323,18 +295,8 @@ func render(files []string, names []string, module, example string) (map[string]
 				continue
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
-			if name == skeletonAPIKeep {
-				result["api/.gitkeep"] = content
-				continue
-			}
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
-			}
-			if variant, ok := skeletonVariants[target]; ok && example == exampleNone && name != oauth2DisabledSource {
-				content, err = templateFiles.ReadFile(variant)
-				if err != nil {
-					return nil, err
-				}
 			}
 			// Root files are the Todo-free skeleton and name the service with
 			// tokens; Todo overlay files carry none.
@@ -352,8 +314,6 @@ func render(files []string, names []string, module, example string) (map[string]
 				content = bytes.ReplaceAll(content, []byte(openAPIDir+"/openapi.yaml"), []byte("openapi.yaml"))
 			case target == "README.md":
 				content = bytes.ReplaceAll(content, []byte("{{MODULE}}"), []byte(module))
-			case target == "cmd/server/telemetry.go":
-				content = bytes.ReplaceAll(content, []byte(`"todo-service"`), []byte(strconv.Quote(path.Base(module))))
 			case strings.HasSuffix(target, ".go"), strings.HasSuffix(target, ".proto"):
 				if target == swaggerFile {
 					content = bytes.Replace(content, []byte(strconv.Quote(templateModule+"/"+openAPIDir)), []byte("openapi "+strconv.Quote(templateModule)), 1)

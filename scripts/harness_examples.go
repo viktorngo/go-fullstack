@@ -38,6 +38,16 @@ var harnessReferenceDirs = []string{
 	"scaffold/agent-harness/.agents/references",
 }
 
+// exampleSourcePath is where name lives in the template: the Todo overlay,
+// with Go files stored as <name>.tmpl.
+func exampleSourcePath(root, name string) string {
+	p := filepath.Join(root, "scaffold", "examples", "todo", filepath.FromSlash(name))
+	if strings.HasSuffix(name, ".go") {
+		p += ".tmpl"
+	}
+	return p
+}
+
 // exampleSources is an explicit list; never glob, so adding a Todo file to the
 // examples is a deliberate act.
 func exampleSources() []string {
@@ -71,7 +81,7 @@ func renderExample(name string, content []byte) (string, []byte) {
 // checkSourcesExist fails when a listed source is missing under root.
 func checkSourcesExist(root string) error {
 	for _, name := range exampleSources() {
-		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+		if _, err := os.Stat(exampleSourcePath(root, name)); err != nil {
 			return fmt.Errorf("example source %s: %w", name, err)
 		}
 	}
@@ -85,7 +95,7 @@ func render(root string) (map[string][]byte, error) {
 	}
 	out := map[string][]byte{}
 	for _, name := range exampleSources() {
-		content, err := os.ReadFile(filepath.Join(root, name))
+		content, err := os.ReadFile(exampleSourcePath(root, name))
 		if err != nil {
 			return nil, err
 		}

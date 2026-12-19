@@ -16,7 +16,11 @@ config:
 .PHONY: api
 # generate api proto
 api:
-	buf generate --template buf.gen.yaml
+	@if [ -f buf.api.yaml ] && [ -f buf.gen.yaml ]; then \
+		buf generate --config buf.api.yaml --template buf.gen.yaml; \
+	else \
+		echo "api: no protobuf sources to generate"; \
+	fi
 
 .PHONY: client-ts
 # Generate the TypeScript REST client

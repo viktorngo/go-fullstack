@@ -6,22 +6,17 @@ import (
 	"fmt"
 	"io"
 	stdhttp "net/http"
-	"strings"
 
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/http"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/observability"
-	"github.com/viktorngo/go-fullstack/internal/service"
 
 	"go.einride.tech/aip/fieldbehavior"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 const maxHTTPPayloadBytes = 1 << 20
@@ -32,9 +27,10 @@ type HTTPServer struct {
 }
 
 // NewHTTPServer new an HTTP server.
-func NewHTTPServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *HTTPServer {
+func NewHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 	srv := newHTTPServer(c, auth)
-	srv.registerTodo(todo)
+	// Register generated HTTP services here: v1.Register<Resource>ServiceHTTPServer(srv.Server, svc).
+	// Bind bidirectional streaming methods first with registerBoundedWebSocket.
 	return srv
 }
 
@@ -71,22 +67,6 @@ func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 		opts = append(opts, http.Timeout(settings.GetTimeout().AsDuration()))
 	}
 	return withSwaggerUI(&HTTPServer{Server: http.NewServer(opts...), streams: streams}, settings)
-}
-
-func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {
-	// Kratos v3's generated WebSocket handler does not expose a read limit.
-	// Register the bounded adapter first using the same protobuf binding.
-	operation := v1.OperationTodoServiceSyncTodos
-	name := protoreflect.FullName(strings.ReplaceAll(strings.TrimPrefix(operation, "/"), "/", "."))
-	descriptor, err := protoregistry.GlobalFiles.FindDescriptorByName(name)
-	if err != nil {
-		panic(err)
-	}
-	method, _ := descriptor.(protoreflect.MethodDescriptor)
-	if err := registerBoundedWebSocket(s, method, todo.SyncTodos); err != nil {
-		panic(err)
-	}
-	v1.RegisterTodoServiceHTTPServer(s.Server, todo)
 }
 
 type httpPayloadReader struct {

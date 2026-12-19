@@ -12,16 +12,15 @@ server:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    group: ${KAFKA_GROUP:todo-worker}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    group: ${KAFKA_GROUP:go-fullstack-worker}
     max_poll_records: 100
     max_retries: 3
     retry_backoff: 0.2s
-    # Failed records go to "<topic>.dlq" (todo.events.dlq). Create it with the
+    # Failed records go to "<topic>.dlq". Create it with the
     # same partition count as the source topic.
     dlq_suffix: .dlq
   temporal:
-    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+    task_queue: ${TEMPORAL_TASK_QUEUE:go-fullstack}
 data:
   database:
     driver: mysql
@@ -29,13 +28,11 @@ data:
     # Apply the shared migration history with `server migrate` before starting.
     debug: true
     auto_migrate: false
-  # Producer used by the worker's outbox relay. The API writes events to MySQL.
+  # Producer shared by event publishers.
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
   temporal:
     host_port: ${TEMPORAL_HOST_PORT:127.0.0.1:7233}
     namespace: ${TEMPORAL_NAMESPACE:default}
-    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
-    reminder_delay: ${TODO_REMINDER_DELAY:86400s}
+    task_queue: ${TEMPORAL_TASK_QUEUE:go-fullstack}

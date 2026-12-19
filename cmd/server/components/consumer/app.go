@@ -10,6 +10,6 @@ import (
 	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
 )
 
-func newConsumerApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, ks *kafka.Server, relay *data.TodoOutboxRelay) *kratos.App {
-	return factory(c, logger, components.Health(c, ":8083", data.TodoReadiness(d), ks.Ready, relay.Ready), ks, relay)
+func newConsumerApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, ks *kafka.Server) *kratos.App {
+	return factory(c, logger, components.Health(c, ":8083", data.Readiness(d), ks.Ready), ks)
 }

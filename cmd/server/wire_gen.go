@@ -8,6 +8,7 @@ package main
 
 import (
 	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
 	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
@@ -28,16 +29,13 @@ func wireAPI(confServer *conf.Server, confData *conf.Data, logger *slog.Logger) 
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
-	todoService := service.NewTodoService(todoUsecase)
 	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	grpcServer := server.NewGRPCServer(confServer, todoService, oAuth2Authorizer)
-	httpServer := server.NewHTTPServer(confServer, todoService, oAuth2Authorizer)
+	grpcServer := server.NewGRPCServer(confServer, oAuth2Authorizer)
+	httpServer := server.NewHTTPServer(confServer, oAuth2Authorizer)
 	app := newAPIApp(confServer, logger, dataData, grpcServer, httpServer)
 	return app, func() {
 		cleanup2()
@@ -51,27 +49,22 @@ func wireWorker(confServer *conf.Server, confData *conf.Data, logger *slog.Logge
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
+	kafkaServer := server.NewKafkaServer(confServer, logger)
 	client, cleanup2, err := data.NewTemporalClient(confData, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	todoReminderScheduler := data.NewTodoReminderScheduler(confData, client)
-	todoEventUsecase := biz.NewTodoEventUsecase(todoRepo, todoReminderScheduler, logger)
-	todoEventHandler := service.NewTodoEventHandler(todoEventUsecase)
-	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler)
-	todoActivities := service.NewTodoActivities(todoEventUsecase)
-	temporalServer := server.NewTemporalServer(confServer, client, todoActivities)
-	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
-	if err != nil {
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	app := newWorkerApp(confServer, logger, dataData, kafkaServer, temporalServer, todoOutboxRelay)
+	temporalServer := server.NewTemporalServer(confServer, client)
+	app := newWorkerApp(confServer, logger, dataData, kafkaServer, temporalServer)
 	return app, func() {
 		cleanup2()
 		cleanup()
 	}, nil
 }
+
+// wire.go:
+
+// layers groups every layer's ProviderSet; a set may be empty until the
+// first resource registers its constructors.
+var layers = wire.NewSet(server.ProviderSet, data.ProviderSet, biz.ProviderSet, service.ProviderSet)

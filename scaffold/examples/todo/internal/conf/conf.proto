@@ -1,0 +1,88 @@
+syntax = "proto3";
+package kratos.api;
+
+option go_package = "github.com/viktorngo/go-fullstack/internal/conf;conf";
+
+import "google/protobuf/duration.proto";
+
+message Bootstrap {
+  Server server = 1;
+  Data data = 2;
+}
+
+message Server {
+  message HTTP {
+    string network = 1;
+    string addr = 2;
+    google.protobuf.Duration timeout = 3;
+    bool swagger_enabled = 4;
+  }
+  message GRPC {
+    string network = 1;
+    string addr = 2;
+    google.protobuf.Duration timeout = 3;
+  }
+  // Kafka configures the consumer transport hosted by the worker mode.
+  message Kafka {
+    repeated string brokers = 1;
+    // Consumer group id. Every replica of the worker joins the same group.
+    string group = 2;
+    // Topic carrying todo change events, consumed by TodoEventHandler.
+    string todo_events_topic = 3;
+    // Upper bound of records handled per poll. Bounds the time rebalances
+    // stay blocked while a batch is in flight.
+    int32 max_poll_records = 4;
+    // In-place retries before a record is sent to the dead-letter topic.
+    int32 max_retries = 5;
+    // Base backoff between in-place retries; doubles on every attempt.
+    google.protobuf.Duration retry_backoff = 6;
+    // Suffix appended to a topic name to form its dead-letter topic.
+    string dlq_suffix = 7;
+  }
+  // Temporal configures the workflow worker hosted by the worker mode.
+  message Temporal {
+    string task_queue = 1;
+  }
+  HTTP http = 1;
+  GRPC grpc = 2;
+  Kafka kafka = 3;
+  Temporal temporal = 4;
+  // Separate HTTP address for liveness and readiness probes.
+  string health_addr = 5;
+  // Transport drain budget. Allow extra time for cleanup and telemetry in the pod.
+  google.protobuf.Duration stop_timeout = 6;
+}
+
+message Data {
+  message Database {
+    // Driver name registered with database/sql, e.g. "mysql".
+    string driver = 1;
+    // Driver-specific DSN. Keep credentials out of version control.
+    string source = 2;
+    // Log every generated statement. Development only.
+    bool debug = 3;
+    // Create or update tables from the ent schema on startup. Leave false in
+    // production and apply migrations as a separate, reviewed step.
+    bool auto_migrate = 4;
+  }
+  // Kafka configures the producer used by repos that publish events.
+  message Kafka {
+    repeated string brokers = 1;
+    // Topic receiving todo change events.
+    string todo_events_topic = 2;
+  }
+  // Temporal configures the client used to start workflows.
+  message Temporal {
+    string host_port = 1;
+    string namespace = 2;
+    // Task queue the todo workflows run on; must match server.temporal.
+    string task_queue = 3;
+    // Delay before the reminder workflow checks an unfinished todo.
+    google.protobuf.Duration reminder_delay = 4;
+  }
+  Database database = 1;
+  reserved 2;
+  reserved "redis";
+  Kafka kafka = 3;
+  Temporal temporal = 4;
+}

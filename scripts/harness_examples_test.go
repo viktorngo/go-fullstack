@@ -55,7 +55,7 @@ func TestExampleSourcesExist(t *testing.T) {
 		t.Fatal("no example sources")
 	}
 	for _, name := range sources {
-		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+		if _, err := os.Stat(exampleSourcePath(root, name)); err != nil {
 			t.Errorf("listed source %s: %v", name, err)
 		}
 	}
@@ -74,7 +74,7 @@ func TestExamplesNotDrifted(t *testing.T) {
 	// Work on a copy so the real tree is never mutated.
 	tmp := t.TempDir()
 	for _, name := range exampleSources() {
-		copyFile(t, filepath.Join(real, name), filepath.Join(tmp, name))
+		copyFile(t, exampleSourcePath(real, name), exampleSourcePath(tmp, name))
 	}
 	out.Reset()
 	if code := run(tmp, []string{"harness_examples"}, &out); code != 0 {
@@ -85,7 +85,7 @@ func TestExamplesNotDrifted(t *testing.T) {
 		t.Fatalf("fresh copy must be clean, exit %d:\n%s", code, out.String())
 	}
 
-	biz := filepath.Join(tmp, "internal/biz/todo.go")
+	biz := exampleSourcePath(tmp, "internal/biz/todo.go")
 	content, err := os.ReadFile(biz)
 	if err != nil {
 		t.Fatal(err)
