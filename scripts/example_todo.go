@@ -12,8 +12,10 @@ import (
 )
 
 // exampleTodoComponents is the fixed component set of the materialized Todo
-// project. It keeps the template module so module rewriting is the identity.
-var exampleTodoComponents = []string{"rest", "grpc", "consumer", "worker", "oauth2", "cronjob", "frontend-react"}
+// project: every runtime component, so all overlay files the CLI renders
+// (including the three Todo SPAs) are built, tested and linted. The project
+// keeps the template module so module rewriting is the identity.
+var exampleTodoComponents = []string{"rest", "grpc", "consumer", "worker", "oauth2", "cronjob", "frontend", "frontend-react", "frontend-vue"}
 
 // exampleTodoArgs returns the CLI arguments that create the Todo project in dir.
 func exampleTodoArgs(dir string) []string {

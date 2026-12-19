@@ -11,7 +11,7 @@ import (
 
 func TestExampleTodoArgs(t *testing.T) {
 	got := strings.Join(exampleTodoArgs("/tmp/p"), " ")
-	want := "new /tmp/p --module github.com/viktorngo/go-fullstack --example todo --components rest,grpc,consumer,worker,oauth2,cronjob,frontend-react"
+	want := "new /tmp/p --module github.com/viktorngo/go-fullstack --example todo --components rest,grpc,consumer,worker,oauth2,cronjob,frontend,frontend-react,frontend-vue"
 	if got != want {
 		t.Fatalf("args = %q\nwant  %q", got, want)
 	}
