@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -32,6 +33,14 @@ const (
 	claudeCommitGate       = ".claude/agent-harness/scripts/commit-gate.sh"
 	codexCommitGate        = ".codex/agent-harness/commit-gate.sh"
 )
+
+// todoOverlayDir holds the Todo example as an overlay on the root tree; see
+// overlaySource and scaffold/examples/todo/README.md.
+const todoOverlayDir = "scaffold/examples/todo"
+
+// overlayFiles is the file system the Todo overlay is read from. It is the
+// embedded template; tests swap it for a fake.
+var overlayFiles fs.FS = templateFiles
 
 type component struct {
 	name, description string
@@ -227,25 +236,102 @@ func sourcePaths(names []string, example string) []string {
 	return files
 }
 
-func render(files []string, names []string, module, example string) (map[string][]byte, error) {
-	result := make(map[string][]byte)
-	for _, source := range files {
-		err := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
+// sourceFiles reads the template files of one logical source path (a file or a
+// directory), keyed by their path in the template. For example "todo" it then
+// merges overlaySource on top.
+func sourceFiles(source, example string) (map[string][]byte, error) {
+	files := make(map[string][]byte)
+	rootErr := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := templateFiles.ReadFile(name)
+		files[name] = content
+		return err
+	})
+	if rootErr != nil && !errors.Is(rootErr, fs.ErrNotExist) {
+		return nil, rootErr
+	}
+	if example == exampleTodo {
+		overlay, err := overlaySource(source)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(files, overlay)
+	}
+	if rootErr != nil && len(files) == 0 {
+		// Neither the root tree nor the overlay has this source.
+		return nil, rootErr
+	}
+	return files, nil
+}
+
+// overlaySource returns the Todo overlay files for one logical source path,
+// keyed by the template path they replace or add (as if they lived in the
+// root tree), so render treats them exactly like root files.
+//
+// The logical path of source is its generated path before render's special
+// renames: "scaffold/" is dropped, so "scaffold/configs/todo.yaml" maps to
+// todoOverlayDir+"/configs/todo.yaml". The overlay holds either that file, a
+// directory of that name, or the file with a ".tmpl" suffix, which is
+// stripped from the target name (x.go.tmpl -> x.go). Only selected sources
+// are passed in, so component gating carries over to the overlay. The agent
+// harness, the disabled OAuth2 stub and the none-only api/.gitkeep never take
+// an overlay. todoOverlayDir+"/README.md" documents the overlay and is never
+// rendered; a project README override is README.md.tmpl.
+func overlaySource(source string) (map[string][]byte, error) {
+	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource || source == skeletonAPIKeep {
+		return nil, nil
+	}
+	logical := strings.TrimPrefix(source, "scaffold/")
+	files := make(map[string][]byte)
+	add := func(name string) error {
+		rel := strings.TrimPrefix(name, todoOverlayDir+"/")
+		if rel == "README.md" {
+			return nil
+		}
+		target := source + strings.TrimPrefix(strings.TrimSuffix(rel, ".tmpl"), logical)
+		if _, dup := files[target]; dup {
+			return fmt.Errorf("overlay %s: both %s and %s.tmpl exist", todoOverlayDir, strings.TrimSuffix(rel, ".tmpl"), strings.TrimSuffix(rel, ".tmpl"))
+		}
+		content, err := fs.ReadFile(overlayFiles, name)
+		files[target] = content
+		return err
+	}
+	for _, candidate := range []string{todoOverlayDir + "/" + logical, todoOverlayDir + "/" + logical + ".tmpl"} {
+		err := fs.WalkDir(overlayFiles, candidate, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
 			}
-			content, err := templateFiles.ReadFile(name)
-			if err != nil {
-				return err
+			if name != candidate && !strings.HasPrefix(name, todoOverlayDir+"/"+logical+"/") {
+				return nil
 			}
+			return add(name)
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
+func render(files []string, names []string, module, example string) (map[string][]byte, error) {
+	result := make(map[string][]byte)
+	for _, source := range files {
+		contents, err := sourceFiles(source, example)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range slices.Sorted(maps.Keys(contents)) {
+			content := contents[name]
 			if target, ok := strings.CutPrefix(name, agentHarnessSource+"/"); ok {
 				result[target] = content
-				return nil
+				continue
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
 			if name == skeletonAPIKeep {
 				result["api/.gitkeep"] = content
-				return nil
+				continue
 			}
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
@@ -253,7 +339,7 @@ func render(files []string, names []string, module, example string) (map[string]
 			if variant, ok := skeletonVariants[target]; ok && example == exampleNone && name != oauth2DisabledSource {
 				content, err = templateFiles.ReadFile(variant)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
 				content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
@@ -280,10 +366,6 @@ func render(files []string, names []string, module, example string) (map[string]
 				content = bytes.ReplaceAll(content, []byte(strconv.Quote(templateModule)), []byte(strconv.Quote(module)))
 			}
 			result[target] = content
-			return nil
-		})
-		if err != nil {
-			return nil, err
 		}
 	}
 	if slices.Contains(names, codexHarnessComponent) {

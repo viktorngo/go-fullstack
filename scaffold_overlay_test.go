@@ -1,0 +1,147 @@
+package main
+
+import (
+	"bytes"
+	"io/fs"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+const overlayTestModule = "example.com/overlay"
+
+// withOverlay replaces the embedded Todo overlay with a fake file system for
+// the duration of a test. Keys are relative to the overlay root.
+func withOverlay(t *testing.T, files map[string]string) {
+	t.Helper()
+	fake := fstest.MapFS{}
+	for name, content := range files {
+		fake[todoOverlayDir+"/"+name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	previous := overlayFiles
+	overlayFiles = fake
+	t.Cleanup(func() { overlayFiles = previous })
+}
+
+func renderFor(t *testing.T, names []string, example string) map[string][]byte {
+	t.Helper()
+	files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, overlayTestModule, example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestOverlayReplacesRootFileForTodo(t *testing.T) {
+	withOverlay(t, map[string]string{
+		"internal/server/health.go": "package server\n\n// overlay\nimport _ \"github.com/viktorngo/go-fullstack/internal/conf\"\n",
+	})
+	got := string(renderFor(t, []string{"rest"}, exampleTodo)["internal/server/health.go"])
+	if !strings.Contains(got, "// overlay") {
+		t.Fatalf("overlay did not replace the root file:\n%s", got)
+	}
+	// Overlay content goes through the same module rewrite as root files.
+	if !strings.Contains(got, overlayTestModule+"/internal/conf") || strings.Contains(got, templateModule) {
+		t.Fatalf("module was not rewritten in overlay content:\n%s", got)
+	}
+}
+
+func TestOverlayAddsFilesAndStripsTmpl(t *testing.T) {
+	withOverlay(t, map[string]string{
+		// A new file inside a directory source the root already has.
+		"internal/data/ent/overlay_extra.go.tmpl": "package ent\n",
+	})
+	files := renderFor(t, []string{"rest"}, exampleTodo)
+	if string(files["internal/data/ent/overlay_extra.go"]) != "package ent\n" {
+		t.Fatalf("overlay-only file missing or wrong: %q", files["internal/data/ent/overlay_extra.go"])
+	}
+	if _, ok := files["internal/data/ent/overlay_extra.go.tmpl"]; ok {
+		t.Fatal(".tmpl suffix was not stripped")
+	}
+}
+
+func TestOverlaySuppliesSourceMissingFromRoot(t *testing.T) {
+	withOverlay(t, map[string]string{
+		"internal/biz/overlay_only.go.tmpl":    "package biz\n",
+		"internal/overlay_only_dir/a.go.tmpl":  "package dir\n",
+		"internal/overlay_only_dir/sub/b.yaml": "b: 1\n",
+	})
+	files, err := render([]string{"internal/biz/overlay_only.go", "internal/overlay_only_dir"}, []string{"rest"}, overlayTestModule, exampleTodo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"internal/biz/overlay_only.go":         "package biz\n",
+		"internal/overlay_only_dir/a.go":       "package dir\n",
+		"internal/overlay_only_dir/sub/b.yaml": "b: 1\n",
+	} {
+		if string(files[name]) != want {
+			t.Errorf("%s = %q, want %q", name, files[name], want)
+		}
+	}
+	// Without the overlay a missing source is still an error.
+	if _, err := render([]string{"internal/biz/overlay_only.go"}, []string{"rest"}, overlayTestModule, exampleNone); err == nil {
+		t.Fatal("example none rendered a source that exists only in the overlay")
+	}
+}
+
+func TestOverlayIgnoredForNone(t *testing.T) {
+	names := []string{"rest"}
+	want := renderFor(t, names, exampleNone)
+	withOverlay(t, map[string]string{
+		"internal/server/health.go":          "package server\n// overlay\n",
+		"internal/server/overlay_extra.go":   "package server\n",
+		"internal/data/ent/overlay_extra.go": "package ent\n",
+	})
+	got := renderFor(t, names, exampleNone)
+	if len(got) != len(want) {
+		t.Fatalf("overlay changed the none file set: %d files, want %d", len(got), len(want))
+	}
+	for name, content := range want {
+		if !bytes.Equal(got[name], content) {
+			t.Errorf("overlay changed %s for example none", name)
+		}
+	}
+}
+
+func TestOverlayRespectsComponentGating(t *testing.T) {
+	withOverlay(t, map[string]string{
+		"internal/transport/temporal/overlay_extra.go.tmpl": "package temporal\n",
+	})
+	if _, ok := renderFor(t, []string{"rest"}, exampleTodo)["internal/transport/temporal/overlay_extra.go"]; ok {
+		t.Fatal("overlay file under an unselected component was rendered")
+	}
+	if _, ok := renderFor(t, []string{"rest", "worker"}, exampleTodo)["internal/transport/temporal/overlay_extra.go"]; !ok {
+		t.Fatal("overlay file under a selected component was not rendered")
+	}
+}
+
+func TestOverlayReadmeIsNotRendered(t *testing.T) {
+	// The real embedded overlay carries the convention README.
+	note, err := fs.ReadFile(templateFiles, todoOverlayDir+"/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := renderFor(t, []string{"rest", "grpc", "consumer", "worker", "frontend-react"}, exampleTodo)
+	for name, content := range files {
+		if bytes.Equal(content, note) {
+			t.Fatalf("overlay README was rendered as %s", name)
+		}
+	}
+	// A project README in the overlay must use the .tmpl suffix.
+	withOverlay(t, map[string]string{"README.md": "convention", "README.md.tmpl": "project {{MODULE}}"})
+	if got := string(renderFor(t, []string{"rest"}, exampleTodo)["README.md"]); got != "project "+overlayTestModule {
+		t.Fatalf("README.md = %q", got)
+	}
+}
+
+func TestOverlayRejectsAmbiguousFiles(t *testing.T) {
+	withOverlay(t, map[string]string{
+		"internal/server/health.go":      "package server\n",
+		"internal/server/health.go.tmpl": "package server\n",
+	})
+	if _, err := render(append(slices.Clone(base), sourcePaths([]string{"rest"}, exampleTodo)...), []string{"rest"}, overlayTestModule, exampleTodo); err == nil {
+		t.Fatal("want an error when both x and x.tmpl exist in the overlay")
+	}
+}

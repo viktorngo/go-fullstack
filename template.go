@@ -11,4 +11,5 @@ import "embed"
 //go:embed scaffold/.gitlab-ci.yml scaffold/.go-arch-lint.yml
 //go:embed all:scaffold/skeleton
 //go:embed all:scaffold/agent-harness
+//go:embed all:scaffold/examples/todo
 var templateFiles embed.FS
