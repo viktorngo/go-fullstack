@@ -1,27 +1,39 @@
 # Todo example overlay
 
-This directory is the Todo example, kept as an overlay on the repository root.
-The generator applies it only for `go-fullstack new --example todo` (and `add`
-on a Todo project); example `none` never reads it.
+This directory is the Todo example, kept as an overlay on the project
+skeleton in `scaffold/base/`. The generator applies it only for
+`go-fullstack new --example todo` (and `add` on a Todo project); example
+`none` never reads it.
+
+Base and overlay share one path space, the logical path: a file's path in
+a generated project before render moves or renames it.
+
+- `scaffold/base/` holds every Todo-free file of the skeleton. Example
+  `none` is rendered from it alone; `TestRootTreeHasNoTodo` keeps it free of
+  Todo.
+- This directory holds only what Todo changes: files that replace a base
+  file (for example `internal/data/data.go.tmpl`, which adds the Ent
+  client) and Todo-only files (`api/todo/`, `internal/biz/todo.go.tmpl`,
+  `configs/todo.yaml`, Ent code, migrations, the Todo SPAs).
 
 Convention:
 
 - A file here at `<path>` replaces, or adds, the template file at the
-  logical path `<path>`: the path in `sourcePaths` with the `scaffold/`
-  prefix dropped, before render renames it. For example `configs/todo.yaml`
-  overrides `scaffold/configs/todo.yaml`, and
-  `internal/openapi/openapi.go.tmpl` overrides `internal/openapi/openapi.go`
-  even though a project receives that file as `openapi.go` at its root. The
-  overlay wins over the root file with the same logical path.
+  logical path `<path>`, the path `sourcePaths` in `scaffold.go` returns.
+  For example `internal/openapi/openapi.go.tmpl` replaces
+  `scaffold/base/internal/openapi/openapi.go.tmpl`, even though a project
+  receives that file as `openapi.go` at its root, and `configs/todo.yaml`
+  is added because the base has no such file. The overlay wins over the
+  base file with the same logical path.
 - A `.tmpl` suffix is stripped from the target name: `x.go.tmpl` becomes
-  `x.go`. Use it for Go code that would not compile in the template's own
-  build (it imports Todo-only packages), and for any file whose target name
+  `x.go`. Every Go file uses it, as in `scaffold/base`, so the CLI module
+  never compiles template code. Use it also for any file whose target name
   would otherwise clash with a file here, such as the project `README.md`
   (`README.md.tmpl`). Do not keep both `x` and `x.tmpl`.
 - An overlay file is rendered only when its path is selected by the
   components (`sourcePaths(names, "todo")` in `scaffold.go`): a file under a
   directory of an unselected component is skipped.
-- Overlay files get the same rewrites as root files (module path,
+- Overlay files get the same rewrites as base files (module path,
   `{{MODULE}}` in the README, ...).
 - Never write the service-name tokens (`SERVICE_NAME` or `ENV_PREFIX` in
   double braces) here: render replaces them in every file, overlay included.
@@ -45,10 +57,11 @@ The overlay does not build on its own. Edit it through a generated project:
    new Todo-only file, goes to the same logical path, adding `.tmpl` to Go
    files (`x.go` becomes `x.go.tmpl`). Files the generator renames
    (`openapi.go`, `openapi.yaml`, `buf.api.yaml`, configs) go back to their
-   logical path. A change to a shared file, one that exists only in the root
-   tree, is made in the root file. Never copy it here: the generated copy
-   already has the module path and other tokens substituted, and an overlay
-   copy would shadow the root file in every Todo project. Run
+   logical path. A change to a shared file, one that exists only in
+   `scaffold/base`, is made there (see the root `AGENTS.md`, "Change the
+   skeleton"). Never copy it here: the generated copy already has the
+   service-name tokens substituted, and an overlay copy would shadow the
+   base file in every Todo project. Run
    `go run ./scripts harness_examples` if a file listed in
    `scripts/harness_examples.go` changed.
 

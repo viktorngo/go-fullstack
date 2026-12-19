@@ -8,10 +8,10 @@ Generated services include OpenTelemetry for production monitoring, with
 distributed traces, metrics, and structured logs wired into the selected
 components. [OpenTelemetry setup](#opentelemetry-for-production)
 
-Use this repository as a starting point for a new service. By default,
-`go-fullstack new` creates an empty skeleton: the layers, Wire injectors,
-configs and architecture checks are in place, but there is no business
-resource. Pass `--example todo` to include the Todo resource as reference code
+This repository holds the `go-fullstack` CLI, which generates a new service
+from the templates it embeds. By default, `go-fullstack new` creates an
+empty skeleton: the layers, Wire injectors, configs and architecture checks
+are in place, but there is no business resource. Pass `--example todo` to include the Todo resource as reference code
 for API shape, layering, code generation, and testing.
 
 ## Quick Start
@@ -137,8 +137,7 @@ go-fullstack new my-service --module example.com/my-service --components rest,gr
 In an existing project with REST or gRPC, run `go-fullstack add oauth2`.
 The CLI reports conflicting edits before applying changes to older API
 wiring. After installation, set `KRATOS_OAUTH2_ENABLED=true` and configure
-the issuer, API audience, and HTTPS JWKS URL. The template repository's
-`api` mode uses the same settings.
+the issuer, API audience, and HTTPS JWKS URL.
 See the [generated project guide](scaffold/base/README.md#oauth2-for-rest-and-grpc)
 for environment variables and token checks. A Todo project's README also
 lists the Todo scopes and a request example.
@@ -196,8 +195,8 @@ go run ./cmd/server frontend-react -conf ./configs
 Build with Node.js 22.18 or later. Go serves `web/frontend-react/dist/` at
 `http://127.0.0.1:3000` and proxies `/v1/` to `http://127.0.0.1:8000`.
 Use `frontend` or `frontend-vue` in both commands for the other variants.
-The template repository's root has no Todo SPA; run these commands in a
-materialized Todo project (see [Work on the template](#work-on-the-template)).
+Run these commands in a generated or materialized Todo project (see
+[Work on the template](#work-on-the-template)).
 
 Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_TODO_API`
 to point to another REST backend, or `FRONTEND_DIST` to point Go to the
@@ -258,23 +257,69 @@ A failure prints the process and container logs.
 
 ## Work on the template
 
-The repository root is the empty skeleton: the files `go-fullstack new`
-generates without `--example`. It builds and tests on its own and holds no
-Todo code. The Todo example lives in [`scaffold/examples/todo/`](scaffold/examples/todo/README.md)
-as an overlay that the CLI applies on top of the root for `--example todo`.
-Its Go files end in `.go.tmpl` because they import Todo-only packages that
-do not exist at the root.
+This repository is the CLI. Its root holds the Go code of `go-fullstack`
+and nothing it renders; the templates are under `scaffold/` and are
+embedded into the binary.
 
 ```text
-api/ cmd/ internal/ web/ configs/   Skeleton sources, rendered into every project
-scaffold/                           Project-only files (README, Makefile, configs, archtest, agent harness)
-scaffold/examples/todo/             Todo overlay, applied only by --example todo
-scripts/                            Template tools: harness_examples, example_todo
-deploy/ examples/ evals/            Operations demos, Keycloak example, agent evals
+*.go go.mod go.sum tools.go   The CLI; go.mod/go.sum pin every generated project
+scaffold/base/                Project skeleton: what `new` renders without --example
+scaffold/examples/todo/       Todo overlay, applied only by --example todo
+scaffold/agent-harness/       Agent Harness Kit sources
+scripts/                      Template tools: harness_examples, example_todo
+demos/                        Dormant Todo operations demos (Kubernetes, observability, Keycloak)
+evals/                        Agent Harness Kit evals
+docs/                         CLI guide (Vietnamese), specs and plans
 ```
 
-To change the Todo example, materialize it, work in the generated project,
-and copy the changed files back into the overlay:
+`scaffold/base/` holds each skeleton file at its path in a generated
+project. Its Go files end in `.go.tmpl`, tests and `wire_gen.go` included,
+so the CLI module never compiles them; they build and test only in a
+generated project. The Todo example in
+[`scaffold/examples/todo/`](scaffold/examples/todo/README.md) is an overlay
+on that tree: a file there replaces or adds the base file at the same
+logical path.
+
+The root Makefile has no `api`, `config` or `generate` target. These run in
+a generated project.
+
+| Target | What it does |
+| --- | --- |
+| `make test` | `go vet ./...` and `go test ./...` for the CLI. Without `-short` the tests generate projects and check archtest, drift and the docs. |
+| `make test-skeleton` | Generates an example-none project with every component into a temporary directory (or `DIR=<new dir>`) and runs `go vet ./...` and `go test ./...` there, skeleton tests included. |
+| `make skeleton-generated` | Regenerates `scaffold/base`'s `internal/conf/conf.pb.go.tmpl` and `cmd/server/components/*/wire_gen.go.tmpl` in a generated project and copies them back. |
+| `make example-todo` | Materializes the Todo project (see below). |
+| `make harness-examples` | Regenerates the Todo reference examples of the agent harness. |
+| `make cli` | Builds `bin/go-fullstack`. |
+
+### Change the skeleton
+
+Edit the file under `scaffold/base/` (Go code as `.go.tmpl`, imports with
+the template module `github.com/viktorngo/go-fullstack`), then check it in
+a generated project:
+
+```bash
+make test-skeleton                     # into a new temporary directory
+make test-skeleton DIR=../skeleton     # or keep the project for inspection
+```
+
+After changing `internal/conf/conf.proto`, a Wire injector or a provider
+set, refresh the generated copies and review the diff:
+
+```bash
+make skeleton-generated
+git diff scaffold/base
+```
+
+Some base files are Todo-free copies of an overlay file;
+`skeleton_drift_test.go` fails until both sides agree or its rules list the
+difference. CI job `skeleton` runs `make test-skeleton` on every push and
+pull request.
+
+### Change the Todo example
+
+Materialize the Todo project, work in it, and copy the changed files back
+into the overlay:
 
 ```bash
 make example-todo                      # into a new temporary directory
@@ -285,17 +330,18 @@ make example-todo DIR=../todo-work     # or into a directory that does not exist
 which calls `go-fullstack new --example todo` with `rest`, `grpc`,
 `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react` and
 `frontend-vue` and the template module, so import paths match the overlay.
+Regenerate there with `make api`, `make generate` and `make client-ts`.
 
 Copy back only Todo files. A changed file that already exists in
 `scaffold/examples/todo/`, or a new Todo-only file, goes to the same logical
 path there, adding `.tmpl` to Go files. Files the CLI moves keep their
 template path in the overlay: a project's root `openapi.yaml` and
 `openapi.go` come from `internal/openapi/`, and its `buf.api.yaml` from the
-overlay root. Make a change to a shared file, one that exists only in the
-root tree, in the root file itself. Never copy it into the overlay: the
-generated copy already has the module path and other tokens substituted,
-and an overlay copy would shadow the root file in every Todo project. After
-changing a file used by the harness examples, run `make harness-examples`.
+overlay root. Make a change to a shared file, one that exists only in
+`scaffold/base/`, there. Never copy it into the overlay: the generated copy
+already has the service-name tokens substituted, and an overlay copy would
+shadow the base file in every Todo project. After changing a file used by
+the harness examples, run `make harness-examples`.
 
 CI job `example-todo` materializes the same project and runs `go vet`,
 `go test ./...` with MySQL for the outbox test, Ent and Wire drift checks,
@@ -307,27 +353,25 @@ sources gofmt-clean.
 
 ### Dormant demo entry points
 
-These demos still describe the Todo stack, but the root no longer contains
-the Todo code or tests they need. They fail fast or stay broken until they
-are moved to run against a materialized Todo project.
+These demos still describe the Todo stack, but no project renders the code
+or tests they need. They fail fast or stay broken until they are moved to
+run against a materialized Todo project.
 
 | Entry point | State |
 | --- | --- |
 | `make smoke-observability` | Exits with a message. Its suite (`observability_e2e`) lives in `scaffold/examples/todo/internal/observability/compose_*_test.go.tmpl` and no component renders it. |
 | `demos/deploy/kubernetes/verify-rollout.sh` | Exits with a message. Its gRPC probe (`rollout_probe`) lives in `scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl` and is not rendered. |
 | `demos/examples/keycloak/smoke.sh` | Exits with a message. `TestKeycloakOAuth2` (`keycloak_e2e`) lives in `scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl` and is not rendered. |
-| `demos/deploy/kubernetes/STAGING-CHECKLIST.md` | The `SyncTodos` smoke-test link now points at the overlay file. The checklist itself still assumes a Todo release image. |
-| Root `compose.yaml` stack (`docker compose up` in the repo root, [Todo stack](#todo-stack), [Observability playground](#observability-playground)) | Broken. The file is the CLI's Compose template and still describes Todo services, but the root image is the skeleton: it has no migrations, so `migrate` fails and the API serves no Todo routes. |
-| `demos/deploy/kubernetes/`, `demos/deploy/observability/` manifests, alerts, dashboard | Unchanged and Todo-specific (`todo-api`, `todo-worker`, `todo.events`, `todo_*` metrics). They need a Todo image built from a materialized project. `TestRootTreeHasNoTodo` scans only `scaffold/base`. |
-| `evals/` (`workspace.py`) | Broken. It copies the root `api/` and `internal/` into the eval workspace, and the cases expect `internal/biz/todo.go` and `internal/service/todo.go`. |
-| Root `Dockerfile` | Fixed. It builds the skeleton: the SPA stage copies only `web/tsconfig.json`, and the backend stage has no Atlas migrations. |
-| Root `openapi-ts.config.mjs`, `clients/typescript/config.ts` | Intended. They are the skeleton's files for projects with `rest`. They point at `openapi.yaml` and `clients/typescript/generated/`, which `make api` and `make client-ts` create once a project defines its first API. |
+| `demos/deploy/kubernetes/STAGING-CHECKLIST.md` | The `SyncTodos` smoke-test link points at the overlay file. The checklist itself still assumes a Todo release image. |
+| `demos/deploy/kubernetes/`, `demos/deploy/observability/` manifests, alerts, dashboard | Unchanged and Todo-specific (`todo-api`, `todo-worker`, `todo.events`, `todo_*` metrics). They need a Todo image built from a materialized project. |
+| [Todo stack](#todo-stack) and [Observability playground](#observability-playground) | Describe the Compose model as written in `scaffold/base/compose.yaml`, the CLI's template. The repository has no runnable stack; a generated project gets the services of its components, without the observability service, and its README lists them. |
+| `evals/` (`workspace.py`) | Broken. It seeds the eval workspace from `scaffold/base/api` and `internal`, but the cases expect `internal/biz/todo.go` and `internal/service/todo.go`. |
 
 ## Todo example reference
 
 The sections below describe the Todo example. Run their commands in a
 materialized Todo project (`make example-todo`) or in a project created with
-`--example todo`, not in the template root.
+`--example todo`, not in this repository.
 
 ## What Is Included
 
@@ -432,7 +476,7 @@ go test ./...
 Both modes need a running MySQL 8.4 server and an existing database. Set
 `KRATOS_DATABASE_SOURCE` to your MySQL DSN with `parseTime=true`. The sample
 config points to the `test` database on `127.0.0.1:3306`. Install the Atlas CLI,
-then run the migration command from the repo root with a MySQL URL for the
+then run the migration command from the project root with a MySQL URL for the
 migration account. The account needs permission to create and modify the
 application tables and maintain `atlas_schema_revisions`.
 
@@ -541,9 +585,11 @@ to verify gRPC Ingress, rollback, and alert delivery before the production canar
 
 ## Docker
 
-The root `compose.yaml` stack and `make smoke-observability` described here
-are currently dormant; see [Dormant demo entry points](#dormant-demo-entry-points).
-In a Todo project, `docker compose up --build` starts the generated stack.
+The Todo stack and observability playground below describe the CLI's
+Compose template (`scaffold/base/compose.yaml`) and `make smoke-observability`;
+both are dormant, see [Dormant demo entry points](#dormant-demo-entry-points).
+In a generated project, `docker compose up --build` starts the services of
+its components; the project README lists them.
 
 ### Todo stack
 
