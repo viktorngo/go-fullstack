@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -162,5 +163,59 @@ func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
 		if _, err := os.Stat(name); !os.IsNotExist(err) {
 			t.Errorf("preview created %s: %v", name, err)
 		}
+	}
+}
+
+// A project generated before the example key existed is a Todo project.
+// Updating it must leave every Todo file in place, whatever the CLI default is.
+func TestUpdateKeepsLegacyTodoProject(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"rest", "grpc", "consumer", "worker"}
+	files, err := render(sourcePaths(names, exampleTodo), names, "example.com/legacy", exampleTodo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyManifest := []byte(`{"version":1,"components":["rest","grpc","consumer","worker"]}`)
+	files[manifestName] = legacyManifest
+	files["go.mod"] = []byte("module example.com/legacy\n\ngo 1.27.4\n")
+	for _, name := range []string{configProto, configBindings} {
+		if _, ok := files[name]; ok {
+			continue
+		}
+		data, err := templateFiles.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = data
+	}
+	var todoFiles []string
+	for name, content := range files {
+		if isTodoPath(name) || bytes.Contains(bytes.ToLower(content), []byte("todo")) {
+			todoFiles = append(todoFiles, name)
+		}
+	}
+	if !slices.Contains(todoFiles, "internal/biz/todo.go") {
+		t.Fatalf("fixture is not a Todo project: %v", todoFiles)
+	}
+	if err := writeStage(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	var out bytes.Buffer
+	if err := run([]string{"update"}, os.Stdin, &out); err != nil {
+		t.Fatalf("update = %q, %v", &out, err)
+	}
+	t.Logf("checked %d Todo files after %q", len(todoFiles), strings.TrimSpace(out.String()))
+	// go.mod and go.sum are dependency pins the update may extend; they are not Todo sources.
+	for _, name := range todoFiles {
+		if name == "go.mod" || name == "go.sum" {
+			continue
+		}
+		if got, err := os.ReadFile(name); err != nil || !bytes.Equal(got, files[name]) {
+			t.Errorf("update removed or changed Todo file %s: %v", name, err)
+		}
+	}
+	if got, err := os.ReadFile(manifestName); err != nil || !bytes.Equal(got, legacyManifest) {
+		t.Errorf("update rewrote the legacy manifest: %q, %v", got, err)
 	}
 }

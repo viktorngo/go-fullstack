@@ -19,8 +19,9 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
+// The mysql-outbox job exists only for the Todo example.
 func TestRenderGitLabCI(t *testing.T) {
-	files, err := render(base, []string{"cronjob"}, "example.com/service", defaultExample)
+	files, err := render(base, []string{"cronjob"}, "example.com/service", exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, defaultExample)
+	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"rest"}, defaultExample)
+	state, err := marshalManifest([]string{"rest"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,11 +139,11 @@ func TestAddOAuth2Component(t *testing.T) {
 			}
 			defer root.Close()
 			modes := []string{mode}
-			files, err := render(sourcePaths(modes, defaultExample), modes, "example.com/service", defaultExample)
+			files, err := render(sourcePaths(modes, exampleTodo), modes, "example.com/service", exampleTodo)
 			if err != nil {
 				t.Fatal(err)
 			}
-			files[manifestName], err = marshalManifest(modes, defaultExample)
+			files[manifestName], err = marshalManifest(modes, exampleTodo)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -179,7 +180,7 @@ func TestAddOAuth2Component(t *testing.T) {
 
 func TestOAuth2RequiresAPI(t *testing.T) {
 	directory := t.TempDir() + "/service"
-	if err := newProject(directory, "example.com/service", []string{oauth2Component}, defaultExample); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if err := newProject(directory, "example.com/service", []string{oauth2Component}, exampleTodo); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("new oauth2 without API = %v", err)
 	}
 	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
@@ -190,7 +191,7 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"}, defaultExample)
+	state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,11 +213,11 @@ func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
 	}
 	defer root.Close()
 	names := []string{"rest"}
-	files, err := render(sourcePaths(names, defaultExample), names, "example.com/service", defaultExample)
+	files, err := render(sourcePaths(names, exampleTodo), names, "example.com/service", exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[manifestName], err = marshalManifest(names, defaultExample)
+	files[manifestName], err = marshalManifest(names, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, defaultExample)
+	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +291,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, defaultExample)
+		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, exampleTodo)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -327,7 +328,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	before, err := marshalManifest([]string{"frontend"}, defaultExample)
+	before, err := marshalManifest([]string{"frontend"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +448,7 @@ func TestAddAgentHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"}, defaultExample)
+	state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +546,7 @@ func TestAddAgentHarness(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
-	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias}, defaultExample)
+	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +575,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			state, err := marshalManifest([]string{"cronjob"}, defaultExample)
+			state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -606,13 +607,14 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 	}
 }
 
+// frontend-contract.yml and the generated TypeScript SDK belong to the Todo example.
 func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, defaultExample)
+	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
 	if err != nil {
 		t.Fatal(err)
 	}

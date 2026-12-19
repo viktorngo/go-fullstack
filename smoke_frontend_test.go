@@ -27,7 +27,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	project := filepath.Join(temp, "todo")
 	frontend := "frontend-" + framework
 	components := []string{"rest", frontend}
-	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", strings.Join(components, ","))
+	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", strings.Join(components, ","), "--example", "todo")
 	checkSmokeComponents(t, project, components)
 
 	compose := smokeComposeProject(t, project, composeFile,
@@ -84,6 +84,38 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 		t.Fatalf("ListTodos returned %v, want saved Todo %+v", result.Todos, todo)
 	}
 	t.Logf("%s served its SPA and created and read Todo %s through internal REST", frontend, todo.ID)
+}
+
+// testSmokeSkeletonFrontend serves the default intro page through Compose. The
+// default project has no Todo API, so the bundle must not call one.
+func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
+	t.Helper()
+	temp := t.TempDir()
+	project := filepath.Join(temp, "skeleton")
+	const frontend = "frontend-react"
+	components := []string{"rest", frontend}
+	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
+	checkSmokeComponents(t, project, components)
+	compose := smokeComposeProject(t, project, composeFile, "SKELETON_HTTP_PORT=0", "SKELETON_FRONTEND_REACT_PORT=0")
+	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
+	defer cancel()
+	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100")
+	services := strings.Fields(runSmokeCompose(t, ctx, compose, "ps", "--all", "--services"))
+	slices.Sort(services)
+	if want := []string{frontend, "mysql", "rest"}; !slices.Equal(services, want) {
+		t.Fatalf("started services %v, want %v", services, want)
+	}
+	address := runSmokeCompose(t, ctx, compose, "port", frontend, "3000")
+	_, page := getSmokeFrontend(t, ctx, address, "/", "text/html")
+	bundle := smokeBundle.FindSubmatch(page)
+	if bundle == nil {
+		t.Fatalf("frontend HTML has no built JavaScript bundle: %s", page)
+	}
+	_, javascript := getSmokeFrontend(t, ctx, address, string(bundle[1]), "application/javascript")
+	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || bytes.Contains(bytes.ToLower(javascript), []byte("/v1/todos")) {
+		t.Fatalf("frontend bundle %s is not the Todo-free intro page", bundle[1])
+	}
+	t.Logf("%s served the default intro page", frontend)
 }
 
 func runSmokeCompose(t *testing.T, ctx context.Context, compose smokeCompose, args ...string) string {

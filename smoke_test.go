@@ -48,6 +48,9 @@ func TestSmokeBoilerplate(t *testing.T) {
 	t.Run("delivery", func(t *testing.T) {
 		testSmokeDelivery(t, ctx, cli)
 	})
+	t.Run("skeleton-react", func(t *testing.T) {
+		testSmokeSkeletonFrontend(t, ctx, cli)
+	})
 	for _, framework := range []string{"react", "vue"} {
 		t.Run(framework, func(t *testing.T) {
 			testSmokeFrontend(t, ctx, cli, framework)
@@ -55,12 +58,42 @@ func TestSmokeBoilerplate(t *testing.T) {
 	}
 }
 
+// TestSmokeSkeleton builds and tests the default project, which has no Todo
+// example. It needs network for Go modules but no Docker.
+func TestSmokeSkeleton(t *testing.T) {
+	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	t.Setenv("GOWORK", "off")
+	temp := t.TempDir()
+	cli := filepath.Join(temp, "go-fullstack")
+	buildSmokeCommand(t, ctx, ".", "go", "build", "-o", cli, ".")
+	project := filepath.Join(temp, "skeleton")
+	components := []string{"rest", "grpc", "consumer", "worker"}
+	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
+	checkSmokeComponents(t, project, components)
+	root, err := os.OpenRoot(project)
+	smokeOK(t, err, "open generated project")
+	defer root.Close()
+	state, _, err := readManifest(root)
+	smokeOK(t, err, "read generated manifest")
+	if state.Example != exampleNone {
+		t.Fatalf("default project example = %q, want %q", state.Example, exampleNone)
+	}
+	for _, name := range []string{"internal/biz/todo.go", "internal/data/todo.go", "internal/service/todo.go", "api/todo"} {
+		if _, err := root.Stat(name); err == nil {
+			t.Fatalf("default project contains Todo path %s", name)
+		}
+	}
+	buildSmokeCommand(t, ctx, project, "go", "build", "./...")
+	buildSmokeCommand(t, ctx, project, "go", "test", "./...")
+}
+
 func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	t.Helper()
 	temp := t.TempDir()
 	project := filepath.Join(temp, "todo")
 	server := filepath.Join(temp, "server")
-	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", "rest")
+	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", "rest", "--example", "todo")
 	checkSmokeComponents(t, project, []string{"rest"})
 	buildSmokeCommand(t, ctx, project, "go", "build", "-o", server, "./cmd/server")
 

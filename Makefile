@@ -66,9 +66,9 @@ all:
 	make generate
 
 .PHONY: smoke-boilerplate
-# Smoke-test generated Todo delivery and React and Vue Compose stacks
+# Smoke-test the default skeleton build, generated Todo delivery, and React and Vue Compose stacks
 smoke-boilerplate:
-	go test -tags boilerplate_e2e -run '^TestSmokeBoilerplate$$' -count=1 -timeout=15m -v .
+	go test -tags boilerplate_e2e -run '^TestSmoke(Skeleton|Boilerplate)$$' -count=1 -timeout=15m -v .
 
 .PHONY: smoke-observability
 # Start the observability stack, run the smoke suite, and open Grafana
