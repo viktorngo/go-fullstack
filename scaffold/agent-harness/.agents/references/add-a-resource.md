@@ -53,7 +53,10 @@ errors. It embeds `Unimplemented<Resource>ServiceServer`. A Kafka consumer
 handler and Temporal workflow or activity live here too and only adapt
 arguments to usecases. Register the repo constructor in `data.ProviderSet`, the
 usecase in `biz.ProviderSet`, the service in `service.ProviderSet`, and the
-HTTP and gRPC registration in `internal/server`.
+HTTP and gRPC registration in `internal/server`. In a project generated with
+`--example todo`, the injectors in `cmd/server/components/<mode>/wire.go`,
+including `consumer` and `worker`, list the constructors directly instead of
+using the `ProviderSet`s, so add new constructors there as well.
 
 - `examples/todo/internal/service/todo.go.txt`
 - `examples/todo/internal/service/todo_event.go.txt`

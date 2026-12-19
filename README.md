@@ -8,9 +8,11 @@ Generated services include OpenTelemetry for production monitoring, with
 distributed traces, metrics, and structured logs wired into the selected
 components. [OpenTelemetry setup](#opentelemetry-for-production)
 
-Use this repository as a starting point for a new service. The included sample
-resource is only reference code for API shape, layering, code generation, and
-testing. Replace it with your own domain model when creating a real project.
+Use this repository as a starting point for a new service. By default,
+`go-fullstack new` creates an empty skeleton: the layers, Wire injectors,
+configs and architecture checks are in place, but there is no business
+resource. Pass `--example todo` to include the Todo resource as reference code
+for API shape, layering, code generation, and testing.
 
 ## Quick Start
 
@@ -20,8 +22,11 @@ Buf. Run these commands from the directory where you want to create `todo-demo`.
 
 ```sh
 go install github.com/viktorngo/go-fullstack@latest
-go-fullstack new todo-demo --module example.com/todo-demo
+go-fullstack new todo-demo --module example.com/todo-demo --example todo
 ```
+
+`--example todo` adds the runnable Todo demo. Omit it to start from the empty
+skeleton described in [Create a New Project](#create-a-new-project).
 
 Use ↑/↓ to move, Space to select components, and Enter to confirm. Select at
 least one runtime component.
@@ -64,6 +69,30 @@ project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
 Select at least one runtime component. The checklist also offers `oauth2`
 for REST and gRPC and Agent Harness Kit integrations for coding tools.
 For scripts, pass a comma-separated list with `--components`.
+
+### Choose the example
+
+Without `--example`, the project is an empty skeleton. `api/` holds no proto,
+the `biz`, `data` and `service` provider sets are empty, REST serves health
+probes and an empty OpenAPI document, the consumer and worker register no
+handlers or workflows, and the SPAs show a static intro page. The generated
+README explains the layering contract and how to add your first resource, and
+`make lint-arch` plus `internal/archtest` check the layer rules. With an Agent
+Harness Kit installed, the Todo resource is kept as reference files under
+`references/examples/` for coding agents, outside the build.
+
+```bash
+go-fullstack new my-service --module example.com/my-service --components rest,grpc
+go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example todo
+```
+
+`--example todo` generates the full Todo project: the proto, Ent schema and
+migrations, outbox, Kafka consumer, Temporal workflow, and the Todo SPAs. It
+accepts only `todo` and needs at least one of `rest`, `grpc`, `consumer`,
+`worker`, or a frontend. The choice is recorded as `example` in
+`.boilerplate.json`, and later `go-fullstack add` follows it. Projects created
+before the flag existed have no `example` key and are treated as Todo
+projects; `go-fullstack update` keeps their Todo files.
 
 ```bash
 cd my-service
@@ -147,8 +176,12 @@ integration. [Exploration](evals/project-explorer/README.md),
 ### Todo frontend
 
 The options `frontend`, `frontend-react`, and `frontend-vue` build
-client-rendered Todo SPAs with vanilla TypeScript, React, and Vue respectively.
-All three use the generated TypeScript SDK for same-origin REST requests.
+client-rendered SPAs with vanilla TypeScript, React, and Vue respectively.
+In the default skeleton they show a static intro page and call no API. With
+`--example todo` they are Todo SPAs that use the generated TypeScript SDK for
+same-origin REST requests; the rest of this section describes that variant.
+In a skeleton project the frontend server reads `FRONTEND_API` instead of
+`FRONTEND_TODO_API`.
 
 In a generated project with `rest` and `frontend-react`, start
 `go run ./cmd/server rest` in one terminal.
@@ -203,12 +236,18 @@ make smoke-boilerplate
 ```
 
 Run this from the template repository with Docker Compose v2.20.0 or newer
-and Buf on your PATH. The suite builds the CLI and generates three projects.
+and Buf on your PATH. The suite builds the CLI and generates five projects.
 
-- The delivery case writes a Todo with REST, adds `consumer` and `worker`,
+- The skeleton case generates the default project with `rest`, `grpc`,
+  `consumer`, and `worker`, checks that it has no Todo files, and runs
+  `go build ./...` and `go test ./...` in it. It needs no Docker; run it alone
+  with `go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' .`.
+- The skeleton React case starts the default `rest` and `frontend-react`
+  project with Compose and checks that the bundle is the intro page.
+- The delivery case uses `--example todo`, writes a Todo with REST, adds `consumer` and `worker`,
   and follows the next Todo from the MySQL outbox through Kafka to the Temporal
   reminder activity with the original REST trace ID.
-- The React and Vue cases each use `docker compose up --build` with the
+- The React and Vue cases use `--example todo` and each run `docker compose up --build` with the
   generated configuration. They check that Compose starts the selected frontend,
   REST and MySQL, and verify the static bundle and Todo create and list calls
   through the frontend's internal REST proxy.

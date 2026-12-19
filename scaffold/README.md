@@ -2,6 +2,11 @@
 
 Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
+This project was created with `--example todo`, so it includes the Todo
+resource as reference code for API shape, layering, code generation and
+testing. Replace it with your own domain model. Projects created without
+`--example` start as an empty skeleton.
+
 ## Quick Start
 
 From the project root, start the selected components with Docker Compose

@@ -6,6 +6,32 @@ The project starts without any business resource: `api/` is empty, the usecase,
 service and repo sets are empty, and REST serves only health probes and an empty
 OpenAPI document. Add your first resource by following the steps below.
 
+## Layering contract
+
+Three model shapes flow through three layers. `biz` owns the domain object
+(DO), `data` owns the persistent object (PO), and `service` converts at its
+boundary.
+
+```
+client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
+```
+
+| Layer | Owns | Speaks at its boundary | Never imports |
+| --- | --- | --- | --- |
+| `internal/service` | nothing | DTO (proto in `api/`) to DO | `internal/data`, storage clients |
+| `internal/biz` | DO, usecase, repo interface, typed errors | DO | `internal/service`, `internal/data`, storage clients, DTOs (except error reason enums) |
+| `internal/data` | PO, repo implementation, shared clients in `*Data` | DO to PO | `internal/service`, DTOs |
+
+- `biz` declares the `<Resource>Repo` interface; `data` implements it, and its
+  constructor returns the interface: `func New<Resource>Repo(d *Data) biz.<Resource>Repo`.
+- `service` validates requests, converts DTO to DO, calls the usecase and
+  returns `biz` errors. It holds no business rules and no storage access.
+- `data` maps driver errors to `biz` typed errors and keeps driver types inside
+  `internal/data`.
+- Pass the incoming `ctx` down every call. Do not create `context.Background()`
+  in `service`, `biz` or `data`.
+- `cmd/server/components/` is the only place that wires all layers, through Wire.
+
 ## Quick Start
 
 From the project root, start the selected components with Docker Compose
@@ -55,7 +81,8 @@ modified and check for conflicts without writing to the project.
 
 ## Add your first resource
 
-Follow the layering contract in `AGENTS.md` and `CLAUDE.md` when present.
+Follow the layering contract above. When an Agent Harness Kit is installed,
+`AGENTS.md` and `CLAUDE.md` hold the full version for coding agents.
 
 1. **DTO**: create `api/<domain>/<version>/<resource>.proto` and
    `error_reason.proto`. Add `buf.api.yaml` and `buf.gen.yaml` for the Go,
@@ -87,6 +114,29 @@ Each injector in `cmd/server/components/` already pulls in the three
 `ProviderSet`s. Run `make lint-arch` (go-arch-lint, `.go-arch-lint.yml`) to
 check layer imports; `go test ./internal/archtest/` checks repo constructors,
 context flow and provider sets, and CI runs both.
+
+`biz` may use only the third-party libraries listed under `deps.biz.canUse` in
+`.go-arch-lint.yml`. To allow a new library in `biz`, declare it under
+`vendors` and add its name to `canUse`. Do not add storage drivers, Kafka or
+Temporal clients there; those belong in `internal/data`.
+
+## Before you start
+
+- **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
+  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_SOURCE`
+  to the app, but the configs declare no database, so the app does not use it
+  until you configure one (see [Run components directly](#run-components-directly)).
+- **Network calls from the SPAs.** When a frontend is installed,
+  `make lint-frontend` rejects direct `fetch`, `XMLHttpRequest`, `EventSource`,
+  `WebSocket` and HTTP client imports under `web/`, and inline ESLint comments
+  are ignored. Before the first API call, add an API client module and allow
+  it in `web/.lint/eslint.config.mjs`.
+- **API proxy.** The Go frontend server proxies `/v1` and `/v1/` to the URL in
+  `FRONTEND_API` (Compose sets it to the `rest` service). Put your REST routes
+  under `/v1/` or change `internal/server/spa.go`.
+- **TypeScript SDK.** With `rest` installed, `clients/typescript/config.ts`
+  configures an SDK in `clients/typescript/generated/`, which does not exist
+  yet. Run `make client-ts` after your first proto to generate it.
 
 ## OAuth2 for REST and gRPC
 
