@@ -7,11 +7,11 @@
 package consumer
 
 import (
+	"github.com/go-kratos/kratos/v3"
 	"github.com/viktorngo/go-fullstack/cmd/server/components"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
 	"github.com/viktorngo/go-fullstack/internal/server"
-	"github.com/go-kratos/kratos/v3"
 	"log/slog"
 )
 
