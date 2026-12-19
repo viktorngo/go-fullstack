@@ -190,6 +190,133 @@ trên một dự án khung rỗng tạm (không commit) và ghi lại kết qu�
 Nếu bước 1 hoặc 2 thất bại không khắc phục được, quay lại phương án dùng toàn bộ
 AST trong `archtest` như trước và cập nhật lại mục này.
 
+### Kết quả thử nghiệm (đã chạy ngày 19/12/2026)
+
+Môi trường: dự án khung tạm ngoài repo (module `example.com/proj`, `go 1.27.0`,
+mỗi package `internal/{biz,data,service,server,conf}` một `doc.go`, thêm
+`internal/data/ent`, `api/todo/v1`, `cmd/server`). Máy có Go mặc định 1.26.4,
+`go.mod` yêu cầu 1.27.0 nên toolchain tự tải về; mọi lệnh bên dưới chạy với
+`go1.27.0 darwin/arm64`. Phiên bản chốt: **`go-arch-lint v1.19.3`** (bản mới nhất
+tại thời điểm thử, hỗ trợ arch file version 1..3). Mọi lệnh chạy ở gốc dự án.
+
+**Tóm tắt:** điểm 1, 2, 3, 4 đạt. Điểm 5 đạt một phần: sai lớp và `ent` trong
+`biz` bị bắt, nhưng `database/sql` thì không (xem điểm 5). Cấu hình ở cuối mục
+này chạy được và dùng lại cho Task 6. Mục 3 của thiết kế cần chỉnh nhỏ, không
+phải đổi phương án.
+
+**1. Component rỗng.** Lệnh: `go tool go-arch-lint check`.
+- Thư mục component tồn tại nhưng chưa có file `.go`: `OK - No warnings found`, exit 0.
+- Thư mục component chỉ có file bị loại (`a.pb.go`): exit 0.
+- Thư mục component không tồn tại: exit 1, `not found directories for 'internal/empty/**' in '.../internal/empty/**'`.
+- Kết luận: đạt. Khung phải luôn tạo sẵn thư mục của mọi component khai báo
+  (mỗi thư mục có `doc.go`), và `.go-arch-lint.yml` chỉ khai báo component mà
+  thư mục có mặt trong biến thể khung (ví dụ bản không `ent` thì bỏ component `ent`).
+
+**2. Loại file sinh ra.** Đặt import sai lớp vào `api/todo/v1/todo.pb.go`,
+`internal/server/wire_gen.go`, `internal/data/ent/client.go` rồi chạy `check`.
+- Có `excludeFiles` như config bên dưới: `OK`, exit 0.
+- Bỏ regex `.pb.go`: exit 1, `Component api shouldn't depend on example.com/proj/internal/data in .../api/todo/v1/todo.pb.go:4`.
+- Cùng vi phạm trong file viết tay (`internal/server/hand.go`): exit 1, tức loại trừ không làm tool mù.
+- Lưu ý: `excludeFiles` là regex khớp với đường dẫn tuyệt đối. Regex neo
+  `^internal/data/ent/.*$` **không khớp** (hai file ent bị báo "not attached");
+  phải viết `^.*/internal/data/ent/.*$`. Component `ent` vẫn khai báo để `data`
+  được phép import `internal/data/ent`; file trong đó bị loại nên không bị quét.
+- Kết luận: đạt với `ent`, `*.pb.go`, `*_grpc.pb.go`, `*_http.pb.go`, `wire_gen.go`.
+
+**3. File không thuộc component.** Tạo `internal/stray/a.go`, `pkg/b.go`, `tools.go`.
+- Đầu ra: `File /internal/stray/a.go not attached to any component in archfile`
+  (tương tự cho `/pkg/b.go`, `/tools.go`), `total notices: 3`, exit 1.
+- Thư mục stray chỉ có `README.md` (không có `.go`): không báo, exit 0.
+- Kết luận: đạt cho **file `.go`**; không bắt được thư mục không có file Go. Vì
+  vậy file `.go` đặt ở gốc module, như `tools.go`, bị báo; nếu dự án cần file như
+  vậy thì khai báo thêm component hoặc loại qua `excludeFiles`. `archtest` chỉ cần
+  kiểm tra thư mục nếu muốn cấm thư mục không có Go.
+
+**4. `tool` directive.** Lệnh: `go get -tool github.com/fe3dback/go-arch-lint@v1.19.3`,
+rồi `go mod tidy`, `go build ./...`, `go tool go-arch-lint check`, `go tool go-arch-lint version`.
+- `go.mod` có dòng `tool github.com/fe3dback/go-arch-lint`; `go tool go-arch-lint version`
+  in `v1.19.3`; `check` chạy 1,4 giây sau khi đã biên dịch.
+- Kết luận: chạy đúng với Go 1.27.0. Chi phí: sau `go mod tidy`, `go.mod` có
+  **41 dòng `// indirect`** (nguồn: `d2`, `gonum/plot`, `goja`, `chroma`,
+  `x/net`, `x/crypto`...) và `go.sum` 266 dòng. Phần này **đáng kể**, và MVS có
+  thể nâng phiên bản các module dùng chung (ví dụ `golang.org/x/net v0.61.0`,
+  `x/sys`, `x/text`) trong dự án người dùng. Đây là điều Task 6 phải chấp nhận hoặc
+  tránh bằng cách cài riêng (`go run github.com/fe3dback/go-arch-lint@v1.19.3` trong
+  CI, không vào `go.mod`). Chưa thử trên `go.mod` thật của repo template, nên chưa
+  biết có module nào bị nâng.
+
+**5. Import sai.**
+- `service` import `internal/data`: exit 1, `Component service shouldn't depend on example.com/proj/internal/data in ./internal/service/bad.go:3`.
+- `biz` import `internal/data`: exit 1, báo tương tự.
+- `biz` import `internal/data/ent`: exit 1, báo tương tự.
+- `biz` import `entgo.io/ent`: exit 1, `Component biz shouldn't depend on entgo.io/ent`.
+- `biz` import `api/todo/v1` (cho phép): exit 0.
+- `biz` import `database/sql`: **exit 0, không báo**. Nguyên nhân (đọc mã
+  nguồn `internal/services/checker/checker_imports.go`): với import thuộc thư
+  viện chuẩn, `checkImport` luôn trả `true`; khai báo `vendors: sql: {in: database/sql}`
+  không có tác dụng.
+- Test file (`*_test.go`) bị loại, nên import sai trong test không bị bắt.
+- Kết luận: đạt cho đồ thị import và vendor bên thứ ba; **thất bại với thư viện
+  chuẩn**, không khắc phục được bằng cấu hình.
+
+**Hệ quả cho mục 3 (đề xuất, chưa sửa mục 3).** Điểm 1 và 2 đạt nên giữ phương án
+hai lớp. Chỉ cần chỉnh hai chỗ: (a) luật "`biz` không import `database/sql`" phải
+chuyển sang `archtest` (AST, đọc import), không thuộc `go-arch-lint`; phần vendor
+của `go-arch-lint` chỉ còn lo `entgo.io/ent`, driver Postgres, `kafka`, `temporal`;
+(b) quyết định có để `go-arch-lint` vào `tool` directive (kéo 41 indirect) hay chạy
+bằng `go run ...@v1.19.3` trong CI, theo Task 6.
+
+**Cấu hình đã chạy được (dùng lại ở Task 6):**
+
+```yaml
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+  deepScan: true
+
+excludeFiles:
+  - '^.*\.pb\.go$'
+  - '^.*_grpc\.pb\.go$'
+  - '^.*_http\.pb\.go$'
+  - '^.*wire_gen\.go$'
+  - '^.*_test\.go$'
+  - '^.*/internal/data/ent/.*$'
+
+components:
+  api:     { in: api/** }
+  biz:     { in: internal/biz/** }
+  data:    { in: internal/data }
+  ent:     { in: internal/data/ent/** }
+  service: { in: internal/service/** }
+  server:  { in: internal/server/** }
+  conf:    { in: internal/conf/** }
+  cmd:     { in: cmd/** }
+
+commonComponents: [conf]
+
+vendors:
+  ent: { in: entgo.io/ent/** }
+
+deps:
+  biz:
+    mayDependOn: [api]
+  data:
+    mayDependOn: [biz, ent]
+    canUse: [ent]
+  service:
+    mayDependOn: [biz, api]
+  server:
+    mayDependOn: [service, biz, api]
+  cmd:
+    anyProjectDeps: true
+    anyVendorDeps: true
+```
+
+Giới hạn chưa thử: luật `internal/transport/*`, `internal/observability`, vendor
+`franz-go`/`temporal`, và `go.mod` thật của repo template. Cấu hình trên cũng
+chưa kiểm tra luật "`biz` chỉ import `api` để lấy enum lỗi" (đã dự kiến cho `archtest`).
+
 ## Để builder quyết
 
 - Tên và vị trí cụ thể của các job CI, tên biến môi trường thay cho `TODO_*`.
