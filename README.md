@@ -110,10 +110,10 @@ README lists the runtime dependencies and commands for each component.
 New projects include `.gitlab-ci.yml`. Push the generated files to a GitLab
 repository with a runner that supports container images. The pipeline builds
 and tests Go code and checks installed frontends. In a Todo project with
-`consumer`, it also runs the MySQL outbox test. [Generated project guide](scaffold/README.md#gitlab-ci)
+`consumer`, it also runs the MySQL outbox test. [Generated project guide](scaffold/base/README.md#gitlab-ci)
 
 `go-fullstack add` updates the generated Compose model as components are
-installed. [Generated project Quick Start](scaffold/README.md#quick-start)
+installed. [Generated project Quick Start](scaffold/base/README.md#quick-start)
 
 Run `go-fullstack update` inside an existing project to apply upgrades for its
 installed components. The first upgrade adds Swagger UI to `rest`. It adds the
@@ -139,7 +139,7 @@ The CLI reports conflicting edits before applying changes to older API
 wiring. After installation, set `KRATOS_OAUTH2_ENABLED=true` and configure
 the issuer, API audience, and HTTPS JWKS URL. The template repository's
 `api` mode uses the same settings.
-See the [generated project guide](scaffold/README.md#oauth2-for-rest-and-grpc)
+See the [generated project guide](scaffold/base/README.md#oauth2-for-rest-and-grpc)
 for environment variables and token checks. A Todo project's README also
 lists the Todo scopes and a request example.
 The [Keycloak example](examples/keycloak/README.md) includes a realm import
@@ -168,7 +168,7 @@ In a generated project, run `go-fullstack add` with the component names to
 install them later. `go-fullstack list` shows each integration separately.
 The `agent-harness` alias selects both. Installation preserves existing files
 and reports any collisions. For setup, see the
-[generated project guide](scaffold/README.md#agent-harness-kit).
+[generated project guide](scaffold/base/README.md#agent-harness-kit).
 
 The DDD evals cover exploration, implementation, and review with either
 integration. [Exploration](evals/project-explorer/README.md),

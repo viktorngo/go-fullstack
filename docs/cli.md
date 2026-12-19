@@ -68,7 +68,7 @@ docker compose down
 
 CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác. CLI không hỏi về `--example`; bỏ cờ này nghĩa là dùng khung rỗng.
 
-`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `consumer`, pipeline chạy thêm test tích hợp outbox với MySQL tạm. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/README.md#gitlab-ci)
+`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `consumer`, pipeline chạy thêm test tích hợp outbox với MySQL tạm. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/base/README.md#gitlab-ci)
 
 ## 3. Chọn component
 
@@ -123,7 +123,7 @@ Chọn `oauth2` cùng `rest` hoặc `grpc` khi tạo project, ví dụ
 `go-fullstack new my-service --module example.com/my-service --components rest,oauth2`.
 Với project đã có API, chạy `go-fullstack add oauth2`. Sau khi cài, đặt
 `KRATOS_OAUTH2_ENABLED=true` và cấu hình issuer, audience và JWKS URL để bật
-xác thực. [Cấu hình OAuth2](../scaffold/README.md#oauth2-for-rest-and-grpc)
+xác thực. [Cấu hình OAuth2](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
 
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
 
@@ -161,7 +161,7 @@ Agent Harness Kit cung cấp skill, vai trò agent và hook cho toàn dự án, 
 | Claude Code | `.claude/agent-harness/` | `claude --plugin-dir .claude/agent-harness` |
 | Codex | `.agents/`, `.codex/` | `codex` |
 
-`go-fullstack list` hiển thị trạng thái cài đặt của từng tích hợp. Tên `agent-harness` chọn cả hai, kể cả khi dùng với `go-fullstack add` trong project hiện có. Xem cách gọi skill, cài công cụ hỗ trợ và bật kiểm tra trước commit trong [README mẫu](../scaffold/README.md#agent-harness-kit).
+`go-fullstack list` hiển thị trạng thái cài đặt của từng tích hợp. Tên `agent-harness` chọn cả hai, kể cả khi dùng với `go-fullstack add` trong project hiện có. Xem cách gọi skill, cài công cụ hỗ trợ và bật kiểm tra trước commit trong [README mẫu](../scaffold/base/README.md#agent-harness-kit).
 
 ## Xử lý lỗi thường gặp
 
@@ -177,4 +177,4 @@ Agent Harness Kit cung cấp skill, vai trò agent và hook cho toàn dự án, 
 | CLI báo có backup từ phiên bản cũ | Kiểm tra và khôi phục backup trước khi dọn lock cũ. Nếu CLI báo một file đã được sửa sau khi sinh, giữ bản chỉnh sửa và xử lý file được nêu trước khi thử lại. |
 | SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_API` (hoặc `FRONTEND_TODO_API` với `--example todo`) trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
 
-README trong project được sinh có thêm cấu hình và lệnh cho từng runtime. Xem [README mẫu](../scaffold/README.md) nếu bạn muốn đọc trước khi tạo project.
+README trong project được sinh có thêm cấu hình và lệnh cho từng runtime. Xem [README mẫu](../scaffold/base/README.md) nếu bạn muốn đọc trước khi tạo project.
