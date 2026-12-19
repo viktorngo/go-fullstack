@@ -145,7 +145,7 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 		}
 		bufFiles[name] = files[name]
 	}
-	readme, err := os.ReadFile("scaffold/skeleton/README.md.tmpl")
+	readme, err := os.ReadFile("scaffold/README.md")
 	if err != nil {
 		t.Fatal(err)
 	}

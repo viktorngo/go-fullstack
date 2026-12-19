@@ -22,27 +22,6 @@ arch-lint:
   script:
     - go run github.com/fe3dback/go-arch-lint@v1.19.3 check
 
-mysql-outbox:
-  rules:
-    - exists:
-        - internal/data/todo_outbox_mysql_test.go
-  services:
-    - name: mysql:8.4
-      alias: mysql
-      variables:
-        HEALTHCHECK_TCP_PORT: "3306"
-  # These credentials belong to the disposable CI database.
-  variables:
-    MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-    MYSQL_DATABASE: todo_test
-    MYSQL_USER: todo
-    MYSQL_PASSWORD: todo-test
-    TODO_OUTBOX_TEST_MYSQL_DSN: "todo:todo-test@tcp(mysql:3306)/todo_test?parseTime=true&timeout=5s"
-  script:
-    - |
-      timeout 90 bash -c 'until (: >/dev/tcp/mysql/3306) 2>/dev/null; do sleep 1; done'
-    - go test -count=1 -run '^TestMySQLOutboxReplicasSkipLockedTodo$' ./internal/data
-
 frontend-check:
   image: node:24-bookworm-slim
   rules:

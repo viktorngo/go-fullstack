@@ -3,8 +3,15 @@
 config:
 	buf generate --template buf.gen.config.yaml
 
+# The project ships without proto files, so there is nothing to generate yet.
+# Add buf.api.yaml, buf.gen.yaml and buf.lock with your first proto under api/;
+# README.md (Add your first resource) has their content.
 api:
-	buf generate --config buf.api.yaml --template buf.gen.yaml
+	@if [ -f buf.api.yaml ] && [ -f buf.gen.yaml ]; then \
+		buf generate --config buf.api.yaml --template buf.gen.yaml; \
+	else \
+		echo "api: no protobuf sources to generate"; \
+	fi
 
 ifneq ($(wildcard openapi-ts.config.mjs),)
 .PHONY: client-ts

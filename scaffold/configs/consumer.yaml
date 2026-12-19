@@ -2,8 +2,7 @@ server:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    group: ${KAFKA_GROUP:todo-consumer}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    group: ${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}
     max_poll_records: 100
     max_retries: 3
     retry_backoff: 0.2s
@@ -12,4 +11,3 @@ data:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}

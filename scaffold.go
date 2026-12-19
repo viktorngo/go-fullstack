@@ -155,7 +155,7 @@ var skeletonVariants = skeletonVariantMap(
 	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
 	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
 	"internal/service/service.go", "internal/transport/kafka/metrics.go",
-	"configs/consumer.yaml", "configs/worker.yaml", "openapi-ts.config.mjs", "Dockerfile", "Makefile", "README.md", ".gitlab-ci.yml",
+	"openapi-ts.config.mjs",
 	"internal/server/spa.go", "internal/server/spa_test.go",
 	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
 	"web/frontend/package.json", "web/frontend/package-lock.json", "web/frontend/index.html", "web/frontend/src/main.ts",
@@ -341,10 +341,12 @@ func render(files []string, names []string, module, example string) (map[string]
 				if err != nil {
 					return nil, err
 				}
-				content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
-				content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
-				content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))
 			}
+			// Root files are the Todo-free skeleton and name the service with
+			// tokens; Todo overlay files carry none.
+			content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
+			content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
+			content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))
 			switch {
 			// Keep the OpenAPI files at the generated project's root for compatibility.
 			case name == openAPIEmbedSource:

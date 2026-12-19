@@ -16,8 +16,8 @@ ENTRYPOINT ["./server"]
 
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
-# Each SPA tsconfig extends this shared file.
-COPY web/tsconfig.json ./web/
+COPY clients/typescript/ ./clients/typescript/
+COPY web/todo.css web/todos.ts web/list-page.ts web/tsconfig.json ./web/
 
 FROM spa-source AS vanilla-build
 WORKDIR /src/web/frontend
@@ -55,5 +55,11 @@ CMD ["frontend-react"]
 FROM frontend-runtime AS frontend-vue
 COPY --from=vue-build /src/web/frontend-vue/dist/ ./web/frontend-vue/dist/
 CMD ["frontend-vue"]
+
+FROM runtime AS migration
+COPY --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas
+COPY atlas.hcl ./atlas.hcl
+COPY deploy/migrations ./deploy/migrations
+CMD ["migrate"]
 
 FROM runtime AS backend

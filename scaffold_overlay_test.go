@@ -11,11 +11,23 @@ import (
 
 const overlayTestModule = "example.com/overlay"
 
-// withOverlay replaces the embedded Todo overlay with a fake file system for
-// the duration of a test. Keys are relative to the overlay root.
+// withOverlay layers fake files over the embedded Todo overlay for the duration
+// of a test, so Todo-only sources stay available. Keys are relative to the
+// overlay root.
 func withOverlay(t *testing.T, files map[string]string) {
 	t.Helper()
 	fake := fstest.MapFS{}
+	err := fs.WalkDir(templateFiles, todoOverlayDir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := templateFiles.ReadFile(name)
+		fake[name] = &fstest.MapFile{Data: data}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range files {
 		fake[todoOverlayDir+"/"+name] = &fstest.MapFile{Data: []byte(content)}
 	}
