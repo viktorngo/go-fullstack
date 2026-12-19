@@ -42,21 +42,64 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Get dependencies
-        run: |
-          go get -v -t -d ./...
-          if [ -f Gopkg.toml ]; then
-              curl https://raw.githubusercontent.com/golang/dep/master/install.sh | sh
-              dep ensure
-          fi
+        run: go mod download
 
       - name: Build
         run: go build -v ./...
 
+      - name: Vet
+        run: go vet ./...
+
       - name: Test
-        # The skeleton (scaffold/base) is .tmpl source and runs in generated
-        # projects only; the MySQL outbox test lives in the Todo overlay and
-        # runs in the example-todo job.
+        # CLI tests. The skeleton (scaffold/base) is .tmpl source and is tested
+        # in a generated project by the skeleton job; the MySQL outbox test
+        # lives in the Todo overlay and runs in the example-todo job.
         run: go test -v ./...
+
+  skeleton:
+    name: Skeleton
+    # Generates an example-none project with every component (make
+    # test-skeleton) and runs go vet and go test in it: the skeleton's own
+    # tests (cmd/server, internal/server, transports, archtest) run only there.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5.0.0
+        with:
+          go-version-file: go.mod
+          # The generated project pins its modules from the root go.sum, so
+          # the root go.sum keys the module and build cache.
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Install Buf
+        # newProject runs `make config` (buf generate). Version matches docs/cli.md.
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Generate, vet and test the skeleton
+        run: make test-skeleton DIR="$RUNNER_TEMP/skeleton"
+
+      - name: Generated skeleton code is up to date
+        working-directory: ${{ runner.temp }}/skeleton
+        # make generate (tidy, go generate ./..., tidy) must leave the rendered
+        # wire_gen.go files unchanged; refresh them with make skeleton-generated.
+        run: |
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "generated skeleton"
+          make generate
+          changes=$(git status --porcelain --untracked-files=all -- . ':!go.mod' ':!go.sum')
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            git diff -- . ':!go.mod' ':!go.sum'
+            echo '::error::Generated skeleton code drifted; run make skeleton-generated and commit scaffold/base.'
+            exit 1
+          fi
 
   harness-examples-check:
     name: Harness examples
