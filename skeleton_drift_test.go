@@ -212,7 +212,7 @@ var skeletonDrift = map[string]driftRule{
 	"Makefile": {
 		// make api is a no-op until the first proto exists.
 		skeletonOnly: []hunk{
-			{first: "# The project ships without proto files, so there is nothing to generate yet.", last: "# Add buf.api.yaml and buf.gen.yaml with your first proto under api/."},
+			{first: "# The project ships without proto files, so there is nothing to generate yet.", last: "# README.md (Add your first resource) has their content."},
 			{first: "@if [ -f buf.api.yaml ] && [ -f buf.gen.yaml ]; then \\", last: "fi"},
 		},
 		realOnly: []hunk{{first: "buf generate --config buf.api.yaml --template buf.gen.yaml"}},
