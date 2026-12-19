@@ -696,7 +696,7 @@ func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
 }
 
 func TestSourcePathsNoneOmitsTodo(t *testing.T) {
-	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}} {
+	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend"}, {"frontend-react"}, {"frontend-vue"}} {
 		for _, name := range sourcePaths(names, "none") {
 			for _, prefix := range []string{"api/todo", "internal/biz/todo", "deploy/migrations", "internal/data/ent"} {
 				if strings.HasPrefix(name, prefix) {
@@ -748,6 +748,18 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err == nil && strings.Contains(strings.ToLower(name), "todo") {
 			t.Errorf("none project contains %s", name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := addComponents(root, []string{"frontend"}); err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && strings.Contains(strings.ToLower(name), "todo") {
+			t.Errorf("none project contains %s after add frontend", name)
 		}
 		return err
 	})

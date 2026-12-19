@@ -96,6 +96,15 @@ var frontendShared = []string{
 	".github/workflows/frontend-contract.yml",
 }
 
+// sharedFrontend returns the shared frontend files for an example. It is an
+// interim guard until the Todo-specific files are split out of frontendShared.
+func sharedFrontend(example string) []string {
+	if example != exampleNone {
+		return frontendShared
+	}
+	return slices.DeleteFunc(slices.Clone(frontendShared), isTodoPath)
+}
+
 func isFrontendComponent(name string) bool {
 	return name == "frontend" || strings.HasPrefix(name, "frontend-")
 }
@@ -167,7 +176,7 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
 	}
 	if hasFrontend {
-		files = append(files, frontendShared...)
+		files = append(files, sharedFrontend(example)...)
 	}
 	return files
 }
