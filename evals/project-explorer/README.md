@@ -16,7 +16,7 @@ Use Python 3 and Git from the repository root. Prepare a fresh directory with
 a neutral name for each tool and case.
 
 Live reference queries use Go and gopls. Set up the semantic tooling for your
-integration before starting a run. [Agent Harness Kit setup](../../scaffold/README.md#agent-harness-kit)
+integration before starting a run. [Agent Harness Kit setup](../../scaffold/base/README.md#agent-harness-kit)
 
 ```sh
 eval_run="$(mktemp -d)/exploration"
