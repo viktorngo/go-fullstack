@@ -98,8 +98,9 @@ hưởng.
     directive vì spike cho thấy nó kéo 41 dòng indirect vào `go.mod`). Các file sinh ra
     (`ent`, `*.pb.go`, `wire_gen.go`) bị loại khỏi phạm vi quét. Chạy trong CI
     (job `arch-lint`) và bằng `make lint-arch`. **Đã chọn (Task 6):** không gắn
-    `go-arch-lint` vào hook, vì `commit-gate.sh` làm việc trên snapshot của staged
-    tree còn tool cần working tree. Hook vẫn chạy `go test -count=1 ./...` và
+    `go-arch-lint` vào hook, vì `go run github.com/fe3dback/go-arch-lint@v1.19.3`
+    cần mạng để tải module ở lần chạy đầu, và hook không nên phụ thuộc vào mạng. Snapshot của staged tree không phải là trở ngại: `commit-gate.sh` lấy ra
+    toàn bộ staged tree nên tool vẫn quét được. Hook vẫn chạy `go test -count=1 ./...` và
     `go vet ./...` trên snapshot cho mỗi module có file Go được stage (trừ khi dự
     án cấu hình `project-check` riêng), nên `archtest` chạy theo trong hook;
     `go-arch-lint` chỉ chạy trong CI và `make lint-arch`.
@@ -111,7 +112,11 @@ hưởng.
 - Thêm các kiểm tra AST vào `archtest`:
   - Hàm `New*Repo` trong `data` phải trả kiểu interface khai báo ở `biz`.
   - Không dùng `context.Background()` hoặc `context.TODO()` trong `service`,
-    `biz`, `data` (trừ file test).
+    `biz`, `data` (trừ file test). Ngoại lệ duy nhất (Task 6,
+    `TestNoBackgroundContext`): hàm `New*` ở cấp package không nhận tham số
+    `context.Context`, vì Wire gọi các constructor này lúc khởi động và không có
+    `ctx` của request để truyền xuống (ví dụ `NewData` của Todo dùng
+    `context.Background()` cho auto migration). Ngoại lệ xét theo tên hàm.
   - Hàm exported trong `data` không trả kiểu của ent.
   - Mỗi lớp có `ProviderSet`.
 - Test phải báo rõ khi chạy trên khung rỗng (ví dụ log số file đã quét) để không
