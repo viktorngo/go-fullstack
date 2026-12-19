@@ -1,0 +1,13 @@
+server:
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS:127.0.0.1:9092}
+    group: ${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}
+    max_poll_records: 100
+    max_retries: 3
+    retry_backoff: 0.2s
+    dlq_suffix: .dlq
+data:
+  kafka:
+    brokers:
+      - ${KAFKA_BROKERS:127.0.0.1:9092}

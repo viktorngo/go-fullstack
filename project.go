@@ -155,7 +155,7 @@ func newProject(directory, module string, names []string, example string) error 
 	if err != nil {
 		return err
 	}
-	compose, err := renderCompose(names, true)
+	compose, err := renderComposeFor(names, example != exampleNone, example, module)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 			// Keep Compose settings for projects that already received bundled OAuth2.
 			composeNames = append(slices.Clone(names), oauth2Component)
 		}
-		composeUpdates, err := updateCompose(root, files, composeNames, withMigrations)
+		composeUpdates, err := updateCompose(root, files, composeNames, withMigrations, state.Example, mod.Module.Mod.Path)
 		if err != nil {
 			return nil, err
 		}

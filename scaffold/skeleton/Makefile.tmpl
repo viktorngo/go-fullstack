@@ -1,0 +1,49 @@
+.PHONY: config api build generate all test
+
+config:
+	buf generate --template buf.gen.config.yaml
+
+# The project ships without proto files, so there is nothing to generate yet.
+# Add buf.api.yaml and buf.gen.yaml with your first proto under api/.
+api:
+	@if [ -f buf.api.yaml ] && [ -f buf.gen.yaml ]; then \
+		buf generate --config buf.api.yaml --template buf.gen.yaml; \
+	else \
+		echo "api: no protobuf sources to generate"; \
+	fi
+
+ifneq ($(wildcard openapi-ts.config.mjs),)
+.PHONY: client-ts
+client-ts: api
+	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
+endif
+
+ifneq ($(wildcard web/.lint/package.json),)
+.PHONY: lint-frontend
+lint-frontend:
+	npm --prefix web/.lint ci
+	npm --prefix web/.lint run lint
+endif
+
+FRONTEND_TARGETS := $(notdir $(patsubst %/package.json,%,$(wildcard web/frontend*/package.json)))
+ifneq ($(FRONTEND_TARGETS),)
+.PHONY: $(FRONTEND_TARGETS)
+$(FRONTEND_TARGETS):
+	npm --prefix web/$@ ci
+	npm --prefix web/$@ run build
+endif
+
+build:
+	go build -o bin/server ./cmd/server
+
+generate:
+	go mod tidy
+	go generate ./...
+	go mod tidy
+
+all: config
+	@if [ -d api ]; then $(MAKE) api; fi
+	$(MAKE) generate
+
+test:
+	go test ./...

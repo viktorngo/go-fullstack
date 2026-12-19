@@ -21,6 +21,7 @@ const (
 	openAPIDir             = "internal/openapi"
 	openAPIEmbedSource     = openAPIDir + "/openapi.go"
 	skeletonDir            = "scaffold/skeleton/"
+	skeletonAPIKeep        = skeletonDir + "api/.gitkeep"
 	oauth2Component        = "oauth2"
 	oauth2ServerFile       = "internal/server/oauth2.go"
 	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
@@ -141,6 +142,7 @@ var skeletonVariants = skeletonVariantMap(
 	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
 	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
 	"internal/service/service.go", "internal/transport/kafka/metrics.go",
+	"configs/consumer.yaml", "configs/worker.yaml", "Dockerfile", "Makefile", "README.md", ".gitlab-ci.yml",
 )
 
 // skeletonVariantMap maps each generated path to <path>.tmpl under
@@ -158,7 +160,7 @@ func skeletonVariantMap(targets ...string) map[string]string {
 // when a runtime component needs storage, observability or the server wiring.
 var skeletonFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
-	"internal/data/ent/generate.go", "internal/data/ent/schema/mixin.go",
+	skeletonAPIKeep,
 	"internal/observability/operation.go", "internal/service/service.go",
 }
 
@@ -231,6 +233,10 @@ func render(files []string, names []string, module, example string) (map[string]
 				return nil
 			}
 			target := strings.TrimPrefix(name, "scaffold/")
+			if name == skeletonAPIKeep {
+				result["api/.gitkeep"] = content
+				return nil
+			}
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
 			}
@@ -240,6 +246,8 @@ func render(files []string, names []string, module, example string) (map[string]
 					return err
 				}
 				content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
+				content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
+				content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))
 			}
 			switch {
 			// Keep the OpenAPI files at the generated project's root for compatibility.
@@ -318,6 +326,8 @@ func init() {
 // generateProtos regenerates descriptors from the renamed sources in a private
 // directory. It never executes the generated project's own Makefile.
 func generateProtos(dir string, files map[string][]byte, config, api bool) error {
+	// A project without proto sources has no API code to generate.
+	api = api && hasProtos(filepath.Join(dir, "api"))
 	if !config && !api {
 		return nil
 	}
@@ -338,15 +348,26 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 	}
 	if api {
 		args = append(args, "api")
-		generated = append(generated,
-			"api/todo/v1/error_reason.pb.go", "api/todo/v1/todo.pb.go", "api/todo/v1/todo_grpc.pb.go",
-			"api/todo/v1/todo_http.pb.go", "openapi.yaml",
-		)
 	}
 	cmd := exec.Command("make", args...)
 	cmd.Dir = dir
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("generate protobufs (GNU Make, Buf and Go required): %w\n%s", err, output)
+	}
+	if api {
+		// Collect every generated Go stub next to the proto sources.
+		err := filepath.WalkDir(filepath.Join(dir, "api"), func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".pb.go") {
+				return err
+			}
+			rel, err := filepath.Rel(dir, name)
+			generated = append(generated, filepath.ToSlash(rel))
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		generated = append(generated, "openapi.yaml")
 	}
 	for _, name := range generated {
 		data, err := os.ReadFile(filepath.Join(dir, name))
@@ -356,6 +377,34 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 		files[name] = data
 	}
 	return nil
+}
+
+// hasProtos reports whether dir contains at least one .proto file.
+func hasProtos(dir string) bool {
+	found := false
+	filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && strings.HasSuffix(name, ".proto") {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
+// envPrefix names the environment variables of an example "none" project after
+// its module: upper case, with every character Compose rejects replaced by "_".
+func envPrefix(module string) string {
+	name := strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, strings.ToUpper(path.Base(module)))
+	if name[0] >= '0' && name[0] <= '9' {
+		name = "_" + name
+	}
+	return name
 }
 
 func writeStage(dir string, files map[string][]byte) error {

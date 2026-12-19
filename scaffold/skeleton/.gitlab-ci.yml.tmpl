@@ -1,0 +1,33 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
+
+default:
+  image: golang:1.27.4
+
+go-check:
+  rules:
+    - when: on_success
+  script:
+    - go test ./...
+    - go build ./...
+
+frontend-check:
+  image: node:24-bookworm-slim
+  rules:
+    - exists:
+        - web/.lint/package-lock.json
+  script:
+    - npm --prefix web/.lint ci
+    - npm --prefix web/.lint run lint
+    - npm --prefix web/.lint test
+    - |
+      set -e
+      for app in web/frontend web/frontend-react web/frontend-vue; do
+        [ -f "$app/package-lock.json" ] || continue
+        npm --prefix "$app" ci
+        npm --prefix "$app" run build
+      done

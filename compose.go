@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -38,6 +39,15 @@ func usesTodoDatabase(name string) bool {
 }
 
 func renderCompose(names []string, withMigrations bool) ([]byte, error) {
+	return renderComposeFor(names, withMigrations, exampleTodo, templateModule)
+}
+
+// renderComposeFor renders the Compose model. The template compose.yaml is
+// written for the Todo example; for example "none" the Todo names are replaced
+// with ones derived from the module and the Kafka topic job is left out, since
+// the skeleton declares no topics.
+func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
+	skeleton := example == exampleNone
 	data, err := templateFiles.ReadFile("compose.yaml")
 	if err != nil {
 		return nil, err
@@ -68,7 +78,9 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 	hasConsumer := slices.Contains(names, "consumer")
 	if hasConsumer {
 		model.Services["kafka"] = template.Services["kafka"]
-		model.Services["kafka-topics"] = template.Services["kafka-topics"]
+		if !skeleton {
+			model.Services["kafka-topics"] = template.Services["kafka-topics"]
+		}
 	}
 	hasWorker := slices.Contains(names, "worker")
 	if hasWorker {
@@ -119,7 +131,9 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 		case "grpc":
 			service["ports"] = []string{"127.0.0.1:${TODO_GRPC_PORT:-9000}:9000"}
 		case "consumer":
-			deps["kafka-topics"] = serviceDependency{Condition: "service_completed_successfully"}
+			if !skeleton {
+				deps["kafka-topics"] = serviceDependency{Condition: "service_completed_successfully"}
+			}
 			if hasWorker {
 				deps["temporal"] = healthy
 				env["KRATOS_TEMPORAL_HOST_PORT"] = template.AppEnv["KRATOS_TEMPORAL_HOST_PORT"]
@@ -160,11 +174,17 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 	if err := encoder.Encode(model); err != nil {
 		return nil, fmt.Errorf("render Compose config: %w", err)
 	}
+	if skeleton {
+		prefix := envPrefix(module)
+		// FRONTEND_TODO_API belongs to the Todo SPA, which the skeleton does not ship.
+		rename := strings.NewReplacer("FRONTEND_TODO_API", "FRONTEND_TODO_API", "TODO_", prefix+"_", "todo", strings.ToLower(prefix))
+		return []byte(rename.Replace(out.String())), nil
+	}
 	return out.Bytes(), nil
 }
 
-func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool) ([]rewrite, error) {
-	generated, err := renderCompose(names, withMigrations)
+func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module string) ([]rewrite, error) {
+	generated, err := renderComposeFor(names, withMigrations, example, module)
 	if err != nil {
 		return nil, err
 	}
