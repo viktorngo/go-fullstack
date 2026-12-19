@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"go/format"
 	"io/fs"
 	"slices"
 	"strings"
@@ -179,5 +180,36 @@ func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestRenderFormatsGo checks that every rendered Go file is gofmt output for
+// a module that sorts before the dependencies, so the module rewrite cannot
+// leave imports in an order Wire or gofmt would change.
+func TestRenderFormatsGo(t *testing.T) {
+	var names []string
+	for _, c := range catalog {
+		if isRuntimeComponent(c.name) || c.name == oauth2Component {
+			names = append(names, c.name)
+		}
+	}
+	for _, example := range []string{exampleNone, exampleTodo} {
+		files := renderFor(t, names, example)
+		for name, content := range files {
+			if !strings.HasSuffix(name, ".go") {
+				continue
+			}
+			formatted, err := format.Source(content)
+			if err != nil {
+				t.Errorf("%s %s: %v", example, name, err)
+			} else if !bytes.Equal(formatted, content) {
+				t.Errorf("%s: rendered %s is not gofmt-formatted", example, name)
+			}
+		}
+	}
+	// The mode template lists kratos last; it must come out sorted.
+	got := string(renderFor(t, []string{"rest"}, exampleNone)["cmd/server/rest_mode.go"])
+	if strings.Index(got, overlayTestModule+"/internal/conf") > strings.Index(got, "github.com/go-kratos/kratos/v3") {
+		t.Fatalf("imports of rest_mode.go are not sorted:\n%s", got)
 	}
 }

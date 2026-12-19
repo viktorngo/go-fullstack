@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"go/format"
 	"io/fs"
 	"maps"
 	"os"
@@ -391,7 +392,28 @@ func init() {
 `, module, name, module, name)
 		result["cmd/server/"+name+"_mode.go"] = []byte(file)
 	}
+	if err := formatGo(result); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+// formatGo gofmt-formats every rendered Go file. Rewriting the template
+// module changes import paths, so the sorted import order of the template no
+// longer holds for another module; formatting restores the order gofmt and
+// Wire produce, so `make generate` in a new project rewrites nothing.
+func formatGo(files map[string][]byte) error {
+	for name, content := range files {
+		if !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		formatted, err := format.Source(content)
+		if err != nil {
+			return fmt.Errorf("format %s: %w", name, err)
+		}
+		files[name] = formatted
+	}
+	return nil
 }
 
 // generateProtos regenerates descriptors from the renamed sources in a private
