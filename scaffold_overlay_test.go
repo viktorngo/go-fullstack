@@ -183,6 +183,102 @@ func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 	}
 }
 
+// overlayDormant lists overlay files no component selects. They are the
+// Todo end-to-end suites and probes behind the dormant demo entry points
+// (README "Dormant demo entry points"); they stay in the overlay until those
+// demos run against a materialized Todo project.
+var overlayDormant = []string{
+	"cmd/server/keycloak_e2e_test.go",
+	"deploy/kubernetes/rollout_grpc.go",
+	"deploy/kubernetes/rollout_grpc_test.go",
+	"internal/observability/compose_failures_test.go",
+	"internal/observability/compose_stream_test.go",
+	"internal/observability/compose_test.go",
+}
+
+// overlayRegenerated lists overlay files that are selected only indirectly:
+// `new` regenerates them from the Todo protos with Buf (generateProtos), so
+// the overlay copy is the reviewed reference of that output, not a source.
+// CI job example-todo checks the copies against the fresh output.
+var overlayRegenerated = []string{
+	"api/todo/v1/error_reason.pb.go",
+	"api/todo/v1/todo.pb.go",
+	"api/todo/v1/todo_grpc.pb.go",
+	"api/todo/v1/todo_http.pb.go",
+	"internal/openapi/openapi.yaml",
+}
+
+// TestOverlayFilesAreSelected fails when an overlay file is reachable from no
+// source path, so a Todo file cannot silently stop being rendered. It applies
+// overlaySource's rule: an overlay file maps to the logical path of a
+// selected source, or lies below one.
+func TestOverlayFilesAreSelected(t *testing.T) {
+	var names []string
+	for _, c := range catalog {
+		names = append(names, c.name)
+	}
+	var logical []string
+	for _, source := range append(slices.Clone(base), sourcePaths(names, exampleTodo)...) {
+		logical = append(logical, strings.TrimPrefix(source, "scaffold/"))
+	}
+	exempt := slices.Concat(overlayDormant, overlayRegenerated)
+	seen := map[string]bool{}
+	err := fs.WalkDir(templateFiles, todoOverlayDir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		plain := strings.TrimSuffix(strings.TrimPrefix(name, todoOverlayDir+"/"), ".tmpl")
+		if plain == "README.md" && !strings.HasSuffix(name, ".tmpl") {
+			return nil // maintainer documentation, never rendered
+		}
+		selected := slices.ContainsFunc(logical, func(l string) bool {
+			return plain == l || strings.HasPrefix(plain, l+"/")
+		})
+		switch {
+		case slices.Contains(exempt, plain):
+			seen[plain] = true
+			if selected {
+				t.Errorf("%s is listed as unselected but a source path selects it; drop it from the list", plain)
+			}
+		case !selected:
+			t.Errorf("overlay file %s is selected by no component; add its source path to the catalog or list it as dormant", name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range exempt {
+		if !seen[name] {
+			t.Errorf("listed overlay file %s does not exist", name)
+		}
+	}
+}
+
+// TestOverlayGoIsFormatted keeps every overlay Go file, dormant ones
+// included, valid and gofmt-clean.
+func TestOverlayGoIsFormatted(t *testing.T) {
+	err := fs.WalkDir(templateFiles, todoOverlayDir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {
+			return err
+		}
+		data, err := templateFiles.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		formatted, err := format.Source(data)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if !bytes.Equal(formatted, data) {
+			t.Errorf("%s is not gofmt-formatted", name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestRenderFormatsGo checks that every rendered Go file is gofmt output for
 // a module that sorts before the dependencies, so the module rewrite cannot
 // leave imports in an order Wire or gofmt would change.
