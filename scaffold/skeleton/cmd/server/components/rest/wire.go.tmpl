@@ -1,0 +1,23 @@
+//go:build wireinject
+
+package rest
+
+import (
+	"log/slog"
+
+	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
+	"github.com/viktorngo/go-fullstack/cmd/server/components"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/data"
+	"github.com/viktorngo/go-fullstack/internal/server"
+)
+
+func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*kratos.App, func(), error) {
+	panic(wire.Build(
+		data.NewData,
+		server.NewOAuth2Authorizer,
+		server.NewHTTPServer,
+		newRESTApp,
+	))
+}

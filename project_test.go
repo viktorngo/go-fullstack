@@ -699,7 +699,8 @@ func TestSourcePathsNoneOmitsTodo(t *testing.T) {
 	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend"}, {"frontend-react"}, {"frontend-vue"}} {
 		for _, name := range sourcePaths(names, "none") {
 			for _, prefix := range []string{"api/todo", "internal/biz/todo", "deploy/migrations", "internal/data/ent"} {
-				if strings.HasPrefix(name, prefix) {
+				// The empty ent configuration is part of the skeleton.
+				if strings.HasPrefix(name, prefix) && !slices.Contains(skeletonFiles, name) {
 					t.Errorf("%q with example none contains %s", names, name)
 				}
 			}

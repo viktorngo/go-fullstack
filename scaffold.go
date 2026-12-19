@@ -20,6 +20,7 @@ const (
 	templateModule         = "github.com/viktorngo/go-fullstack"
 	openAPIDir             = "internal/openapi"
 	openAPIEmbedSource     = openAPIDir + "/openapi.go"
+	skeletonDir            = "scaffold/skeleton/"
 	oauth2Component        = "oauth2"
 	oauth2ServerFile       = "internal/server/oauth2.go"
 	oauth2DisabledSource   = "scaffold/oauth2-disabled.go.tmpl"
@@ -129,7 +130,37 @@ var todo = []string{
 
 // skeletonVariants maps a generated path to its Todo-free replacement under
 // scaffold/skeleton/. render applies it only for example "none".
-var skeletonVariants = map[string]string{}
+var skeletonVariants = skeletonVariantMap(
+	"cmd/server/components/rest/app.go", "cmd/server/components/rest/wire.go", "cmd/server/components/rest/wire_gen.go",
+	"cmd/server/components/grpc/app.go", "cmd/server/components/grpc/wire.go", "cmd/server/components/grpc/wire_gen.go",
+	"cmd/server/components/consumer/app.go", "cmd/server/components/consumer/wire.go", "cmd/server/components/consumer/wire_gen.go",
+	"cmd/server/components/worker/app.go", "cmd/server/components/worker/wire.go", "cmd/server/components/worker/wire_gen.go",
+	"internal/biz/biz.go", "internal/conf/conf.proto",
+	"internal/data/data.go", "internal/data/providers.go",
+	"internal/observability/operation.go", "internal/openapi/openapi.go",
+	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
+	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
+	"internal/service/service.go", "internal/transport/kafka/metrics.go",
+)
+
+// skeletonVariantMap maps each generated path to <path>.tmpl under
+// scaffold/skeleton/. The suffix keeps the variants out of the template's own
+// Go build.
+func skeletonVariantMap(targets ...string) map[string]string {
+	variants := make(map[string]string, len(targets))
+	for _, target := range targets {
+		variants[target] = skeletonDir + target + ".tmpl"
+	}
+	return variants
+}
+
+// skeletonFiles are the shared infrastructure files that example "none" keeps
+// when a runtime component needs storage, observability or the server wiring.
+var skeletonFiles = []string{
+	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
+	"internal/data/ent/generate.go", "internal/data/ent/schema/mixin.go",
+	"internal/observability/operation.go", "internal/service/service.go",
+}
 
 // isTodoPath reports whether a template path belongs to the Todo example.
 func isTodoPath(name string) bool {
@@ -172,6 +203,9 @@ func sourcePaths(names []string, example string) []string {
 	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
 		files = append(files, oauth2DisabledSource)
 	}
+	if hasTodo && !withTodo {
+		files = append(files, skeletonFiles...)
+	}
 	if hasTemporal && withTodo {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
 	}
@@ -200,11 +234,12 @@ func render(files []string, names []string, module, example string) (map[string]
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
 			}
-			if variant, ok := skeletonVariants[target]; ok && example == exampleNone {
+			if variant, ok := skeletonVariants[target]; ok && example == exampleNone && name != oauth2DisabledSource {
 				content, err = templateFiles.ReadFile(variant)
 				if err != nil {
 					return err
 				}
+				content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
 			}
 			switch {
 			// Keep the OpenAPI files at the generated project's root for compatibility.
