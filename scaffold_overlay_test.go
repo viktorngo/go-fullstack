@@ -157,3 +157,27 @@ func TestOverlayRejectsAmbiguousFiles(t *testing.T) {
 		t.Fatal("want an error when both x and x.tmpl exist in the overlay")
 	}
 }
+
+// TestOverlayHasNoScaffoldTokens keeps the service-name tokens out of the Todo
+// overlay. render replaces them in every file, so a literal token in a Todo
+// doc or example would be rewritten silently.
+func TestOverlayHasNoScaffoldTokens(t *testing.T) {
+	err := fs.WalkDir(templateFiles, todoOverlayDir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := templateFiles.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		for _, token := range []string{"{{SERVICE_NAME}}", "{{ENV_PREFIX}}"} {
+			if bytes.Contains(data, []byte(token)) {
+				t.Errorf("%s contains %s: render replaces this token in every generated file, so the Todo overlay must not use it; write the Todo name instead", name, token)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

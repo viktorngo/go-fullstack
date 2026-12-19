@@ -18,6 +18,9 @@ Convention:
   directory of an unselected component is skipped.
 - Overlay files get the same rewrites as root files (module path,
   `{{MODULE}}` in the README, ...).
+- Never write the service-name tokens (`SERVICE_NAME` or `ENV_PREFIX` in
+  double braces) here: render replaces them in every file, overlay included.
+  `TestOverlayHasNoScaffoldTokens` enforces this.
 - No nested `go.mod`.
 
 This README is documentation for template maintainers and is never rendered
