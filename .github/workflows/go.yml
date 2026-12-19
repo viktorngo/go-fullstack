@@ -133,6 +133,32 @@ jobs:
         working-directory: ${{ runner.temp }}/example-todo
         run: go vet ./...
 
+      - name: Go code is gofmt-formatted
+        working-directory: ${{ runner.temp }}/example-todo
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            echo '::error::Rendered Go files are not gofmt-formatted; fix the template or overlay source.'
+            exit 1
+          fi
+
+      - name: Overlay copies of generated protobuf code are current
+        # `new` regenerates these from the Todo protos; the overlay keeps the
+        # reviewed copies (overlayRegenerated in scaffold_overlay_test.go).
+        run: |
+          overlay=scaffold/examples/todo
+          project="$RUNNER_TEMP/example-todo"
+          failed=0
+          for f in error_reason.pb.go todo.pb.go todo_grpc.pb.go todo_http.pb.go; do
+            cmp "$project/api/todo/v1/$f" "$overlay/api/todo/v1/$f.tmpl" || failed=1
+          done
+          cmp "$project/openapi.yaml" "$overlay/internal/openapi/openapi.yaml" || failed=1
+          if [ "$failed" -ne 0 ]; then
+            echo '::error::Copy the regenerated files from a materialized project back into scaffold/examples/todo.'
+          fi
+          exit "$failed"
+
       - name: Test
         working-directory: ${{ runner.temp }}/example-todo
         env:
@@ -170,6 +196,8 @@ jobs:
 
       - name: Lint frontend API usage
         working-directory: ${{ runner.temp }}/example-todo
+        # The project has frontend, frontend-react and frontend-vue; the lint
+        # covers web/, so all three Todo SPAs are checked.
         run: |
           npm --prefix web/.lint ci
           npm --prefix web/.lint run lint
