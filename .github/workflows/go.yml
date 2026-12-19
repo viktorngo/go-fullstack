@@ -10,21 +10,6 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-          MYSQL_DATABASE: todo_test
-          MYSQL_USER: todo
-          MYSQL_PASSWORD: todo-test
-        ports:
-          - 3306/tcp
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
     steps:
       - name: Check out code into the Go module directory
         uses: actions/checkout@v4
@@ -68,8 +53,8 @@ jobs:
         run: go build -v ./...
 
       - name: Test
-        env:
-          TODO_OUTBOX_TEST_MYSQL_DSN: todo:todo-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/todo_test?parseTime=true&timeout=5s
+        # The root tree is the Todo-free skeleton: the MySQL outbox test lives
+        # in the Todo overlay and runs in the example-todo job.
         run: go test -v ./...
 
   harness-examples-check:
@@ -84,35 +69,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install Buf
-        # newProject runs `make config` (buf generate); tests and the harness
-        # check below generate projects. Version matches docs/cli.md.
-        run: |
-          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Check the examples against the Todo source
+      - name: Check the examples against the Todo overlay
+        # The examples are rendered from scaffold/examples/todo, the same files
+        # a Todo project is generated from, so no generated-project diff is needed.
         run: go run ./scripts harness_examples --check
-
-      - name: Compare the examples with a generated Todo project
-        run: |
-          set -euo pipefail
-          go build -o "$RUNNER_TEMP/go-fullstack" .
-          project="$RUNNER_TEMP/todo-project"
-          "$RUNNER_TEMP/go-fullstack" new "$project" --module example.com/ci-check --example todo \
-            --components rest,grpc,consumer,worker,agent-harness-claude-code,agent-harness-codex
-          for refs in .claude/agent-harness/references .agents/references; do
-            examples="$project/$refs/examples/todo"
-            # Reverse the rendering: .go.txt -> .go and the placeholder module
-            # -> the generated project's module, then diff with the real files.
-            while IFS= read -r -d '' file; do
-              rel="${file#"$examples"/}"
-              real="$project/${rel%.txt}"
-              case "$rel" in *.go.txt) ;; *) real="$project/$rel" ;; esac
-              sed 's#example.com/your-module#example.com/ci-check#g' "$file" | diff -u "$real" - \
-                || { echo "::error::$refs/examples/todo/$rel differs from the generated project"; exit 1; }
-            done < <(find "$examples" -type f -print0)
-          done
 
   example-todo:
     name: Example Todo
@@ -142,6 +102,17 @@ jobs:
         uses: actions/setup-go@v5.0.0
         with:
           go-version-file: go.mod
+          # The generated project pins its modules from the root go.sum, so
+          # the root go.sum keys the module and build cache.
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scaffold/examples/todo/web/.lint/package-lock.json
 
       - name: Install Buf
         # newProject runs `make config` (buf generate). Version matches docs/cli.md.
@@ -150,7 +121,13 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Materialize the Todo project
-        run: go run ./scripts example_todo materialize "$RUNNER_TEMP/example-todo"
+        # Commit the generated tree so the drift checks below can diff it.
+        run: |
+          go run ./scripts example_todo materialize "$RUNNER_TEMP/example-todo"
+          cd "$RUNNER_TEMP/example-todo"
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "generated Todo project"
 
       - name: Vet
         working-directory: ${{ runner.temp }}/example-todo
@@ -161,3 +138,54 @@ jobs:
         env:
           TODO_OUTBOX_TEST_MYSQL_DSN: todo:todo-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/todo_test?parseTime=true&timeout=5s
         run: go test ./...
+
+      - name: Ent code is up to date
+        working-directory: ${{ runner.temp }}/example-todo
+        # go.mod and go.sum are excluded: `go run -mod=mod` adds go.sum lines
+        # and the generated go.mod is pinned, not tidied.
+        run: |
+          go generate ./internal/data/ent
+          changes=$(git status --porcelain --untracked-files=all -- . ':!go.mod' ':!go.sum')
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            git diff -- . ':!go.mod' ':!go.sum'
+            echo '::error::The Ent code in scaffold/examples/todo/internal/data/ent is stale; regenerate it in a materialized project and copy it back as .go.tmpl.'
+            exit 1
+          fi
+
+      - name: Wire and generated code are up to date
+        working-directory: ${{ runner.temp }}/example-todo
+        # Same as the project's `make generate` (tidy, go generate ./..., tidy).
+        # Wire output is compared byte for byte, import order included.
+        run: |
+          make generate
+          changes=$(git status --porcelain --untracked-files=all -- . ':!go.mod' ':!go.sum')
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            git diff -- . ':!go.mod' ':!go.sum'
+            echo '::error::Generated code drifted; run make generate in a materialized project and copy the result back into the template.'
+            exit 1
+          fi
+          git checkout -- go.mod go.sum
+
+      - name: Lint frontend API usage
+        working-directory: ${{ runner.temp }}/example-todo
+        run: |
+          npm --prefix web/.lint ci
+          npm --prefix web/.lint run lint
+          npm --prefix web/.lint test
+
+      - name: Check generated TypeScript SDK
+        working-directory: ${{ runner.temp }}/example-todo
+        # The generated project's frontend-contract workflow, run here because
+        # the template repository has no Todo frontend of its own.
+        run: |
+          rm -rf clients/typescript/generated
+          rm -f openapi.yaml
+          make client-ts
+          changes=$(git status --porcelain --untracked-files=all -- openapi.yaml clients/typescript/generated)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo '::error::The Todo OpenAPI or TypeScript SDK in scaffold/examples/todo is stale; run make client-ts in a materialized project and copy the result back.'
+            exit 1
+          fi
