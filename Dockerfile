@@ -36,8 +36,9 @@ CMD ["./server", "-conf", "/data/conf"]
 
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
-COPY clients/typescript/ ./clients/typescript/
-COPY web/todo.css web/todos.ts web/list-page.ts web/tsconfig.json ./web/
+# The root tree is the Todo-free skeleton: each SPA tsconfig extends this
+# shared file and nothing else under web/ or clients/ is needed.
+COPY web/tsconfig.json ./web/
 
 FROM spa-source AS react-build
 WORKDIR /src/web/frontend-react
@@ -66,7 +67,6 @@ FROM frontend-runtime AS frontend-vue
 COPY --from=vue-build /src/web/frontend-vue/dist/ ./web/frontend-vue/dist/
 CMD ["./server", "frontend-vue", "-conf", "/data/conf"]
 
+# The skeleton has no schema: atlas.hcl and deploy/migrations belong to the
+# Todo example (scaffold/examples/todo), whose Dockerfile adds Atlas.
 FROM runtime AS backend
-COPY --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas
-COPY atlas.hcl ./atlas.hcl
-COPY deploy/migrations ./deploy/migrations
