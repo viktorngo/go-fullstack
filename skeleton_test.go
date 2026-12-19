@@ -121,14 +121,6 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	}
 }
 
-// rootTodoExempt are root Go files outside every generated project that still
-// drive the Todo demo stack behind a build tag (compose observability checks).
-var rootTodoExempt = []string{
-	"internal/observability/compose_failures_test.go",
-	"internal/observability/compose_stream_test.go",
-	"internal/observability/compose_test.go",
-}
-
 // TestRootTreeHasNoTodo guards the root half of the overlay split: the root
 // template files are the Todo-free skeleton, and every Todo file lives under
 // todoOverlayDir. It scans the embedded root tree rather than a generated
@@ -138,7 +130,7 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 	var found []string
 	for _, dir := range []string{"api", "cmd", "internal", "web", "clients"} {
 		err := fs.WalkDir(templateFiles, dir, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || slices.Contains(rootTodoExempt, name) {
+			if err != nil || entry.IsDir() {
 				return err
 			}
 			content, err := templateFiles.ReadFile(name)
