@@ -25,7 +25,7 @@ const (
 	exampleNone = "none"
 	exampleTodo = "todo"
 	// defaultExample applies when no example is requested.
-	defaultExample = exampleTodo
+	defaultExample = exampleNone
 )
 
 type manifest struct {
