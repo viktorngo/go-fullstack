@@ -3,12 +3,15 @@ GOHOSTOS:=$(shell go env GOHOSTOS)
 # Components every skeleton check generates: all runtime components and oauth2.
 ALL_COMPONENTS=rest,grpc,consumer,worker,oauth2,cronjob,frontend,frontend-react,frontend-vue
 
+# The module path the template sources are written with; a project generated
+# with it gets files that can be copied back verbatim.
+TEMPLATE_MODULE=github.com/viktorngo/go-fullstack
+
 # The project skeleton lives in scaffold/base (Go sources as .go.tmpl) and the
 # Todo example in scaffold/examples/todo. Neither builds or generates in place:
-# generated files there (wire_gen.go.tmpl, internal/conf/conf.pb.go.tmpl,
-# *.pb.go.tmpl) are refreshed by materializing a project (test-skeleton or
-# example-todo with DIR=...), running make api/config/generate in it, and
-# copying the outputs back with the .tmpl suffix.
+# their generated files are refreshed in a generated project and copied back
+# with the .tmpl suffix (skeleton-generated for scaffold/base; example-todo and
+# the steps in scaffold/examples/todo/README.md for the overlay).
 
 .PHONY: init
 # Install Buf, which `go-fullstack new` and the tests need
@@ -34,6 +37,17 @@ test-skeleton:
 		go run . new "$$dir" --module example.com/acme/skeleton --components $(ALL_COMPONENTS) && \
 		cd "$$dir" && go vet ./... && go test ./... && \
 		printf '\nSkeleton project: %s\n' "$$dir"
+
+.PHONY: skeleton-generated
+# Regenerate scaffold/base's wire_gen.go.tmpl and conf.pb.go.tmpl in a generated project and copy them back
+skeleton-generated:
+	@dir="$$(mktemp -d)/skeleton"; \
+		go run . new "$$dir" --module $(TEMPLATE_MODULE) --components $(ALL_COMPONENTS) && \
+		cd "$$dir" && make config generate && \
+		for f in internal/conf/conf.pb.go cmd/server/components/*/wire_gen.go; do \
+			cp "$$f" "$(CURDIR)/scaffold/base/$$f.tmpl" || exit 1; \
+		done && \
+		printf '\nCopied the generated files back from %s; review git diff scaffold/base.\n' "$$dir"
 
 .PHONY: harness-examples
 # Regenerate the Todo reference examples shipped in the agent harness
