@@ -94,7 +94,7 @@ func installLegacyOAuth2Hooks(root *os.Root, mode, module string) ([]rewrite, er
 			return nil, fmt.Errorf("cannot safely install oauth2 into customized %s", name)
 		}
 	}
-	next, err := render(wireFiles, nil, module)
+	next, err := render(wireFiles, nil, module, exampleTodo)
 	if err != nil {
 		return nil, err
 	}

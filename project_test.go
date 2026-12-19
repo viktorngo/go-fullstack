@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +20,7 @@ import (
 )
 
 func TestRenderGitLabCI(t *testing.T) {
-	files, err := render(base, []string{"cronjob"}, "example.com/service")
+	files, err := render(base, []string{"cronjob"}, "example.com/service", defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +43,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"})
+	state, err := marshalManifest([]string{"frontend"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +101,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"rest"})
+	state, err := marshalManifest([]string{"rest"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,11 +138,11 @@ func TestAddOAuth2Component(t *testing.T) {
 			}
 			defer root.Close()
 			modes := []string{mode}
-			files, err := render(sourcePaths(modes), modes, "example.com/service")
+			files, err := render(sourcePaths(modes, defaultExample), modes, "example.com/service", defaultExample)
 			if err != nil {
 				t.Fatal(err)
 			}
-			files[manifestName], err = marshalManifest(modes)
+			files[manifestName], err = marshalManifest(modes, defaultExample)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +179,7 @@ func TestAddOAuth2Component(t *testing.T) {
 
 func TestOAuth2RequiresAPI(t *testing.T) {
 	directory := t.TempDir() + "/service"
-	if err := newProject(directory, "example.com/service", []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if err := newProject(directory, "example.com/service", []string{oauth2Component}, defaultExample); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("new oauth2 without API = %v", err)
 	}
 	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
@@ -187,7 +190,7 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"})
+	state, err := marshalManifest([]string{"cronjob"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,11 +212,11 @@ func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
 	}
 	defer root.Close()
 	names := []string{"rest"}
-	files, err := render(sourcePaths(names), names, "example.com/service")
+	files, err := render(sourcePaths(names, defaultExample), names, "example.com/service", defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[manifestName], err = marshalManifest(names)
+	files[manifestName], err = marshalManifest(names, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +242,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"})
+	state, err := marshalManifest([]string{"frontend"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +290,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"})
+		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, defaultExample)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -324,7 +327,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	before, err := marshalManifest([]string{"frontend"})
+	before, err := marshalManifest([]string{"frontend"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +447,7 @@ func TestAddAgentHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"})
+	state, err := marshalManifest([]string{"cronjob"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +545,7 @@ func TestAddAgentHarness(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
-	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias})
+	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +574,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			state, err := marshalManifest([]string{"cronjob"})
+			state, err := marshalManifest([]string{"cronjob"}, defaultExample)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -609,7 +612,7 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"})
+	state, err := marshalManifest([]string{"frontend"}, defaultExample)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -668,5 +671,123 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 	generated, err := root.ReadFile(generatedComposeFile)
 	if err != nil || !strings.Contains(string(generated), "target: frontend-react") || !strings.Contains(string(generated), "target: frontend-vue") {
 		t.Fatalf("generated Compose = %q, %v", generated, err)
+	}
+}
+
+func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
+	cases := []struct {
+		names []string
+		want  []string
+	}{
+		{[]string{"rest"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl"}},
+		{[]string{"grpc"}, []string{"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl"}},
+		{[]string{"rest", "consumer", "worker"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go", "internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl", "internal/data/temporal.go", "internal/data/todo_reminder.go"}},
+		{[]string{"frontend-react"}, []string{"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/tsconfig.json", "web/frontend-react/src", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/todo.css", "web/todos.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", ".github/workflows/frontend-contract.yml"}},
+		{[]string{"rest", "oauth2"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}},
+	}
+	for _, tc := range cases {
+		got, want := slices.Clone(sourcePaths(tc.names, "todo")), slices.Clone(tc.want)
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("sourcePaths(%q, todo) = %q, want %q", tc.names, got, want)
+		}
+	}
+}
+
+func TestSourcePathsNoneOmitsTodo(t *testing.T) {
+	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}} {
+		for _, name := range sourcePaths(names, "none") {
+			for _, prefix := range []string{"api/todo", "internal/biz/todo", "deploy/migrations", "internal/data/ent"} {
+				if strings.HasPrefix(name, prefix) {
+					t.Errorf("%q with example none contains %s", names, name)
+				}
+			}
+			if name == "scaffold/configs/todo.yaml" || strings.Contains(strings.ToLower(name), "todo") {
+				t.Errorf("%q with example none contains %s", names, name)
+			}
+		}
+	}
+}
+
+func TestValidateExample(t *testing.T) {
+	if err := validateExample("", []string{"rest"}); err != nil {
+		t.Errorf("empty example = %v", err)
+	}
+	if err := validateExample("none", []string{"cronjob"}); err != nil {
+		t.Errorf("none example = %v", err)
+	}
+	if err := validateExample("todo", []string{"rest"}); err != nil {
+		t.Errorf("todo with rest = %v", err)
+	}
+	if err := validateExample("todo", []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "component") {
+		t.Errorf("todo with cronjob = %v", err)
+	}
+	if err := validateExample("x", []string{"rest"}); err == nil || !strings.Contains(err.Error(), `unknown example "x"`) {
+		t.Errorf("unknown example = %v", err)
+	}
+}
+
+func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "service")
+	if err := newProject(directory, "example.com/service", []string{"rest"}, "none"); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state, _, err := readManifest(root)
+	if err != nil || state.Example != "none" {
+		t.Fatalf("manifest = %+v, %v", state, err)
+	}
+	if _, err := addComponents(root, []string{"consumer"}); err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && strings.Contains(strings.ToLower(name), "todo") {
+			t.Errorf("none project contains %s", name)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state, _, err := readManifest(root); err != nil || state.Example != "none" {
+		t.Fatalf("manifest after add = %+v, %v", state, err)
+	}
+}
+
+func TestLegacyManifestIsTodo(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for name, contents := range map[string]string{
+		manifestName: "{\n  \"version\": 1,\n  \"components\": [\"rest\"]\n}\n",
+		"go.mod":     "module example.com/service\n\ngo 1.27.4\n",
+	} {
+		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := root.MkdirAll("internal/biz", 0755); err != nil {
+		t.Fatal(err)
+	}
+	const custom = "package biz // customised\n"
+	if err := root.WriteFile("internal/biz/todo.go", []byte(custom), 0644); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := readManifest(root)
+	if err != nil || state.Example != "todo" {
+		t.Fatalf("legacy manifest = %+v, %v", state, err)
+	}
+	if _, err := addComponents(root, []string{"cronjob"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := root.ReadFile("internal/biz/todo.go"); err != nil || string(got) != custom {
+		t.Fatalf("todo.go = %q, %v", got, err)
 	}
 }

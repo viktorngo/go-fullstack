@@ -19,7 +19,7 @@ import (
 const usage = `go-fullstack project generator
 
 Usage:
-  go-fullstack new <directory> [--module <go-module>] [--components <names>]
+  go-fullstack new <directory> [--module <go-module>] [--components <names>] [--example todo]
   go-fullstack list
   go-fullstack add [names...]
   go-fullstack update [--dry-run]
@@ -47,7 +47,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 	switch args[0] {
 	case "new":
 		if len(args) == 1 {
-			return errors.New("usage: go-fullstack new <directory> [--module <go-module>] [--components <names>]")
+			return errors.New("usage: go-fullstack new <directory> [--module <go-module>] [--components <names>] [--example todo]")
 		}
 		if args[1] == "--help" || args[1] == "-h" {
 			fmt.Fprintln(out, usage)
@@ -57,6 +57,7 @@ func run(args []string, in *os.File, out io.Writer) error {
 		flags.SetOutput(out)
 		mod := flags.String("module", "", "new Go module path, for example example.com/my-service")
 		selected := flags.String("components", "", "comma-separated list of components")
+		example := flags.String("example", "", "example domain to include: todo")
 		if err := flags.Parse(args[2:]); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
 				return nil
@@ -88,6 +89,9 @@ func run(args []string, in *os.File, out io.Writer) error {
 		if err := validateModule(*mod); err != nil {
 			return err
 		}
+		if *example != "" && *example != exampleTodo {
+			return fmt.Errorf("unknown example %q", *example)
+		}
 		var names []string
 		if *selected == "" {
 			names, err = choose(in, out, reader, catalog, interactive)
@@ -97,10 +101,16 @@ func run(args []string, in *os.File, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if *example != "" {
+			// Only an explicit example is checked; the default tolerates any components.
+			if err := validateExample(*example, names); err != nil {
+				return err
+			}
+		}
 		if interactive {
 			fmt.Fprintln(out, "Creating project and generating protobuf bindings...")
 		}
-		if err := newProject(directory, *mod, names); err != nil {
+		if err := newProject(directory, *mod, names, *example); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Created %s with %s\n", directory, strings.Join(names, ", "))

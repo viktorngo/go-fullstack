@@ -118,14 +118,28 @@ var todo = []string{
 	"internal/service/todo.go", "internal/service/todo_test.go",
 }
 
-func sourcePaths(names []string) []string {
+// skeletonVariants maps a generated path to its Todo-free replacement under
+// scaffold/skeleton/. render applies it only for example "none".
+var skeletonVariants = map[string]string{}
+
+// isTodoPath reports whether a template path belongs to the Todo example.
+func isTodoPath(name string) bool {
+	return strings.Contains(strings.ToLower(name), "todo")
+}
+
+func sourcePaths(names []string, example string) []string {
+	withTodo := example != exampleNone
 	var files []string
 	hasTodo, hasTemporal, hasFrontend := false, false, false
 	for _, item := range catalog {
 		if !slices.Contains(names, item.name) {
 			continue
 		}
-		files = append(files, item.files...)
+		if withTodo {
+			files = append(files, item.files...)
+		} else {
+			files = append(files, slices.DeleteFunc(slices.Clone(item.files), isTodoPath)...)
+		}
 		if !isRuntimeComponent(item.name) {
 			continue
 		}
@@ -142,14 +156,14 @@ func sourcePaths(names []string) []string {
 			hasTodo = true
 		}
 	}
-	if hasTodo {
+	if hasTodo && withTodo {
 		files = append(files, todo...)
 		files = append(files, todoMigrationFiles...)
 	}
 	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
 		files = append(files, oauth2DisabledSource)
 	}
-	if hasTemporal {
+	if hasTemporal && withTodo {
 		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
 	}
 	if hasFrontend {
@@ -158,7 +172,7 @@ func sourcePaths(names []string) []string {
 	return files
 }
 
-func render(files []string, names []string, module string) (map[string][]byte, error) {
+func render(files []string, names []string, module, example string) (map[string][]byte, error) {
 	result := make(map[string][]byte)
 	for _, source := range files {
 		err := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
@@ -176,6 +190,12 @@ func render(files []string, names []string, module string) (map[string][]byte, e
 			target := strings.TrimPrefix(name, "scaffold/")
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
+			}
+			if variant, ok := skeletonVariants[target]; ok && example == exampleNone {
+				content, err = templateFiles.ReadFile(variant)
+				if err != nil {
+					return err
+				}
 			}
 			switch {
 			// Keep the OpenAPI files at the generated project's root for compatibility.

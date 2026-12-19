@@ -21,14 +21,40 @@ const (
 	lockName     = ".boilerplate.lock"
 )
 
+const (
+	exampleNone = "none"
+	exampleTodo = "todo"
+	// defaultExample applies when no example is requested.
+	defaultExample = exampleTodo
+)
+
 type manifest struct {
 	Version    int      `json:"version"`
 	Components []string `json:"components"`
+	// Example is "none" or "todo"; projects created before it existed are "todo".
+	Example string `json:"example,omitempty"`
 }
 
-func marshalManifest(names []string) ([]byte, error) {
-	data, err := json.MarshalIndent(manifest{Version: 1, Components: names}, "", "  ")
+func marshalManifest(names []string, example string) ([]byte, error) {
+	data, err := json.MarshalIndent(manifest{Version: 1, Components: names, Example: example}, "", "  ")
 	return append(data, '\n'), err
+}
+
+// validateExample checks an example name against the selected components.
+// The empty name means the default.
+func validateExample(example string, names []string) error {
+	switch example {
+	case "", exampleNone:
+		return nil
+	case exampleTodo:
+		if slices.ContainsFunc(names, func(name string) bool {
+			return isAPIComponent(name) || isFrontendComponent(name) || name == "consumer" || name == "worker"
+		}) {
+			return nil
+		}
+		return errors.New("example todo requires at least one of the rest, grpc, consumer, worker or frontend components")
+	}
+	return fmt.Errorf("unknown example %q", example)
 }
 
 func readManifest(root *os.Root) (manifest, []byte, error) {
@@ -42,6 +68,13 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	}
 	if state.Version != 1 {
 		return state, nil, fmt.Errorf("unsupported %s version %d", manifestName, state.Version)
+	}
+	switch state.Example {
+	case "":
+		state.Example = exampleTodo
+	case exampleNone, exampleTodo:
+	default:
+		return state, nil, fmt.Errorf("invalid example %q in %s", state.Example, manifestName)
 	}
 	want := len(state.Components)
 	if slices.Contains(state.Components, agentHarnessAlias) {
@@ -93,7 +126,13 @@ func requireAbsent(name string) error {
 	return fmt.Errorf("%s already exists", name)
 }
 
-func newProject(directory, module string, names []string) error {
+func newProject(directory, module string, names []string, example string) error {
+	if example == "" {
+		example = defaultExample
+	}
+	if example != exampleNone && example != exampleTodo {
+		return fmt.Errorf("unknown example %q", example)
+	}
 	if err := validateComponentDependencies(names); err != nil {
 		return err
 	}
@@ -112,7 +151,7 @@ func newProject(directory, module string, names []string) error {
 	if err != nil {
 		return err
 	}
-	files, err := render(append(slices.Clone(base), sourcePaths(names)...), names, module)
+	files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, module, example)
 	if err != nil {
 		return err
 	}
@@ -121,7 +160,7 @@ func newProject(directory, module string, names []string) error {
 		return err
 	}
 	files[composeFile], files[generatedComposeFile] = []byte(composeEntry), compose
-	state, err := marshalManifest(names)
+	state, err := marshalManifest(names, example)
 	if err != nil {
 		return err
 	}
@@ -200,12 +239,12 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	previous := sourcePaths(state.Components)
-	paths := slices.DeleteFunc(sourcePaths(names), func(name string) bool {
+	previous := sourcePaths(state.Components, state.Example)
+	paths := slices.DeleteFunc(sourcePaths(names, state.Example), func(name string) bool {
 		return slices.Contains(previous, name)
 	})
 	withMigrations := false
-	if slices.ContainsFunc(names, usesTodoDatabase) {
+	if state.Example != exampleNone && slices.ContainsFunc(names, usesTodoDatabase) {
 		mainSource, err := root.ReadFile("cmd/server/main.go")
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
@@ -243,7 +282,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 			}
 		}
 	}
-	files, err := render(paths, added, mod.Module.Mod.Path)
+	files, err := render(paths, added, mod.Module.Mod.Path, state.Example)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +325,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		}
 		updates = append(updates, composeUpdates...)
 	}
-	newManifest, err := marshalManifest(names)
+	newManifest, err := marshalManifest(names, state.Example)
 	if err != nil {
 		return nil, err
 	}
