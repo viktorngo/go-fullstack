@@ -44,16 +44,23 @@ that do not exist at the root. Conventions are in
 To work on Todo:
 
 1. `make example-todo` (or `make example-todo DIR=<new dir>`) materializes
-   the full Todo project with every Todo component and the template module.
+   the full Todo project with every runtime component (`rest`, `grpc`,
+   `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react`,
+   `frontend-vue`) and the template module.
 2. Edit, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that generated project.
-3. Copy each changed file back to its logical path in the overlay, adding
-   `.tmpl` to Go files. If a file listed in `scripts/harness_examples.go`
-   changed, run `make harness-examples`.
+3. Copy back only Todo files: a changed file that already exists in the
+   overlay, or a new Todo-only file, goes to its logical path in the overlay,
+   adding `.tmpl` to Go files. A change to a shared file (one that exists
+   only at the root) is made in the root file itself, never copied into the
+   overlay: the generated copy has tokens such as the module path already
+   substituted, and an overlay copy would shadow the root file for every
+   Todo project. If a file listed in `scripts/harness_examples.go` changed,
+   run `make harness-examples`.
 
 CI job `example-todo` materializes the same project and runs vet, tests
-(MySQL outbox included), Ent/Wire drift, frontend lint and the TypeScript
-SDK drift check.
+(MySQL outbox included), gofmt, Ent/Wire drift, the lint of all three
+SPAs and the TypeScript SDK drift check.
 
 ## Layering & dependency rules
 
@@ -198,14 +205,13 @@ Todo's generated files (`*.pb.go.tmpl`, Ent code, `wire_gen.go.tmpl`,
 `openapi.yaml`, the TypeScript SDK) are regenerated in a materialized
 project and copied back into the overlay, never edited in place.
 
-Wire sorts the imports of `wire_gen.go` by path. The root files are
-committed as wire writes them for the template module, so `make generate` at
-the root leaves them unchanged. The CLI rewrites the module path as text, so
-in a generated project whose module sorts differently (for example
-`example.com/...` against `github.com/go-kratos/...`) `make generate` may
-rewrite a `wire_gen.go` with the import order changed and nothing else; that
-is expected. The CI Wire drift check runs on the materialized Todo project,
-which keeps the template module, so any difference there is real drift.
+Wire writes `wire_gen.go` gofmt-formatted, imports sorted by path. The root
+files are committed as wire writes them, so `make generate` at the root
+leaves them unchanged. The CLI rewrites the module path as text and then
+gofmt-formats every rendered `.go` file (`formatGo` in `scaffold.go`), so a
+generated project with any module (for example `example.com/...`) also gets
+wire's import order and `make generate` rewrites no `wire_gen.go`. The CI
+Wire drift check on the materialized Todo project compares bytes.
 
 ## Naming & error reasons
 

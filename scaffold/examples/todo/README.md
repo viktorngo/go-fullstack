@@ -35,19 +35,26 @@ The overlay does not build on its own. Edit it through a generated project:
 1. Materialize the project: `make example-todo` (into a temporary directory,
    printed at the end) or `make example-todo DIR=/path/to/new-dir`. It runs
    `go run ./scripts example_todo materialize <dir>`, which calls
-   `go-fullstack new --example todo` with every Todo component and the
-   template module, so import paths match the overlay. `<dir>` must not exist.
+   `go-fullstack new --example todo` with every runtime component (`rest`,
+   `grpc`, `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`,
+   `frontend-react`, `frontend-vue`) and the template module, so import paths
+   match the overlay. `<dir>` must not exist.
 2. Change, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that project.
-3. Copy each changed file back to the same logical path here, adding `.tmpl`
-   to Go files (`x.go` becomes `x.go.tmpl`). Files the generator renames
+3. Copy back only Todo files. A changed file that already exists here, or a
+   new Todo-only file, goes to the same logical path, adding `.tmpl` to Go
+   files (`x.go` becomes `x.go.tmpl`). Files the generator renames
    (`openapi.go`, `openapi.yaml`, `buf.api.yaml`, configs) go back to their
-   logical path. Run `go run ./scripts harness_examples` if a file listed in
+   logical path. A change to a shared file, one that exists only in the root
+   tree, is made in the root file. Never copy it here: the generated copy
+   already has the module path and other tokens substituted, and an overlay
+   copy would shadow the root file in every Todo project. Run
+   `go run ./scripts harness_examples` if a file listed in
    `scripts/harness_examples.go` changed.
 
 CI job `example-todo` in `.github/workflows/go.yml` materializes the same
-project and fails when its Ent, Wire, OpenAPI or TypeScript SDK output differs
-from a fresh generation.
+project, lints all three SPAs, checks `gofmt`, and fails when its Ent, Wire,
+OpenAPI or TypeScript SDK output differs from a fresh generation.
 
 This README is documentation for template maintainers and is never rendered
 into a generated project.

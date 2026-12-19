@@ -283,17 +283,24 @@ make example-todo DIR=../todo-work     # or into a directory that does not exist
 
 `make example-todo` runs `go run ./scripts example_todo materialize <dir>`,
 which calls `go-fullstack new --example todo` with `rest`, `grpc`,
-`consumer`, `worker`, `oauth2`, `cronjob` and `frontend-react` and the
-template module, so import paths match the overlay. Copy each changed file
-back to the same path under `scaffold/examples/todo/`, adding `.tmpl` to Go
-files. Files the CLI moves keep their template path in the overlay: a
-project's root `openapi.yaml` and `openapi.go` come from
-`internal/openapi/`, and its `buf.api.yaml` from the overlay root. After
+`consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react` and
+`frontend-vue` and the template module, so import paths match the overlay.
+
+Copy back only Todo files. A changed file that already exists in
+`scaffold/examples/todo/`, or a new Todo-only file, goes to the same logical
+path there, adding `.tmpl` to Go files. Files the CLI moves keep their
+template path in the overlay: a project's root `openapi.yaml` and
+`openapi.go` come from `internal/openapi/`, and its `buf.api.yaml` from the
+overlay root. Make a change to a shared file, one that exists only in the
+root tree, in the root file itself. Never copy it into the overlay: the
+generated copy already has the module path and other tokens substituted,
+and an overlay copy would shadow the root file in every Todo project. After
 changing a file used by the harness examples, run `make harness-examples`.
 
 CI job `example-todo` materializes the same project and runs `go vet`,
-`go test ./...` with MySQL for the outbox test, Ent and Wire drift checks,
-the frontend lint, and the OpenAPI and TypeScript SDK drift check.
+`go test ./...` with MySQL for the outbox test, `gofmt`, Ent and Wire drift
+checks, the lint of all three SPAs, and the OpenAPI and TypeScript SDK drift
+check.
 
 ### Dormant demo entry points
 
