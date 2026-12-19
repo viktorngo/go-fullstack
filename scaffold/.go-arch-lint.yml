@@ -27,7 +27,9 @@ components:
   root:          { in: . }
   api:           { in: api/** }
   biz:           { in: internal/biz/** }
-  data:          { in: internal/data }
+  # Sub-packages of internal/data are data too. ent is listed separately so
+  # data may import it; its files are excluded from the scan above.
+  data:          { in: internal/data/** }
   ent:           { in: internal/data/ent/** }
   service:       { in: internal/service/** }
   server:        { in: internal/server/** }

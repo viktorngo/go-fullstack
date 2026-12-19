@@ -469,6 +469,27 @@ func TestArchLintFailsOnBadImport(t *testing.T) {
 	if output, err := archLintCheck(t, dir); err != nil {
 		t.Fatalf("go-arch-lint rejected the generated project: %v\n%s", err, output)
 	}
+
+	// A sub-package of internal/data belongs to the data component: it may
+	// import biz but not service.
+	sub := filepath.Join(dir, "internal", "data", "cache")
+	if err := os.MkdirAll(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	subFile := filepath.Join(sub, "cache.go")
+	if err := os.WriteFile(subFile, []byte("package cache\n\nimport _ \"example.com/skeleton/internal/biz\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := archLintCheck(t, dir); err != nil {
+		t.Fatalf("go-arch-lint rejected a data sub-package importing biz: %v\n%s", err, output)
+	}
+	if err := os.WriteFile(subFile, []byte("package cache\n\nimport _ \"example.com/skeleton/internal/service\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	output, err = archLintCheck(t, dir)
+	if err == nil || !strings.Contains(output, "Component data shouldn't depend on example.com/skeleton/internal/service") {
+		t.Fatalf("go-arch-lint accepted a data sub-package importing service: %v\n%s", err, output)
+	}
 }
 
 // TestSkeletonArchtestFailsOnConcreteRepo proves the generated archtest
