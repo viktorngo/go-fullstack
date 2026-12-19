@@ -142,7 +142,7 @@ var skeletonVariants = skeletonVariantMap(
 	"internal/server/grpc.go", "internal/server/http.go", "internal/server/http_test.go", "internal/server/kafka.go",
 	"internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/temporal.go",
 	"internal/service/service.go", "internal/transport/kafka/metrics.go",
-	"configs/consumer.yaml", "configs/worker.yaml", "Dockerfile", "Makefile", "README.md", ".gitlab-ci.yml",
+	"configs/consumer.yaml", "configs/worker.yaml", "openapi-ts.config.mjs", "Dockerfile", "Makefile", "README.md", ".gitlab-ci.yml",
 )
 
 // skeletonVariantMap maps each generated path to <path>.tmpl under

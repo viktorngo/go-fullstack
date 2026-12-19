@@ -47,8 +47,8 @@ modified and check for conflicts without writing to the project.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
-| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | None until a database is configured |
-| `grpc` | gRPC on port 9000 | None until a database is configured |
+| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL (Compose) once a database is configured |
+| `grpc` | gRPC on port 9000 | MySQL (Compose) once a database is configured |
 | `consumer` | Kafka consumer transport | Kafka |
 | `worker` | Temporal worker | Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
@@ -174,7 +174,7 @@ generated services.
 
 ## Run components directly
 
-No database is configured by default. To use one, set `data.database.driver`
+Compose starts a MySQL service, but the configs declare no database, so the app does not connect to it. To use it, set `data.database.driver`
 and `data.database.source` in a config file, or `KRATOS_DATABASE_SOURCE`, with
 a DSN that includes `parseTime=true`.
 

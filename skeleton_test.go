@@ -37,12 +37,12 @@ func TestSkeletonBuilds(t *testing.T) {
 	}
 }
 
-// TestSkeletonHasNoTodo scans cmd/, internal/ and api/ only; web/ is covered
-// by the frontend skeleton work.
+// TestSkeletonHasNoTodo scans the whole generated tree except web/, which the
+// frontend skeleton work covers.
 func TestSkeletonHasNoTodo(t *testing.T) {
 	dir := newSkeleton(t)
 	var found []string
-	for _, top := range []string{"cmd", "internal", "api"} {
+	for _, top := range []string{"."} {
 		err := filepath.WalkDir(filepath.Join(dir, top), func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				if os.IsNotExist(err) {
@@ -52,6 +52,15 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 			}
 			rel, _ := filepath.Rel(dir, name)
 			rel = filepath.ToSlash(rel)
+			if rel == "." {
+				return nil
+			}
+			if rel == "web" || strings.HasPrefix(rel, "web/") || rel == ".git" || strings.HasPrefix(rel, ".boilerplate.lock") {
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			for _, allowed := range allowTodoUnder {
 				if strings.Contains(rel, allowed) {
 					return nil
@@ -122,10 +131,6 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.Contains(strings.ToLower(string(content)), "todo") {
-			// The SPA stages of the Dockerfile are covered by the frontend skeleton work.
-			if name == "Dockerfile" && !strings.Contains(strings.ReplaceAll(string(content), "FRONTEND_TODO_API", ""), "todo") {
-				continue
-			}
 			t.Errorf("%s still mentions todo", name)
 		}
 	}
