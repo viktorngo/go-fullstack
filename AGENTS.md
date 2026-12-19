@@ -19,7 +19,41 @@ internal/transport/       Kratos transport.Server adapters for Kafka
 internal/service/         Transport adapters; one file per resource.
 internal/biz/             Domain models, usecases, repo interfaces, errors.
 internal/data/            Repo implementations and storage clients.
+scaffold/                 Generated-project files the root does not use
+                          as-is (README, Makefile, configs, archtest, ...).
+scaffold/examples/todo/   Todo example overlay; see below.
+scripts/                  Template-only tools: harness_examples,
+                          example_todo. Never rendered into a project.
 ```
+
+### Template layout: skeleton root, Todo overlay
+
+The root tree is the `none` skeleton: what `go-fullstack new` generates
+without `--example`. It builds and tests on its own and holds no Todo code
+(`TestRootTreeHasNoTodo` scans the tracked `api cmd internal web configs
+clients deploy` files; only the `deploy/` operations demos listed there are
+exempt).
+
+The Todo example lives in `scaffold/examples/todo/` as an overlay: a file
+there replaces or adds the root file at the same logical path when the CLI
+runs with `--example todo`. Go files carry a `.tmpl` suffix (`x.go.tmpl`)
+because they import Todo-only packages (`api/todo/v1`, `internal/data/ent`)
+that do not exist at the root. Conventions are in
+`scaffold/examples/todo/README.md`.
+
+To work on Todo:
+
+1. `make example-todo` (or `make example-todo DIR=<new dir>`) materializes
+   the full Todo project with every Todo component and the template module.
+2. Edit, regenerate (`make api`, `make generate`, `make client-ts`) and test
+   in that generated project.
+3. Copy each changed file back to its logical path in the overlay, adding
+   `.tmpl` to Go files. If a file listed in `scripts/harness_examples.go`
+   changed, run `make harness-examples`.
+
+CI job `example-todo` materializes the same project and runs vet, tests
+(MySQL outbox included), Ent/Wire drift, frontend lint and the TypeScript
+SDK drift check.
 
 ## Layering & dependency rules
 
@@ -108,7 +142,7 @@ design rather than add the import.
 ### Messaging & workflows
 
 - _Events_: the schema of a topic is a proto message under `api/` (todo
-  events reuse `todo.v1.TodoEvent`), encoded as binary proto and keyed by
+  events in the overlay reuse `todo.v1.TodoEvent`), encoded as binary proto and keyed by
   resource id so one resource's events stay ordered. For a topic, that message
   is the persistent shape: the `data` publisher is the one place in `data`
   allowed to import it, and only to build the record.
@@ -159,6 +193,19 @@ tests exercise repo implementations at the storage boundary.
 
 Regenerate via `make api`, `make config`, or `make all`; never hand-edit
 `*.pb.go`, `*_grpc.pb.go`, `*_http.pb.go`, or `wire_gen.go`.
+
+Todo's generated files (`*.pb.go.tmpl`, Ent code, `wire_gen.go.tmpl`,
+`openapi.yaml`, the TypeScript SDK) are regenerated in a materialized
+project and copied back into the overlay, never edited in place.
+
+Wire sorts the imports of `wire_gen.go` by path. The root files are
+committed as wire writes them for the template module, so `make generate` at
+the root leaves them unchanged. The CLI rewrites the module path as text, so
+in a generated project whose module sorts differently (for example
+`example.com/...` against `github.com/go-kratos/...`) `make generate` may
+rewrite a `wire_gen.go` with the import order changed and nothing else; that
+is expected. The CI Wire drift check runs on the materialized Todo project,
+which keeps the template module, so any difference there is real drift.
 
 ## Naming & error reasons
 

@@ -2,6 +2,11 @@
 
 Run this from the repository root with Docker, Go, Bash, curl, and OpenSSL.
 
+> Dormant: the Go test this script runs now lives in the Todo overlay
+> (`scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl`), so the
+> script exits with a message. See
+> [Dormant demo entry points](../../README.md#dormant-demo-entry-points).
+
 ```sh
 bash examples/keycloak/smoke.sh
 ```

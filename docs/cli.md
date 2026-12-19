@@ -19,6 +19,8 @@ Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN
 
 Để build CLI từ mã nguồn đã clone, chạy `make cli` trong repo rồi dùng `./bin/go-fullstack`.
 
+Trong repo, cây thư mục gốc chính là khung rỗng mà CLI sinh ra khi không có `--example`. Mã mẫu Todo nằm riêng trong `scaffold/examples/todo/` và chỉ được áp lên khi chạy với `--example todo`. Nếu muốn sửa mẫu Todo, chạy `make example-todo` để sinh một project Todo đầy đủ. Sửa và kiểm thử trong project đó, rồi chép các file đã đổi về `scaffold/examples/todo/`; riêng file Go cần thêm đuôi `.tmpl`. Xem [Work on the template](../README.md#work-on-the-template).
+
 ## 2. Tạo và chạy project đầu tiên
 
 Chạy từ thư mục cha nơi bạn muốn đặt project. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.

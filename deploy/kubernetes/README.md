@@ -68,6 +68,11 @@ the test namespace's gRPC Ingress hostname, with an optional port (default
 The probe uses the caller's system trust store. If the route requires bearer
 authentication, supply `ROLLOUT_GRPC_BEARER_TOKEN` in the environment.
 
+> Dormant: the gRPC probe lives in the Todo overlay
+> (`scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl`), so the
+> script exits with a message. See
+> [Dormant demo entry points](../../README.md#dormant-demo-entry-points).
+
 ```sh
 bash deploy/kubernetes/verify-rollout.sh \
   "$TEST_CONTEXT" "$TEST_NAMESPACE" "$NEXT_TODO_IMAGE" "$TEST_GRPC_INGRESS_HOST"
