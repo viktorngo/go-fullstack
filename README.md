@@ -142,7 +142,7 @@ the issuer, API audience, and HTTPS JWKS URL. The template repository's
 See the [generated project guide](scaffold/base/README.md#oauth2-for-rest-and-grpc)
 for environment variables and token checks. A Todo project's README also
 lists the Todo scopes and a request example.
-The [Keycloak example](examples/keycloak/README.md) includes a realm import
+The [Keycloak example](demos/examples/keycloak/README.md) includes a realm import
 and an integration test that uses tokens issued by a real Keycloak server.
 
 ### Agent Harness Kit
@@ -314,11 +314,11 @@ are moved to run against a materialized Todo project.
 | Entry point | State |
 | --- | --- |
 | `make smoke-observability` | Exits with a message. Its suite (`observability_e2e`) lives in `scaffold/examples/todo/internal/observability/compose_*_test.go.tmpl` and no component renders it. |
-| `deploy/kubernetes/verify-rollout.sh` | Exits with a message. Its gRPC probe (`rollout_probe`) lives in `scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl` and is not rendered. |
-| `examples/keycloak/smoke.sh` | Exits with a message. `TestKeycloakOAuth2` (`keycloak_e2e`) lives in `scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl` and is not rendered. |
-| `deploy/kubernetes/STAGING-CHECKLIST.md` | The `SyncTodos` smoke-test link now points at the overlay file. The checklist itself still assumes a Todo release image. |
+| `demos/deploy/kubernetes/verify-rollout.sh` | Exits with a message. Its gRPC probe (`rollout_probe`) lives in `scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl` and is not rendered. |
+| `demos/examples/keycloak/smoke.sh` | Exits with a message. `TestKeycloakOAuth2` (`keycloak_e2e`) lives in `scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl` and is not rendered. |
+| `demos/deploy/kubernetes/STAGING-CHECKLIST.md` | The `SyncTodos` smoke-test link now points at the overlay file. The checklist itself still assumes a Todo release image. |
 | Root `compose.yaml` stack (`docker compose up` in the repo root, [Todo stack](#todo-stack), [Observability playground](#observability-playground)) | Broken. The file is the CLI's Compose template and still describes Todo services, but the root image is the skeleton: it has no migrations, so `migrate` fails and the API serves no Todo routes. |
-| `deploy/kubernetes/`, `deploy/observability/` manifests, alerts, dashboard | Unchanged and Todo-specific (`todo-api`, `todo-worker`, `todo.events`, `todo_*` metrics). They need a Todo image built from a materialized project. `TestRootTreeHasNoTodo` exempts exactly these files. |
+| `demos/deploy/kubernetes/`, `demos/deploy/observability/` manifests, alerts, dashboard | Unchanged and Todo-specific (`todo-api`, `todo-worker`, `todo.events`, `todo_*` metrics). They need a Todo image built from a materialized project. `TestRootTreeHasNoTodo` scans only `scaffold/base`. |
 | `evals/` (`workspace.py`) | Broken. It copies the root `api/` and `internal/` into the eval workspace, and the cases expect `internal/biz/todo.go` and `internal/service/todo.go`. |
 | Root `Dockerfile` | Fixed. It builds the skeleton: the SPA stage copies only `web/tsconfig.json`, and the backend stage has no Atlas migrations. |
 | Root `openapi-ts.config.mjs`, `clients/typescript/config.ts` | Intended. They are the skeleton's files for projects with `rest`. They point at `openapi.yaml` and `clients/typescript/generated/`, which `make api` and `make client-ts` create once a project defines its first API. |
@@ -529,14 +529,14 @@ telemetry on graceful shutdown.
 The Compose playground includes Grafana with Tempo, Loki, and Prometheus.
 The Kubernetes guide covers configuration of the Collector endpoint and
 backlog alerts for your deployment. [Local observability playground](#observability-playground)
-· [Kubernetes deployment guide](deploy/kubernetes/README.md)
+· [Kubernetes deployment guide](demos/deploy/kubernetes/README.md)
 
 ## Kubernetes
 
-The [Kubernetes deployment guide](deploy/kubernetes/README.md) covers
+The [Kubernetes deployment guide](demos/deploy/kubernetes/README.md) covers
 the migration Job, API and worker Deployments, and the rolling-update test.
 
-Use the [staging handoff checklist](deploy/kubernetes/STAGING-CHECKLIST.md)
+Use the [staging handoff checklist](demos/deploy/kubernetes/STAGING-CHECKLIST.md)
 to verify gRPC Ingress, rollback, and alert delivery before the production canary.
 
 ## Docker
@@ -628,7 +628,7 @@ ports using `TODO_HTTP_PORT`, `TODO_GRPC_PORT`, `TODO_GRAFANA_PORT`, and
 
 ### Backlog alerts
 
-The Compose Prometheus loads [the Todo alert rules](deploy/observability/alerts.yaml).
+The Compose Prometheus loads [the Todo alert rules](demos/deploy/observability/alerts.yaml).
 
 | Prometheus metric | Alert condition |
 | --- | --- |

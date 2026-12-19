@@ -34,7 +34,7 @@ import (
 func TestKeycloakOAuth2(t *testing.T) {
 	issuer := os.Getenv("KEYCLOAK_SMOKE_ISSUER")
 	if issuer == "" {
-		t.Fatal("start Keycloak with bash examples/keycloak/smoke.sh")
+		t.Fatal("start Keycloak with bash demos/examples/keycloak/smoke.sh")
 	}
 	cert, err := os.ReadFile(os.Getenv("KEYCLOAK_SMOKE_CA"))
 	if err != nil {

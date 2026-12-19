@@ -122,37 +122,20 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	}
 }
 
-// rootTreeDirs are the directories that make up the Todo-free skeleton
-// (baseDir) or, for deploy/, sit next to it, and must not mention todo.
-var rootTreeDirs = []string{baseDir, "deploy"}
+// rootTreeDirs are the directories that make up the Todo-free skeleton and
+// must not mention todo. The operations demos under demos/ describe the Todo
+// stack on purpose and are not scanned; README.md, "Dormant demo entry
+// points", lists them.
+var rootTreeDirs = []string{baseDir}
 
-// rootTodoExempt lists the tracked files allowed to mention todo. One is a
-// template: baseDir/compose.yaml, the Compose model written for the Todo
-// example, which renderComposeFor never copies verbatim (it picks services
-// and, for example none, replaces every Todo name; TestSkeletonComposeAndCI
-// checks the result). The others are operations demos that still describe
-// the Todo stack (Kubernetes manifests and rollout check, Prometheus/Grafana
-// provisioning, alerts and dashboard). They are never rendered into a project
-// and are out of scope of the overlay split; README.md, "Dormant demo entry
-// points", lists them. Never add Go code or another template source here:
-// move it to todoOverlayDir instead.
+// rootTodoExempt lists the tracked files under rootTreeDirs allowed to mention
+// todo. The only one is a template: baseDir/compose.yaml, the Compose model
+// written for the Todo example, which renderComposeFor never copies verbatim
+// (it picks services and, for example none, replaces every Todo name;
+// TestSkeletonComposeAndCI checks the result). Never add Go code or another
+// template source here: move it to todoOverlayDir instead.
 var rootTodoExempt = []string{
 	baseDir + "/compose.yaml",
-	"deploy/kubernetes/README.md",
-	"deploy/kubernetes/STAGING-CHECKLIST.md",
-	"deploy/kubernetes/app/api.yaml",
-	"deploy/kubernetes/app/config.yaml",
-	"deploy/kubernetes/app/kustomization.yaml",
-	"deploy/kubernetes/app/worker.yaml",
-	"deploy/kubernetes/deploy.sh",
-	"deploy/kubernetes/migration-job.yaml",
-	"deploy/kubernetes/rollout-probe.py",
-	"deploy/kubernetes/verify-rollout.sh",
-	"deploy/observability/alerts.test.yaml",
-	"deploy/observability/alerts.yaml",
-	"deploy/observability/dashboards/todo.json",
-	"deploy/observability/prometheus.yaml",
-	"deploy/observability/provisioning.yaml",
 }
 
 // TestRootTreeHasNoTodo guards the base half of the overlay split: baseDir is

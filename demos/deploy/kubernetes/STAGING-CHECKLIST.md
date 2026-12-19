@@ -13,21 +13,21 @@
 
 - [ ] Bàn giao commit, hai image digest có lệnh `migrate`, cùng kết quả test của bản candidate. Xác nhận image nền vẫn đọc được schema sau migration và xử lý được event, workflow đang tồn tại sau khi candidate chạy.
 - [ ] Chốt cùng DevOps chính sách truy cập HTTP/gRPC và điểm thực thi xác thực. Nếu Kafka yêu cầu SASL/TLS hoặc Temporal yêu cầu mTLS/API key, team app bổ sung cấu hình client tương ứng trước khi nghiệm thu.
-- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../scaffold/examples/todo/internal/observability/compose_stream_test.go.tmpl)
+- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../../scaffold/examples/todo/internal/observability/compose_stream_test.go.tmpl)
 
 ## 3. DevOps + team app — Nghiệm thu `SyncTodos` và rollback
 
 Chạy từ repo root, trên máy truy cập được Ingress staging. `GRPC_HOST` là hostname, có thể kèm port.
 
 ```bash
-bash deploy/kubernetes/deploy.sh \
+bash demos/deploy/kubernetes/deploy.sh \
   "$KCTX" "$NS" "$BASE_IMAGE"
 
-bash deploy/kubernetes/verify-rollout.sh \
+bash demos/deploy/kubernetes/verify-rollout.sh \
   "$KCTX" "$NS" "$NEXT_IMAGE" "$GRPC_HOST"
 
 # Diễn tập rollback có tải sau khi candidate đã ổn định.
-bash deploy/kubernetes/verify-rollout.sh \
+bash demos/deploy/kubernetes/verify-rollout.sh \
   "$KCTX" "$NS" "$BASE_IMAGE" "$GRPC_HOST"
 ```
 
@@ -37,7 +37,7 @@ bash deploy/kubernetes/verify-rollout.sh \
 
 ## 4. DevOps + on-call — Nghiệm thu alert
 
-- [ ] Chạy `promtool test rules deploy/observability/alerts.test.yaml`. Trên staging, tạo tình huống có kiểm soát cho từng rule và xác nhận cả trạng thái `firing` trong Prometheus lẫn thông báo thực tế ở receiver. [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/) · [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/)
+- [ ] Chạy `promtool test rules demos/deploy/observability/alerts.test.yaml`. Trên staging, tạo tình huống có kiểm soát cho từng rule và xác nhận cả trạng thái `firing` trong Prometheus lẫn thông báo thực tế ở receiver. [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/) · [Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/)
   - **Kafka lag:** Tạo backlog trên topic staging, giữ worker xuất metric và xác nhận `TodoKafkaConsumerLagHigh` khi lag vượt **1.000 offsets trong 5 phút**. Dừng tải và kiểm tra lag giảm, alert hết firing.
   - **DLQ:** Gửi một event thử đã đánh dấu với payload sai định dạng vào topic staging. Xác nhận worker ghi đúng record vào `.dlq` và `TodoKafkaDLQPublished` firing trong cửa sổ **10 phút** kể từ lần ghi.
   - **Outbox:** Tạm dừng worker trong cửa sổ test, giữ API chạy và tạo Todo qua Ingress. Xác nhận `TodoOutboxOldestPendingHigh` khi bản ghi chờ **trên 300 giây liên tục trong 5 phút**. Khôi phục worker, kiểm tra hàng đợi được xử lý và alert hết firing.

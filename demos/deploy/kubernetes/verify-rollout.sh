@@ -45,7 +45,7 @@ if ! "${kube[@]}" get deployment todo-api todo-worker -o json |
   printf 'The next image reference must differ from both deployed images\n' >&2
   exit 1
 fi
-(cd "$directory/../.." && go build -tags rollout_probe -o "$temp/grpc-probe" ./deploy/kubernetes)
+(cd "$directory" && go build -tags rollout_probe -o "$temp/grpc-probe" .)
 grpc_todo=$("$temp/grpc-probe" "$4" before '')
 printf 'Verified SyncTodos through the gRPC Ingress before rollout\n'
 pods=$("${kube[@]}" get pods -l "$selector" -o json)
