@@ -32,15 +32,15 @@ def seed_project(directory):
     harness = ROOT / "scaffold/agent-harness"
     for name in (".agents", ".claude", ".codex"):
         shutil.copytree(harness / name, project / name)
-    shutil.copyfile(project / ".claude/go-harness/scripts/commit-gate.sh",
-                    project / ".codex/go-harness/commit-gate.sh")
+    shutil.copyfile(project / ".claude/agent-harness/scripts/commit-gate.sh",
+                    project / ".codex/agent-harness/commit-gate.sh")
     git(project, "init", "-q")
     return project
 
 
 def commit(project, message):
     git(project, "add", "--force", "--all")
-    git(project, "-c", "user.name=Go Harness Eval", "-c", "user.email=eval@example.invalid",
+    git(project, "-c", "user.name=Agent Harness Eval", "-c", "user.email=eval@example.invalid",
         "commit", "-qm", message, "--no-gpg-sign")
     return git(project, "rev-parse", "HEAD").decode().strip()
 

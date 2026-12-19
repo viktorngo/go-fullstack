@@ -1,0 +1,53 @@
+---
+name: project-review
+description: Review a project release, PR, branch, or diff for correctness, production load, tests, and unnecessary complexity. Review-only requests do not authorize source edits.
+---
+# Review a project change
+
+Read [principles](../../instructions/principles.md). Establish the requested diff
+or snapshot and acceptance criteria; do not silently switch from a branch review
+to unrelated files. Read changed code and connected callers/tests using
+[semantic navigation](../../references/code-navigation.md).
+
+For Kratos domain or layer changes, use [the DDD guide](../../references/kratos-ddd.md)
+in direct and delegated review. Check invariant ownership, DTO/DO/PO boundaries,
+and any consistency guarantees the diff changes.
+
+For a release or PR review, resolve the requested base and head, then start
+project-reviewer before delivering findings or a readiness verdict. Send the actual
+patch, inline or at a readable path, with file scope and acceptance criteria.
+For a large diff, give each reviewer the patch for a coherent slice and report
+any review gaps. A file list or summary is insufficient. Read an existing
+runbook or release checklist when the request concerns release readiness.
+
+For other requested independent reviews or substantive logic, API, bug, concurrency,
+resource, or transaction change, delegate to project-reviewer with the explicit diff,
+project/module root, acceptance criteria, relevant files, existing check output,
+known limits, and requested response language. For a trivial understood change,
+self-review is sufficient. When callers/types are in scope, also pass the exact
+symbol question and require semantic query evidence or an explicit tooling limit.
+Wait for the independent reviewer to finish and return the final report.
+If delegation is unavailable, apply its checklist and
+disclose that the review is not independent.
+
+Validate each finding against the source: provide a concrete input or situation,
+location, consequence, severity, and smallest suitable fix. Include missing
+requirements and behavioral tests; do not invent findings from style preferences.
+Do not claim supplied test evidence was run by the reviewer.
+
+Apply [review criteria](../../references/review-criteria.md) when the change
+affects production load or introduces complexity. Before delegating a change
+that adds or removes work per item, request, or retry, check the project README
+and any relevant deployment or limit files. Include the documented workload,
+limits, and source locations in the reviewer handoff when available. Tie the
+verdict to workload evidence and distinguish static findings from unrun
+release checks.
+
+Report findings (or none), reviewed scope, and limitations in the user's language.
+Change code only within the user's authorized implementation work. During
+[feature execution](../../references/feature-execution.md), identify the plan
+task that owns each finding. Apply fixes to the open task within its scope.
+Track fixes for earlier commits as separate follow-up tasks and verify each
+before committing it. After fixes, revisit affected findings and use project-verify
+on the final source. Use
+[testing guidance](../../references/testing.md) when assessing tests.

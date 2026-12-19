@@ -1,4 +1,4 @@
-# Go working principles
+# Project working principles
 
 - Read the project's instructions and existing code before choosing a solution.
   Preserve project conventions and the user's scope within higher-priority rules.
@@ -9,9 +9,9 @@
   configuration for concrete needs, not hypothetical extensions.
 - Preserve validation, error information, cancellation, cleanup, and transaction
   behavior when simplifying code. Prefer readable code over compressed code.
-- Use semantic navigation for Go symbols and types; use text search for literals,
-  configuration, routes, SQL, and locating an initial entry point. Read the actual
-  connected code before drawing conclusions.
+- Use semantic navigation for symbols and types where available, including
+  gopls for Go. Use text search for literals, configuration, routes, SQL, and
+  locating entry points. Read the connected code before drawing conclusions.
   A symbol's reference set is not a catalog of same-named declarations. If asked
   to disambiguate names, search declarations separately before asserting absence.
   In navigation reports, list verified qualified identities and source locations.

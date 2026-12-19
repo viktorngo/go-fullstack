@@ -1,18 +1,18 @@
 # Codex capability mapping
 
-Skills are project-local `.agents/skills/go-*/SKILL.md`; invoke `$go-change` etc.
-Custom agents are `go-explorer`, `go-reviewer` and `go-implementer` in
+Skills are project-local `.agents/skills/project-*/SKILL.md`; invoke `$project-change` etc.
+Custom agents are `project-explorer`, `project-reviewer` and `project-implementer` in
 `.codex/agents/`. Pass a complete bounded handoff and wait for the report.
 Use `fork_turns="none"` for the named workers. On the tested CLI, implicit
 history-fork attempts failed before worker start; fresh-context retries succeeded.
 Supply the complete bounded handoff so the worker does not need the parent chat.
-For a Go edit across packages, ask go-explorer to use `go_symbol_references` on
+For a Go edit across packages, ask project-explorer to use `go_symbol_references` on
 the affected boundary symbol. Call the agent wait tool for the worker and wait
 for its completed status and final response before editing. Confirm that the
 report contains the actual gopls result and source locations.
 Workers inherit the parent model and permissions. Their shell/apps/plugins are
 disabled. Explorer and reviewer leave source unchanged. In sub-agent mode, use
-`go-implementer` for one task, with the spec and plan paths, current base and
+`project-implementer` for one task, with the spec and plan paths, current base and
 allowed files. The role edits via `apply_patch` within the host's permissions.
 Use the agent wait tool to get the implementer's final report, inspect its
 diff, then wait for the reviewer's final report. After checks and the task
@@ -39,7 +39,7 @@ In observed gopls 0.21.1 MCP reference responses, reported line numbers were
 zero-based. Cross-check the numbered source read before citing a one-based file
 location; do not apply an offset blindly to other tools or versions.
 
-Use `ghk_source.read_file`, `find_files` and `search_text` for bounded source
+Use `agent_harness_source.read_file`, `find_files` and `search_text` for bounded source
 reading and literal searches. The reader works on regular files under the
 project root, excludes known credential paths, and respects Git ignore rules
 for untracked files in a worktree. A direct read through a symlink requires both

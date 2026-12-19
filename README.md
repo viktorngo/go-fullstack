@@ -117,9 +117,10 @@ and an integration test that uses tokens issued by a real Keycloak server.
 
 ### Agent Harness Kit
 
-The Agent Harness Kit provides Go development skills, agent roles, and hooks.
-Choose either integration or both in the `new` or `add` checklist, or select
-them by component name.
+The Agent Harness Kit provides development skills, agent roles, and hooks for
+the whole project, including the Go backend and TypeScript frontends. Choose
+either integration or both in the `new` or `add` checklist, or select them
+by component name.
 
 | Tool | Component |
 | --- | --- |
@@ -140,8 +141,8 @@ and reports any collisions. For setup, see the
 [generated project guide](scaffold/README.md#agent-harness-kit).
 
 The DDD evals cover exploration, implementation, and review with either
-integration. [Exploration](evals/go-explorer/README.md),
-[implementation](evals/go-implementer/README.md), [review](evals/go-reviewer/README.md).
+integration. [Exploration](evals/project-explorer/README.md),
+[implementation](evals/project-implementer/README.md), [review](evals/project-reviewer/README.md).
 
 ### Todo frontend
 

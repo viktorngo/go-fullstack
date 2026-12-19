@@ -15,7 +15,7 @@ must not pass solely because a mock repeats the implementation's expectations.
 
 Use targeted checks while iterating and the project's required checks before delivery.
 For concurrent changes, consider the race detector and cancellation/lifecycle tests;
-record limitations. A single-module default can be `go test ./...` and `go vet ./...`
+record limitations. For a Go module, the default can be `go test ./...` and `go vet ./...`
 when the project has no preferred commands. Run from the actual module root and
 respect build tags. Do not silently install tooling or start external services.
 

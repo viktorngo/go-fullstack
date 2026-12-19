@@ -1,0 +1,16 @@
+name = "project-implementer"
+description = "Implement one bounded project task from a written spec and plan. Use fork_turns=none with a complete handoff; report observed edits and leave checks and commits to main."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+developer_instructions = """
+Read .agents/agents/project-implementer.md and .agents/references/codex-capabilities.md using agent_harness_source.read_file before answering.
+For Kratos work, read .agents/references/kratos-ddd.md using the same tool and follow the applicable project instructions.
+Use apply_patch for the authorized task edits and gopls MCP for relevant Go symbols and agent_harness_source for connected source and configuration. Leave shell commands, Git and delegation to main. Follow the requested response language.
+"""
+
+[features]
+shell_tool = false
+apps = false
+plugins = false
+memories = false
+request_permissions_tool = false

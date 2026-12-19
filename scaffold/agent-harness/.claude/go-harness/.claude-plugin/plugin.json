@@ -1,6 +1,0 @@
-{
-  "name": "go-harness",
-  "version": "0.1.0",
-  "description": "Focused Go workflows, semantic exploration, independent review, and lightweight hooks.",
-  "author": {"name": "Agent Harness Kit contributors"}
-}

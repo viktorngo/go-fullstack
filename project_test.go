@@ -486,13 +486,30 @@ func TestAddAgentHarness(t *testing.T) {
 		t.Fatalf("add = %v, %v", added, err)
 	}
 	for _, name := range []string{
-		".agents/skills/go-change/SKILL.md", config, ".codex/agents/go-reviewer.toml",
-		".claude/go-harness/.claude-plugin/plugin.json",
-		".agents/skills/frontend-change/SKILL.md",
-		".claude/go-harness/skills/frontend-change/SKILL.md",
+		config, ".codex/agent-harness/source-mcp.py",
+		".claude/agent-harness/.claude-plugin/plugin.json",
 	} {
 		if data, err := root.ReadFile(name); err != nil || len(data) == 0 {
 			t.Fatalf("missing or empty %s: %v", name, err)
+		}
+	}
+	for _, skill := range []string{"project-design", "project-plan", "project-change", "project-debug", "project-review", "project-verify", "frontend-change"} {
+		for _, dir := range []string{".agents", ".claude/agent-harness"} {
+			name := dir + "/skills/" + skill + "/SKILL.md"
+			if data, err := root.ReadFile(name); err != nil || !bytes.Contains(data, []byte("\nname: "+skill+"\n")) {
+				t.Fatalf("%s does not declare skill %s: %v", name, skill, err)
+			}
+		}
+	}
+	for _, agent := range []string{"project-explorer", "project-implementer", "project-reviewer"} {
+		for _, name := range []string{
+			".agents/agents/" + agent + ".md",
+			".claude/agent-harness/agents/" + agent + ".md",
+			".codex/agents/" + agent + ".toml",
+		} {
+			if data, err := root.ReadFile(name); err != nil || len(data) == 0 {
+				t.Fatalf("missing or empty %s: %v", name, err)
+			}
 		}
 	}
 	canonical, err := os.ReadFile(agentHarnessSource + "/" + claudeCommitGate)

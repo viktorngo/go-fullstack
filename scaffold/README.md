@@ -130,30 +130,38 @@ The MySQL job uses credentials scoped to its disposable database.
 
 ## Agent Harness Kit
 
-The kit provides Go development skills, agent roles, and hooks. Check which
-integrations are installed with `go-fullstack list`. To install one later,
-run `go-fullstack add <component>` in the project. You can select either
-component or both. The `agent-harness` alias selects both.
+The kit provides development skills, agent roles, and hooks for the whole
+project, including the Go backend and TypeScript frontends. Check which
+integrations are installed with `go-fullstack list`. To install one later, run
+`go-fullstack add <component>` in the project. The `agent-harness` alias
+selects both integrations.
 
 Run the command for your tool from the project root.
 
 | Tool | Component | Start the tool | Frontend skill |
 | --- | --- | --- | --- |
-| Claude Code | `agent-harness-claude-code` | `claude --plugin-dir .claude/go-harness` | `/go-harness:frontend-change` |
+| Claude Code | `agent-harness-claude-code` | `claude --plugin-dir .claude/agent-harness` | `/agent-harness:frontend-change` |
 | Codex | `agent-harness-codex` | `codex` | `$frontend-change` |
 
+The shared skills are `project-design`, `project-plan`, `project-change`,
+`project-debug`, `project-review`, and `project-verify`. For example, invoke
+`/agent-harness:project-review` in Claude Code or `$project-review` in Codex.
+The agents are `project-explorer`, `project-implementer`, and
+`project-reviewer`. Claude Code uses the `agent-harness:` prefix for agent
+names too.
+
 Keep Bash, jq, Go/gofmt, and gopls on PATH for either tool. Claude Code uses
-the `gopls-lsp` plugin for semantic navigation. Codex uses Python 3 for source
+the `gopls-lsp` plugin for Go semantic navigation. Codex uses Python 3 for source
 reading and may prompt you to trust the project and its hooks.
 
-To enable the kit's pre-commit checks in a Git checkout, run the command for
+To enable the kit's Go pre-commit checks in a Git checkout, run the command for
 your installed integration from the project root. If both are installed,
 either command sets up the same Git hook.
 
 | Tool | Enable pre-commit checks |
 | --- | --- |
-| Claude Code | `bash .claude/go-harness/scripts/commit-gate.sh install` |
-| Codex | `bash .codex/go-harness/commit-gate.sh install` |
+| Claude Code | `bash .claude/agent-harness/scripts/commit-gate.sh install` |
+| Codex | `bash .codex/agent-harness/commit-gate.sh install` |
 
 ## Docker Compose configuration
 

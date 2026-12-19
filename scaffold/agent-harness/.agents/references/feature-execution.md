@@ -15,20 +15,20 @@ on Go files.
 
 ## Before planning or implementing
 
-1. Use go-design to save an actionable spec. Use `docs/specs/YYYY-MM-DD-<feature>.md`
+1. Use project-design to save an actionable spec. Use `docs/specs/YYYY-MM-DD-<feature>.md`
    from the project root unless a requested destination or project convention
    applies. Resolve material open decisions, present the spec and summarize its
    behavior, scope and acceptance criteria. Ask the user to approve the current
    spec and end the turn. While approval is pending, do read-only exploration and
    draft or revise only the spec. Do not draft a task plan in a file, in chat,
    or through a worker. If the user already approved the current spec, reuse it.
-2. After spec approval, use go-plan to save an ordered Markdown checklist at
+2. After spec approval, use project-plan to save an ordered Markdown checklist at
    `docs/plans/YYYY-MM-DD-<feature>.md`, using the same feature slug and the
    requested or project-specific destination where applicable. Link the spec.
    Each task lists its dependency, intended behavior, actual paths, ordered
    steps, checks and expected results, and a focused commit. Write both files
    before editing product code or tests. Reuse existing sufficient artifacts.
-   Record `sub-agent` (go-implementer) or `native` for each implementation task.
+   Record `sub-agent` (project-implementer) or `native` for each implementation task.
    Assess readiness and independence separately. A task is ready when its
    prerequisites have passed their checkpoints. Tasks whose code and test paths
    are disjoint and that do not consume each other's results are independent,
@@ -55,7 +55,7 @@ on Go files.
    blocker. If committing is explicitly waived, use checks and the plan as the
    task checkpoints. Never stage or overwrite unrelated work to make a commit.
 5. Inspect package scope across the complete plan before the first Go edit or
-   implementer handoff. For two or more packages, start go-explorer and wait for
+   implementer handoff. For two or more packages, start project-explorer and wait for
    the final report as required by the [workflow](../instructions/workflow.md).
 
 ## Execute each task in order
@@ -80,7 +80,7 @@ be resolved within the approved scope and leaves no other ready task.
 
 1. Read the task, spec criteria and current source against the verified base.
    The main agent implements native tasks. For a delegated task, start a fresh
-   go-implementer if one is not already assigned, and wait for its completed
+   project-implementer if one is not already assigned, and wait for its completed
    report before integration. Give the worker the
    project/module root, approved spec and plan paths, current task and base
    commit, allowed paths, relevant project instructions, confirmed symbol
@@ -121,7 +121,7 @@ be resolved within the approved scope and leaves no other ready task.
    `prepare -- <command> [arguments...]`. Use a project script for multiple
    custom commands. This captures the base and index, saves a real patch, and
    prints the unique reviewer approval line.
-2. Use go-review and start a fresh go-reviewer. Give it the acceptance criteria,
+2. Use project-review and start a fresh project-reviewer. Give it the acceptance criteria,
    actual patch (at the printed path or inline), and approval line. Ask it to
    read the full task patch and put the exact line at the end of its final report
    only if it completed the review with no blocking findings. Wait for the final
@@ -147,6 +147,6 @@ committing the follow-up, then verify the current task on the new base. Give the
 follow-up its own commit and plan update. Keep the earlier task's history intact.
 Use the same scope rules when reviewing the completed feature.
 
-Run go-verify on the final source and inspect the actual commit range. Report the
+Run project-verify on the final source and inspect the actual commit range. Report the
 spec and plan paths, execution mode, task commit IDs, real checks and unresolved
 work. A worker's report alone proves neither an edit nor a passing check.

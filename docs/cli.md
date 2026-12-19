@@ -134,11 +134,11 @@ Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent ho�
 
 ## 6. Dùng Agent Harness Kit
 
-Agent Harness Kit cung cấp skill, vai trò agent và hook cho công việc phát triển Go. Chọn một hoặc cả hai mục trong checklist của `new` hay `add`. Khi viết script, truyền `agent-harness-claude-code` hoặc `agent-harness-codex` trong `--components` của `new` hoặc làm đối số cho `add`.
+Agent Harness Kit cung cấp skill, vai trò agent và hook cho toàn dự án, bao gồm backend Go và frontend TypeScript. Chọn một hoặc cả hai mục trong checklist của `new` hay `add`. Khi viết script, truyền `agent-harness-claude-code` hoặc `agent-harness-codex` trong `--components` của `new` hoặc làm đối số cho `add`.
 
 | Công cụ | Thư mục cài đặt | Lệnh chạy từ thư mục gốc project |
 | --- | --- | --- |
-| Claude Code | `.claude/go-harness/` | `claude --plugin-dir .claude/go-harness` |
+| Claude Code | `.claude/agent-harness/` | `claude --plugin-dir .claude/agent-harness` |
 | Codex | `.agents/`, `.codex/` | `codex` |
 
 `go-fullstack list` hiển thị trạng thái cài đặt của từng tích hợp. Tên `agent-harness` chọn cả hai, kể cả khi dùng với `go-fullstack add` trong project hiện có. Xem cách gọi skill, cài công cụ hỗ trợ và bật kiểm tra trước commit trong [README mẫu](../scaffold/README.md#agent-harness-kit).

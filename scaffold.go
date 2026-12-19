@@ -27,8 +27,8 @@ const (
 	claudeHarnessComponent = "agent-harness-claude-code"
 	codexHarnessComponent  = "agent-harness-codex"
 	agentHarnessSource     = "scaffold/agent-harness"
-	claudeCommitGate       = ".claude/go-harness/scripts/commit-gate.sh"
-	codexCommitGate        = ".codex/go-harness/commit-gate.sh"
+	claudeCommitGate       = ".claude/agent-harness/scripts/commit-gate.sh"
+	codexCommitGate        = ".codex/agent-harness/commit-gate.sh"
 )
 
 type component struct {
@@ -59,8 +59,8 @@ var catalog = []component{
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
-	{claudeHarnessComponent, "Go agent harness for Claude Code", []string{agentHarnessSource + "/.claude/go-harness"}},
-	{codexHarnessComponent, "Go agent harness for Codex", []string{agentHarnessSource + "/.agents", agentHarnessSource + "/.codex"}},
+	{claudeHarnessComponent, "Agent harness for Claude Code", []string{agentHarnessSource + "/.claude/agent-harness"}},
+	{codexHarnessComponent, "Agent harness for Codex", []string{agentHarnessSource + "/.agents", agentHarnessSource + "/.codex"}},
 }
 
 func isRuntimeComponent(name string) bool {

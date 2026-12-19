@@ -19,7 +19,7 @@ func TestSourceMCPReadScope(t *testing.T) {
 	if err != nil {
 		t.Skip("git is required for the ignore rules in this test")
 	}
-	script, err := filepath.Abs("scaffold/agent-harness/.codex/go-harness/source-mcp.py")
+	script, err := filepath.Abs("scaffold/agent-harness/.codex/agent-harness/source-mcp.py")
 	if err != nil {
 		t.Fatal(err)
 	}
