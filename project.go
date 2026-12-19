@@ -35,8 +35,18 @@ type manifest struct {
 	Example string `json:"example,omitempty"`
 }
 
+// manifestVersion is 2 for Todo-free projects so a CLI that predates the
+// example field refuses them instead of adding Todo files; Todo projects keep
+// version 1 and stay readable by older CLIs.
+func manifestVersion(example string) int {
+	if example == exampleNone {
+		return 2
+	}
+	return 1
+}
+
 func marshalManifest(names []string, example string) ([]byte, error) {
-	data, err := json.MarshalIndent(manifest{Version: 1, Components: names, Example: example}, "", "  ")
+	data, err := json.MarshalIndent(manifest{Version: manifestVersion(example), Components: names, Example: example}, "", "  ")
 	return append(data, '\n'), err
 }
 
@@ -66,7 +76,7 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	if err := json.Unmarshal(content, &state); err != nil {
 		return state, nil, fmt.Errorf("invalid %s: %w", manifestName, err)
 	}
-	if state.Version != 1 {
+	if state.Version != 1 && state.Version != 2 {
 		return state, nil, fmt.Errorf("unsupported %s version %d", manifestName, state.Version)
 	}
 	switch state.Example {

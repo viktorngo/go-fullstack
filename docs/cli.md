@@ -41,6 +41,8 @@ go-fullstack new todo-demo --module example.com/todo-demo --components rest,fron
 
 Cờ chỉ nhận giá trị `todo` và cần ít nhất một trong các component `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. CLI ghi lựa chọn vào khóa `example` của `.boilerplate.json`, và `go-fullstack add` về sau làm theo khóa này. Project tạo trước khi có cờ không có khóa `example` nên được coi là project Todo; `go-fullstack update` giữ nguyên các file Todo của chúng.
 
+Project không có Todo ghi `"version": 2` trong `.boilerplate.json`, còn project Todo giữ `"version": 1`. CLI cũ hơn bản này báo lỗi `unsupported .boilerplate.json version 2` thay vì thêm file Todo vào project, nên hãy cập nhật CLI trước khi chạy `add` hoặc `update`.
+
 Tên biến môi trường của Compose bắt đầu bằng một tiền tố. Với khung rỗng, tiền tố là phần cuối của module viết hoa, ký tự không hợp lệ đổi thành `_`, ví dụ `MY_SERVICE` cho `example.com/my-service`. Với `--example todo`, tiền tố là `TODO`. Các ví dụ dưới đây viết `<PREFIX>`.
 
 ```sh

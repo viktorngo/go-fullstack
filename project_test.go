@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -742,7 +743,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	}
 	defer root.Close()
 	state, _, err := readManifest(root)
-	if err != nil || state.Example != "none" {
+	if err != nil || state.Example != "none" || state.Version != 2 {
 		t.Fatalf("manifest = %+v, %v", state, err)
 	}
 	if _, err := addComponents(root, []string{"consumer"}); err != nil {
@@ -768,6 +769,23 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Version 2 keeps CLIs that predate the example field from rewriting the
+	// project as Todo; add and update must not lower it.
+	before, err := root.ReadFile(manifestName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state, _, err := readManifest(root); err != nil || state.Version != 2 {
+		t.Fatalf("manifest after add = %s, %v", before, err)
+	}
+	t.Chdir(directory)
+	var out bytes.Buffer
+	if err := run([]string{"update"}, os.Stdin, &out); err != nil {
+		t.Fatalf("update = %q, %v", &out, err)
+	}
+	if after, err := root.ReadFile(manifestName); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("update rewrote the manifest: %s, %v", after, err)
 	}
 	if state, _, err := readManifest(root); err != nil || state.Example != "none" {
 		t.Fatalf("manifest after add = %+v, %v", state, err)
@@ -804,5 +822,46 @@ func TestLegacyManifestIsTodo(t *testing.T) {
 	}
 	if got, err := root.ReadFile("internal/biz/todo.go"); err != nil || string(got) != custom {
 		t.Fatalf("todo.go = %q, %v", got, err)
+	}
+	if state, _, err := readManifest(root); err != nil || state.Version != 1 || state.Example != "todo" {
+		t.Fatalf("legacy manifest after add = %+v, %v", state, err)
+	}
+}
+
+func TestManifestVersionByExample(t *testing.T) {
+	for example, want := range map[string]int{exampleTodo: 1, exampleNone: 2} {
+		data, err := marshalManifest([]string{"rest"}, example)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var state manifest
+		if err := json.Unmarshal(data, &state); err != nil || state.Version != want {
+			t.Errorf("%s manifest = %s, %v; want version %d", example, data, err, want)
+		}
+	}
+	for contents, want := range map[string]string{
+		`{"version":1,"components":["rest"]}`:                  "todo",
+		`{"version":1,"components":["rest"],"example":"todo"}`: "todo",
+		`{"version":2,"components":["rest"],"example":"none"}`: "none",
+		`{"version":2,"components":["rest"]}`:                  "todo",
+		`{"version":3,"components":["rest"],"example":"none"}`: "error",
+		`{"version":0,"components":["rest"],"example":"none"}`: "error",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, manifestName), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, _, err := readManifest(root)
+		root.Close()
+		switch {
+		case want == "error" && (err == nil || !strings.Contains(err.Error(), "unsupported")):
+			t.Errorf("%s: err = %v, want unsupported version", contents, err)
+		case want != "error" && (err != nil || state.Example != want):
+			t.Errorf("%s: state = %+v, %v; want example %s", contents, state, err, want)
+		}
 	}
 }
