@@ -53,8 +53,12 @@ The overlay does not build on its own. Edit it through a generated project:
    `scripts/harness_examples.go` changed.
 
 CI job `example-todo` in `.github/workflows/go.yml` materializes the same
-project, lints all three SPAs, checks `gofmt`, and fails when its Ent, Wire,
-OpenAPI or TypeScript SDK output differs from a fresh generation.
+project, lints all three SPAs, and fails when its Ent, Wire, OpenAPI or
+TypeScript SDK output differs from a fresh generation, or when the overlay's
+copies of the generated protobuf code (`api/todo/v1/*.pb.go.tmpl`) and
+`internal/openapi/openapi.yaml` differ from what `new` regenerates. The CLI
+gofmt-formats rendered Go; `TestOverlayGoIsFormatted` keeps the `.go.tmpl`
+sources here gofmt-clean.
 
 This README is documentation for template maintainers and is never rendered
 into a generated project.

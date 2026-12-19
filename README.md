@@ -298,9 +298,12 @@ and an overlay copy would shadow the root file in every Todo project. After
 changing a file used by the harness examples, run `make harness-examples`.
 
 CI job `example-todo` materializes the same project and runs `go vet`,
-`go test ./...` with MySQL for the outbox test, `gofmt`, Ent and Wire drift
-checks, the lint of all three SPAs, and the OpenAPI and TypeScript SDK drift
-check.
+`go test ./...` with MySQL for the outbox test, Ent and Wire drift checks,
+a check that the overlay's copies of the generated protobuf code and
+`openapi.yaml` match a fresh generation, the lint of all three SPAs, and the
+OpenAPI and TypeScript SDK drift check. Rendered Go is gofmt-formatted by
+the CLI itself; `TestOverlayGoIsFormatted` keeps the overlay's `.go.tmpl`
+sources gofmt-clean.
 
 ### Dormant demo entry points
 

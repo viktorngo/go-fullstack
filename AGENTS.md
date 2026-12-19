@@ -59,8 +59,11 @@ To work on Todo:
    run `make harness-examples`.
 
 CI job `example-todo` materializes the same project and runs vet, tests
-(MySQL outbox included), gofmt, Ent/Wire drift, the lint of all three
-SPAs and the TypeScript SDK drift check.
+(MySQL outbox included), Ent/Wire drift, that the overlay's copies of the
+generated protobuf code and `openapi.yaml` match a fresh generation, the
+lint of all three SPAs and the TypeScript SDK drift check. The CLI
+gofmt-formats rendered Go; `TestOverlayGoIsFormatted` keeps the overlay's
+`.go.tmpl` sources gofmt-clean.
 
 ## Layering & dependency rules
 

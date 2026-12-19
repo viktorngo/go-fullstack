@@ -49,7 +49,7 @@ example-todo:
 	@dir="$(DIR)"; \
 		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/todo"; fi; \
 		go run ./scripts example_todo materialize "$$dir" && \
-		printf '\nTodo project: %s\nEdit it there, then copy changes back into scaffold/examples/todo (Go files as .go.tmpl).\n' "$$dir"
+		printf '\nTodo project: %s\nEdit it there. Copy back into scaffold/examples/todo only files that exist there\nor are new and Todo-only (Go files as .go.tmpl); make shared-file changes in the root file.\n' "$$dir"
 
 .PHONY: build
 # build
