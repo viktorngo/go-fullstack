@@ -150,6 +150,26 @@ var noneSharedFiles = []string{
 	"internal/observability/operation.go", "internal/service/service.go",
 }
 
+// todoAPITests are the Todo example's API tests that need more than one
+// component: the Todo scope table needs oauth2 and the transport it guards, and
+// the trace test runs SyncTodos over gRPC into the outbox. The root tree holds
+// fake-service versions of the same files that no project receives.
+func todoAPITests(names []string) []string {
+	var files []string
+	if slices.Contains(names, "grpc") {
+		files = append(files, "cmd/server/grpc_trace_test.go")
+	}
+	if slices.Contains(names, oauth2Component) {
+		if slices.Contains(names, "grpc") {
+			files = append(files, "internal/server/oauth2_grpc_test.go")
+		}
+		if slices.Contains(names, "rest") {
+			files = append(files, "internal/server/oauth2_http_test.go")
+		}
+	}
+	return files
+}
+
 // isTodoPath reports whether a template path belongs to the Todo example.
 func isTodoPath(name string) bool {
 	return strings.Contains(strings.ToLower(name), "todo")
@@ -187,6 +207,7 @@ func sourcePaths(names []string, example string) []string {
 	if hasTodo && withTodo {
 		files = append(files, todo...)
 		files = append(files, todoMigrationFiles...)
+		files = append(files, todoAPITests(names)...)
 	}
 	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
 		files = append(files, oauth2DisabledSource)

@@ -683,10 +683,12 @@ func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
 		want  []string
 	}{
 		{[]string{"rest"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl"}},
-		{[]string{"grpc"}, []string{"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl"}},
+		// The Todo API tests that span components (todoAPITests) are the only
+		// additions to the legacy lists.
+		{[]string{"grpc"}, []string{"scaffold/configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "cmd/server/grpc_trace_test.go", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl"}},
 		{[]string{"rest", "consumer", "worker"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "scaffold/configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go", "internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "scaffold/configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "scaffold/oauth2-disabled.go.tmpl", "internal/data/temporal.go", "internal/data/todo_reminder.go"}},
 		{[]string{"frontend-react"}, []string{"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/tsconfig.json", "web/frontend-react/src", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/todo.css", "web/todos.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", ".github/workflows/frontend-contract.yml"}},
-		{[]string{"rest", "oauth2"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}},
+		{[]string{"rest", "oauth2"}, []string{"scaffold/configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "scaffold/buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "scaffold/configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}},
 	}
 	for _, tc := range cases {
 		got, want := slices.Clone(sourcePaths(tc.names, "todo")), slices.Clone(tc.want)
@@ -872,10 +874,10 @@ func TestManifestVersionByExample(t *testing.T) {
 func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-	if err := newProject(added, "example.com/service", []string{"rest"}, exampleTodo); err != nil {
+	if err := newProject(added, "example.com/service", []string{"rest", "oauth2"}, exampleTodo); err != nil {
 		t.Fatal(err)
 	}
-	if err := newProject(created, "example.com/service", []string{"rest", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
+	if err := newProject(created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(added)
@@ -915,8 +917,12 @@ func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 			t.Errorf("add wrote %s, which new does not", name)
 		}
 	}
-	// The overlay's Todo wiring must be what add installed.
+	// The overlay's Todo wiring and its cross-component tests must be what
+	// add installed.
 	if !bytes.Contains(got["internal/server/kafka.go"], []byte("todoEvents.HandleTodoEvent")) {
 		t.Error("add installed the Todo-free kafka.go in a todo project")
+	}
+	if !bytes.Contains(got["internal/server/oauth2_grpc_test.go"], []byte("SyncTodos")) {
+		t.Error("add did not install the Todo gRPC OAuth2 test when grpc joined oauth2")
 	}
 }
