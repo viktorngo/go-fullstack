@@ -13,6 +13,7 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/http"
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/observability"
@@ -32,9 +33,11 @@ type HTTPServer struct {
 }
 
 // NewHTTPServer new an HTTP server.
-func NewHTTPServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *HTTPServer {
+func NewHTTPServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer) *HTTPServer {
 	srv := newHTTPServer(c, auth)
 	srv.registerTodo(todo)
+	orderv1.RegisterOrderServiceHTTPServer(srv.Server, orders)
+	orderv1.RegisterInventoryServiceHTTPServer(srv.Server, inventory)
 	return srv
 }
 
@@ -50,6 +53,7 @@ func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 			observability.Server("http"),
 			recovery.Recovery(),
 			auth.middleware,
+			localCaller(auth),
 			validate.Validator(func(req any) error {
 				if msg, ok := req.(proto.Message); ok {
 					if err := fieldbehavior.ValidateRequiredFields(msg); err != nil {

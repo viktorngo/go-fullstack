@@ -2,16 +2,21 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
 )
 
 func (streamingTodoService) ListTodos(context.Context, *v1.ListTodosRequest) (*v1.TodoSet, error) {
@@ -127,5 +132,169 @@ func TestHTTPOAuth2Streaming(t *testing.T) {
 		if res.StatusCode != tc.want {
 			t.Fatalf("WebSocket handshake status = %d, want %d: %v", res.StatusCode, tc.want, err)
 		}
+	}
+}
+
+// orderHTTP is the order API behind newHTTPServer.
+type orderHTTP struct {
+	*orderAPI
+	srv *HTTPServer
+}
+
+func newOrderHTTP(t *testing.T, auth *OAuth2Authorizer) *orderHTTP {
+	api := newOrderAPI(t)
+	srv := newHTTPServer(api.conf, auth)
+	orderv1.RegisterOrderServiceHTTPServer(srv.Server, api.orders)
+	orderv1.RegisterInventoryServiceHTTPServer(srv.Server, api.inventory)
+	return &orderHTTP{orderAPI: api, srv: srv}
+}
+
+// call sends a request with an optional bearer token. It returns the status
+// and the error reason, and decodes a successful reply into reply.
+func (s *orderHTTP) call(t *testing.T, method, path, token, body string, reply any) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		var e struct{ Reason string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		return rec.Code, e.Reason
+	}
+	if reply != nil {
+		if err := json.Unmarshal(rec.Body.Bytes(), reply); err != nil {
+			t.Fatalf("%s %s: decode %s: %v", method, path, rec.Body, err)
+		}
+	}
+	return rec.Code, ""
+}
+
+// place creates a reserved order of one SHIRT for the token's subject.
+func (s *orderHTTP) place(t *testing.T, token string) string {
+	t.Helper()
+	var order struct{ ID string }
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/create", token, `{"lines":[{"sku":"SHIRT","quantity":1}]}`, &order); code != http.StatusOK {
+		t.Fatalf("create = %d %s", code, reason)
+	}
+	s.reserve(t, order.ID)
+	return order.ID
+}
+
+func (s *orderHTTP) listIDs(t *testing.T, token string) []string {
+	t.Helper()
+	var set struct{ Orders []struct{ ID string } }
+	if code, reason := s.call(t, http.MethodGet, "/v1/orders/list?order_by=created_at", token, "", &set); code != http.StatusOK {
+		t.Fatalf("list = %d %s", code, reason)
+	}
+	var ids []string
+	for _, order := range set.Orders {
+		ids = append(ids, order.ID)
+	}
+	return ids
+}
+
+func TestHTTPOrderOwnership(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	s := newOrderHTTP(t, auth)
+	alice := signTestAccessToken(t, key, customerScopes, withSubject("alice"))
+	bob := signTestAccessToken(t, key, customerScopes, withSubject("bob"))
+	admin := signTestAccessToken(t, key, adminScopes, withSubject("staff"))
+	aliceOrder, bobOrder := s.place(t, alice), s.place(t, bob)
+
+	// Another customer's order is not found, exactly like a missing id.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/v1/orders/" + aliceOrder},
+		{http.MethodPost, "/v1/orders/" + aliceOrder + "/cancel"},
+		{http.MethodPost, "/v1/orders/" + aliceOrder + "/pay"},
+		{http.MethodGet, "/v1/orders/" + uuid.NewString()},
+	} {
+		if code, reason := s.call(t, tc.method, tc.path, bob, "{}", nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
+			t.Errorf("bob %s %s = %d %s, want 404 ORDER_NOT_FOUND", tc.method, tc.path, code, reason)
+		}
+	}
+	// orders.admin reads every order but pays for no customer.
+	var order struct {
+		CustomerID string `json:"customer_id"`
+	}
+	if code, reason := s.call(t, http.MethodGet, "/v1/orders/"+aliceOrder, admin, "", &order); code != http.StatusOK || order.CustomerID != "alice" {
+		t.Fatalf("admin get = %d %s %+v", code, reason, order)
+	}
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", admin, "{}", nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
+		t.Fatalf("admin pay = %d %s, want 404 ORDER_NOT_FOUND", code, reason)
+	}
+	if got := s.listIDs(t, bob); !slices.Equal(got, []string{bobOrder}) {
+		t.Fatalf("bob lists %v, want only his order", got)
+	}
+	if got := s.listIDs(t, admin); !slices.Equal(got, []string{aliceOrder, bobOrder}) {
+		t.Fatalf("admin lists %v, want every order", got)
+	}
+	if code, reason := s.call(t, http.MethodGet, `/v1/orders/list?filter=customer_id="alice"`, bob, "", nil); code != http.StatusBadRequest || reason != "INVALID_ARGUMENT" {
+		t.Fatalf("bob filtering by customer = %d %s, want 400 INVALID_ARGUMENT", code, reason)
+	}
+
+	var paid struct{ Status orderv1.OrderStatus }
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", alice, "{}", &paid); code != http.StatusOK || paid.Status != orderv1.OrderStatus_ORDER_STATUS_PAID {
+		t.Fatalf("alice pay = %d %s %+v", code, reason, paid)
+	}
+	var cancelled struct {
+		CancelReason orderv1.CancelReason `json:"cancel_reason"`
+	}
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+bobOrder+"/cancel", admin, "{}", &cancelled); code != http.StatusOK || cancelled.CancelReason != orderv1.CancelReason_CANCEL_REASON_CUSTOMER {
+		t.Fatalf("admin cancel = %d %s %+v", code, reason, cancelled)
+	}
+	if want := []string{"payment-received " + aliceOrder, "cancelled " + bobOrder}; !slices.Equal(s.signals.calls(), want) {
+		t.Fatalf("signals = %q, want %q", s.signals.calls(), want)
+	}
+}
+
+func TestHTTPOrderScopes(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	s := newOrderHTTP(t, auth)
+	id := s.place(t, signTestAccessToken(t, key, customerScopes))
+	// RFC 9068 requires sub: a token without one is invalid.
+	noSubject := signTestAccessToken(t, key, adminScopes, withSubject(" "))
+	for _, tc := range []struct {
+		method, path, scope string
+	}{
+		{http.MethodPost, "/v1/orders/create", "orders.write"},
+		{http.MethodGet, "/v1/orders/list", "orders.read"},
+		{http.MethodGet, "/v1/orders/" + id, "orders.read"},
+		{http.MethodPost, "/v1/orders/" + id + "/cancel", "orders.write"},
+		{http.MethodPost, "/v1/orders/" + id + "/pay", "orders.write"},
+		{http.MethodGet, "/v1/inventory-items/list", "inventory.read"},
+		{http.MethodGet, "/v1/inventory-items/SHIRT", "inventory.read"},
+		{http.MethodPost, "/v1/inventory-items/SHIRT/adjust", "inventory.write"},
+	} {
+		for _, check := range []struct {
+			name, token string
+			code        int
+		}{
+			{"no token", "", http.StatusUnauthorized},
+			{"no subject", noSubject, http.StatusUnauthorized},
+			{"insufficient scope", signTestAccessToken(t, key, allScopesBut(tc.scope)), http.StatusForbidden},
+		} {
+			if code, _ := s.call(t, tc.method, tc.path, check.token, "{}", nil); code != check.code {
+				t.Errorf("%s %s with %s = %d, want %d", tc.method, tc.path, check.name, code, check.code)
+			}
+		}
+	}
+}
+
+// Without OAuth2 every request runs as service.LocalCaller.
+func TestHTTPOrderLocalCaller(t *testing.T) {
+	s := newOrderHTTP(t, nil)
+	id := s.place(t, "")
+	var order struct {
+		CustomerID string `json:"customer_id"`
+	}
+	if code, reason := s.call(t, http.MethodGet, "/v1/orders/"+id, "", "", &order); code != http.StatusOK || order.CustomerID != service.LocalCaller.Subject {
+		t.Fatalf("get = %d %s %+v", code, reason, order)
+	}
+	if got := s.listIDs(t, ""); !slices.Equal(got, []string{id}) {
+		t.Fatalf("list = %v", got)
 	}
 }

@@ -1,0 +1,554 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"net/http"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/google/uuid"
+	expr "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+var (
+	customerA = NewCallerContext(context.Background(), Caller{Subject: "customer-a", Scopes: []string{"orders.read", "orders.write"}})
+	customerB = NewCallerContext(context.Background(), Caller{Subject: "customer-b", Scopes: []string{"orders.read", "orders.write"}})
+	staff     = NewCallerContext(context.Background(), Caller{Subject: "staff", Scopes: []string{"orders.read", "orders.write", OrdersAdminScope}})
+)
+
+// orderFixture is an OrderService over in-memory repos.
+type orderFixture struct {
+	svc       *OrderService
+	inventory *InventoryService
+	orders    *biz.OrderUsecase
+	repo      *fakeOrderRepo
+	signals   *fakeSignaler
+}
+
+func newOrderFixture(t *testing.T) *orderFixture {
+	t.Helper()
+	repo := &fakeOrderRepo{orders: map[uuid.UUID]*biz.Order{}}
+	stock := biz.NewInventoryUsecase(&fakeInventoryRepo{items: map[string]*biz.InventoryItem{}}, fakeTx{})
+	signals := &fakeSignaler{}
+	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals)
+	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(time.Millisecond)}}
+	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, repo: repo, signals: signals}
+	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// place creates an order of one SHIRT for the caller in ctx.
+func (f *orderFixture) place(t *testing.T, ctx context.Context) *v1.Order {
+	t.Helper()
+	order, err := f.svc.CreateOrder(ctx, &v1.CreateOrderRequest{Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT", Quantity: 1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return order
+}
+
+// reserve moves an order to RESERVED as the fulfillment workflow would.
+func (f *orderFixture) reserve(t *testing.T, id string) {
+	t.Helper()
+	if _, err := f.orders.Reserve(context.Background(), uuid.MustParse(id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertReason(t *testing.T, err error, code int, reason string) {
+	t.Helper()
+	got := kratoserrors.FromError(err)
+	if err == nil || got.Code != int32(code) || got.Reason != reason {
+		t.Fatalf("error = %v, want %d %s", err, code, reason)
+	}
+}
+
+func TestCreateOrderTakesCustomerFromCaller(t *testing.T) {
+	f := newOrderFixture(t)
+	order, err := f.svc.CreateOrder(customerA, &v1.CreateOrderRequest{Order: &v1.Order{
+		CustomerId: "customer-b",
+		Total:      1,
+		Lines:      []*v1.OrderLine{{Sku: "SHIRT", Quantity: 2, UnitPrice: 1}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order.GetCustomerId() != "customer-a" || order.GetTotal() != 300000 || order.GetLines()[0].GetUnitPrice() != 150000 {
+		t.Fatalf("order = %v, want customer-a with the catalog price", order)
+	}
+	if order.GetStatus() != v1.OrderStatus_ORDER_STATUS_PENDING {
+		t.Fatalf("status = %v, want PENDING", order.GetStatus())
+	}
+	for _, req := range []*v1.CreateOrderRequest{{}, {Order: &v1.Order{}}, {Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT"}}}}} {
+		_, err := f.svc.CreateOrder(customerA, req)
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+	_, err = f.svc.CreateOrder(customerA, &v1.CreateOrderRequest{Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "HAT", Quantity: 1}}}})
+	assertReason(t, err, http.StatusNotFound, v1.ErrorReason_INVENTORY_NOT_FOUND.String())
+}
+
+func TestOrderServiceRequiresCaller(t *testing.T) {
+	f := newOrderFixture(t)
+	order := f.place(t, customerA)
+	for name, ctx := range map[string]context.Context{
+		"none":          context.Background(),
+		"empty subject": NewCallerContext(context.Background(), Caller{Scopes: []string{OrdersAdminScope}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := f.svc.CreateOrder(ctx, &v1.CreateOrderRequest{Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT", Quantity: 1}}}})
+			assertReason(t, err, http.StatusUnauthorized, "CALLER_REQUIRED")
+			_, err = f.svc.GetOrder(ctx, &v1.GetOrderRequest{Id: order.GetId()})
+			assertReason(t, err, http.StatusUnauthorized, "CALLER_REQUIRED")
+			_, err = f.svc.ListOrders(ctx, &v1.ListOrdersRequest{})
+			assertReason(t, err, http.StatusUnauthorized, "CALLER_REQUIRED")
+		})
+	}
+}
+
+// Another customer's order is NOT_FOUND for every RPC, exactly like an id
+// that does not exist.
+func TestOrderServiceHidesOtherCustomersOrders(t *testing.T) {
+	f := newOrderFixture(t)
+	order := f.place(t, customerA)
+	f.reserve(t, order.GetId())
+	id := order.GetId()
+	notFound := func(err error) {
+		t.Helper()
+		assertReason(t, err, http.StatusNotFound, v1.ErrorReason_ORDER_NOT_FOUND.String())
+	}
+	_, err := f.svc.GetOrder(customerB, &v1.GetOrderRequest{Id: id})
+	notFound(err)
+	_, err = f.svc.CancelOrder(customerB, &v1.CancelOrderRequest{Id: id})
+	notFound(err)
+	_, err = f.svc.PayOrder(customerB, &v1.PayOrderRequest{Id: id})
+	notFound(err)
+	notFound(f.svc.WatchOrder(&v1.WatchOrderRequest{Id: id}, &watchStream{ctx: customerB}))
+	// orders.admin does not pay for a customer.
+	_, err = f.svc.PayOrder(staff, &v1.PayOrderRequest{Id: id})
+	notFound(err)
+	_, err = f.svc.GetOrder(customerA, &v1.GetOrderRequest{Id: uuid.NewString()})
+	notFound(err)
+
+	stored, err := f.svc.GetOrder(customerA, &v1.GetOrderRequest{Id: id})
+	if err != nil || stored.GetStatus() != v1.OrderStatus_ORDER_STATUS_RESERVED {
+		t.Fatalf("the owner's order = %v, %v; want it untouched in RESERVED", stored, err)
+	}
+	if len(f.signals.calls()) != 0 {
+		t.Fatalf("signals = %v, want none", f.signals.calls())
+	}
+}
+
+func TestOrderServiceOwnerAndAdmin(t *testing.T) {
+	f := newOrderFixture(t)
+	paid := f.place(t, customerA)
+	f.reserve(t, paid.GetId())
+	got, err := f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: paid.GetId()})
+	if err != nil || got.GetStatus() != v1.OrderStatus_ORDER_STATUS_PAID {
+		t.Fatalf("owner pay = %v, %v", got, err)
+	}
+
+	cancelled := f.place(t, customerB)
+	if got, err := f.svc.GetOrder(staff, &v1.GetOrderRequest{Id: cancelled.GetId()}); err != nil || got.GetCustomerId() != "customer-b" {
+		t.Fatalf("admin get = %v, %v", got, err)
+	}
+	got, err = f.svc.CancelOrder(staff, &v1.CancelOrderRequest{Id: cancelled.GetId()})
+	if err != nil || got.GetStatus() != v1.OrderStatus_ORDER_STATUS_CANCELLED || got.GetCancelReason() != v1.CancelReason_CANCEL_REASON_CUSTOMER {
+		t.Fatalf("admin cancel = %v, %v", got, err)
+	}
+	stream := &watchStream{ctx: staff}
+	if err := f.svc.WatchOrder(&v1.WatchOrderRequest{Id: cancelled.GetId()}, stream); err != nil || len(stream.sent) != 1 {
+		t.Fatalf("admin watch of a cancelled order = %v, sent %d; want one message", err, len(stream.sent))
+	}
+
+	want := []string{"payment-received " + paid.GetId(), "cancelled " + cancelled.GetId()}
+	if got := f.signals.calls(); !slices.Equal(got, want) {
+		t.Fatalf("signals = %q, want %q", got, want)
+	}
+	// A cancelled order cannot be cancelled into another state or paid.
+	_, err = f.svc.PayOrder(customerB, &v1.PayOrderRequest{Id: cancelled.GetId()})
+	assertReason(t, err, http.StatusPreconditionFailed, v1.ErrorReason_ORDER_INVALID_TRANSITION.String())
+}
+
+func TestOrderServiceRejectsMalformedIDs(t *testing.T) {
+	f := newOrderFixture(t)
+	for _, id := range []string{"", "not-a-uuid", uuid.Nil.String()} {
+		_, err := f.svc.GetOrder(customerA, &v1.GetOrderRequest{Id: id})
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+		_, err = f.svc.CancelOrder(customerA, &v1.CancelOrderRequest{Id: id})
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+		_, err = f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: id})
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+}
+
+func TestListOrdersStaysWithinCaller(t *testing.T) {
+	f := newOrderFixture(t)
+	var mine []string
+	for range 3 {
+		mine = append(mine, f.place(t, customerA).GetId())
+	}
+	theirs := f.place(t, customerB).GetId()
+
+	ids := func(set *v1.OrderSet) []string {
+		var out []string
+		for _, order := range set.GetOrders() {
+			out = append(out, order.GetId())
+		}
+		return out
+	}
+	first, err := f.svc.ListOrders(customerA, &v1.ListOrdersRequest{PageSize: 2, OrderBy: "created_at"})
+	if err != nil || !slices.Equal(ids(first), mine[:2]) || first.GetNextPageToken() == "" {
+		t.Fatalf("first page = %v, %v; want %v and a token", ids(first), err, mine[:2])
+	}
+	second, err := f.svc.ListOrders(customerA, &v1.ListOrdersRequest{PageSize: 2, OrderBy: "created_at", PageToken: first.GetNextPageToken()})
+	if err != nil || !slices.Equal(ids(second), mine[2:]) || second.GetNextPageToken() != "" {
+		t.Fatalf("second page = %v, %v; want %v and no token", ids(second), err, mine[2:])
+	}
+	if f.repo.lastCustomer != "customer-a" {
+		t.Fatalf("listed customer %q, want customer-a", f.repo.lastCustomer)
+	}
+	all, err := f.svc.ListOrders(staff, &v1.ListOrdersRequest{})
+	if err != nil || !slices.Equal(ids(all), append(slices.Clone(mine), theirs)) || f.repo.lastCustomer != "" {
+		t.Fatalf("admin list = %v, %v (customer %q); want every order", ids(all), err, f.repo.lastCustomer)
+	}
+	// The local caller of a project without OAuth2 is a customer like any other.
+	local, err := f.svc.ListOrders(NewCallerContext(context.Background(), LocalCaller), &v1.ListOrdersRequest{})
+	if err != nil || len(local.GetOrders()) != 0 || f.repo.lastCustomer != LocalCaller.Subject {
+		t.Fatalf("local list = %v, %v; want no order", ids(local), err)
+	}
+}
+
+func TestListOrdersFilterUsesStatusValues(t *testing.T) {
+	f := newOrderFixture(t)
+	if _, err := f.svc.ListOrders(customerA, &v1.ListOrdersRequest{Filter: "status = ORDER_STATUS_RESERVED OR status = ORDER_STATUS_PAID"}); err != nil {
+		t.Fatal(err)
+	}
+	var constants []int64
+	var walk func(*expr.Expr)
+	walk = func(e *expr.Expr) {
+		switch kind := e.GetExprKind().(type) {
+		case *expr.Expr_IdentExpr:
+			if kind.IdentExpr.GetName() != "status" {
+				t.Errorf("identifier %q left in the filter", kind.IdentExpr.GetName())
+			}
+		case *expr.Expr_ConstExpr:
+			constants = append(constants, kind.ConstExpr.GetInt64Value())
+		case *expr.Expr_CallExpr:
+			for _, arg := range kind.CallExpr.GetArgs() {
+				walk(arg)
+			}
+		}
+	}
+	walk(f.repo.lastOptions.Filter.CheckedExpr.GetExpr())
+	if want := []int64{int64(biz.OrderStatusReserved), int64(biz.OrderStatusPaid)}; !slices.Equal(constants, want) {
+		t.Fatalf("filter constants = %v, want %v", constants, want)
+	}
+}
+
+func TestListOrdersRejectsMalformedRequests(t *testing.T) {
+	f := newOrderFixture(t)
+	for _, req := range []*v1.ListOrdersRequest{
+		{Filter: "status = 2"},
+		{Filter: "customer_id = \"customer-b\""},
+		{Filter: "status = ORDER_STATUS_UNKNOWN"},
+		{OrderBy: "total"},
+		{OrderBy: "customer_id"},
+		{PageToken: "not-a-token"},
+	} {
+		_, err := f.svc.ListOrders(customerA, req)
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+}
+
+func TestWatchOrderStreamsChangesUntilTerminal(t *testing.T) {
+	f := newOrderFixture(t)
+	order := f.place(t, customerA)
+	id := uuid.MustParse(order.GetId())
+	stream := &watchStream{ctx: customerA, onSend: func(n int) {
+		// Each change is made after the previous state was sent.
+		switch n {
+		case 1:
+			_, _ = f.orders.Reserve(context.Background(), id)
+		case 2:
+			_, _ = f.orders.Cancel(context.Background(), id, biz.CancelReasonPaymentTimeout)
+		}
+	}}
+	if err := f.svc.WatchOrder(&v1.WatchOrderRequest{Id: order.GetId()}, stream); err != nil {
+		t.Fatal(err)
+	}
+	var statuses []v1.OrderStatus
+	for _, sent := range stream.sent {
+		statuses = append(statuses, sent.GetStatus())
+	}
+	want := []v1.OrderStatus{v1.OrderStatus_ORDER_STATUS_PENDING, v1.OrderStatus_ORDER_STATUS_RESERVED, v1.OrderStatus_ORDER_STATUS_CANCELLED}
+	if !slices.Equal(statuses, want) {
+		t.Fatalf("statuses = %v, want %v", statuses, want)
+	}
+}
+
+func TestWatchOrderStopsWhenClientLeaves(t *testing.T) {
+	f := newOrderFixture(t)
+	order := f.place(t, customerA)
+	ctx, cancel := context.WithCancel(customerA)
+	stream := &watchStream{ctx: ctx, onSend: func(int) { cancel() }}
+	err := f.svc.WatchOrder(&v1.WatchOrderRequest{Id: order.GetId()}, stream)
+	if !errors.Is(err, context.Canceled) || len(stream.sent) != 1 {
+		t.Fatalf("watch = %v, sent %d; want context.Canceled after one message", err, len(stream.sent))
+	}
+}
+
+func TestNewOrderServiceWatchInterval(t *testing.T) {
+	if got := NewOrderService(nil, nil).watchInterval; got != defaultOrderWatchInterval {
+		t.Fatalf("default interval = %v", got)
+	}
+	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(5 * time.Second)}}
+	if got := NewOrderService(nil, c).watchInterval; got != 5*time.Second {
+		t.Fatalf("configured interval = %v", got)
+	}
+}
+
+type watchStream struct {
+	grpc.ServerStream
+	ctx    context.Context
+	sent   []*v1.Order
+	onSend func(n int)
+}
+
+func (s *watchStream) Context() context.Context { return s.ctx }
+
+func (s *watchStream) Send(order *v1.Order) error {
+	s.sent = append(s.sent, proto.CloneOf(order))
+	if s.onSend != nil {
+		s.onSend(len(s.sent))
+	}
+	return nil
+}
+
+// fakeOrderRepo keeps orders in creation order and records the last list.
+type fakeOrderRepo struct {
+	mu           sync.Mutex
+	orders       map[uuid.UUID]*biz.Order
+	created      []uuid.UUID
+	lastCustomer string
+	lastOptions  biz.ListOptions
+}
+
+func (r *fakeOrderRepo) FindByID(_ context.Context, id uuid.UUID) (*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	order, ok := r.orders[id]
+	if !ok {
+		return nil, biz.ErrOrderNotFound
+	}
+	clone := *order
+	return &clone, nil
+}
+
+func (r *fakeOrderRepo) ListOrders(ctx context.Context, customerID string, opts ...biz.ListOption) ([]*biz.Order, error) {
+	return r.list(customerID, opts)
+}
+
+func (r *fakeOrderRepo) ListAllOrders(ctx context.Context, opts ...biz.ListOption) ([]*biz.Order, error) {
+	return r.list("", opts)
+}
+
+// list applies offset and limit; filter and order_by belong to the real repo.
+func (r *fakeOrderRepo) list(customerID string, opts []biz.ListOption) ([]*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var options biz.ListOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
+	r.lastCustomer, r.lastOptions = customerID, options
+	var out []*biz.Order
+	for _, id := range r.created {
+		if order := r.orders[id]; customerID == "" || order.CustomerID == customerID {
+			clone := *order
+			out = append(out, &clone)
+		}
+	}
+	out = out[min(options.Offset, len(out)):]
+	if options.Limit > 0 && len(out) > options.Limit {
+		out = out[:options.Limit]
+	}
+	return out, nil
+}
+
+func (r *fakeOrderRepo) ListPendingOrdersBefore(context.Context, time.Time, int) ([]*biz.Order, error) {
+	return nil, nil
+}
+
+func (r *fakeOrderRepo) CreateOrder(_ context.Context, order *biz.Order) (*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clone := *order
+	clone.ID, clone.Version = uuid.Must(uuid.NewV7()), 1
+	clone.CreatedAt, clone.UpdatedAt = time.Now(), time.Now()
+	r.orders[clone.ID] = &clone
+	r.created = append(r.created, clone.ID)
+	stored := clone
+	return &stored, nil
+}
+
+func (r *fakeOrderRepo) UpdateOrderStatus(_ context.Context, order *biz.Order) (*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.orders[order.ID]
+	if !ok {
+		return nil, biz.ErrOrderNotFound
+	}
+	if stored.Version != order.Version {
+		return nil, biz.ErrOrderVersionConflict
+	}
+	stored.Status, stored.CancelReason = order.Status, order.CancelReason
+	stored.Version++
+	stored.UpdatedAt = time.Now()
+	clone := *stored
+	return &clone, nil
+}
+
+type fakeInventoryRepo struct {
+	mu           sync.Mutex
+	items        map[string]*biz.InventoryItem
+	reservations []*biz.StockReservation
+}
+
+func (r *fakeInventoryRepo) FindItem(_ context.Context, sku string) (*biz.InventoryItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	item, ok := r.items[sku]
+	if !ok {
+		return nil, biz.ErrInventoryNotFound
+	}
+	clone := *item
+	return &clone, nil
+}
+
+func (r *fakeInventoryRepo) ListItems(_ context.Context, opts ...biz.ListOption) ([]*biz.InventoryItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var options biz.ListOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
+	var out []*biz.InventoryItem
+	for _, sku := range slices.Sorted(maps.Keys(r.items)) {
+		clone := *r.items[sku]
+		out = append(out, &clone)
+	}
+	out = out[min(options.Offset, len(out)):]
+	if options.Limit > 0 && len(out) > options.Limit {
+		out = out[:options.Limit]
+	}
+	return out, nil
+}
+
+func (r *fakeInventoryRepo) CreateItem(_ context.Context, item *biz.InventoryItem) (*biz.InventoryItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clone := *item
+	clone.Version = 1
+	r.items[item.SKU] = &clone
+	stored := clone
+	return &stored, nil
+}
+
+func (r *fakeInventoryRepo) UpdateItem(_ context.Context, item *biz.InventoryItem) (*biz.InventoryItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.items[item.SKU]
+	if !ok {
+		return nil, biz.ErrInventoryNotFound
+	}
+	if stored.Version != item.Version {
+		return nil, biz.ErrOrderVersionConflict
+	}
+	clone := *item
+	clone.Version++
+	r.items[item.SKU] = &clone
+	result := clone
+	return &result, nil
+}
+
+func (r *fakeInventoryRepo) ListReservations(_ context.Context, orderID uuid.UUID) ([]*biz.StockReservation, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*biz.StockReservation
+	for _, reservation := range r.reservations {
+		if reservation.OrderID == orderID {
+			clone := *reservation
+			out = append(out, &clone)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeInventoryRepo) CreateReservation(_ context.Context, reservation *biz.StockReservation) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clone := *reservation
+	r.reservations = append(r.reservations, &clone)
+	return nil
+}
+
+func (r *fakeInventoryRepo) ReleaseReservation(_ context.Context, reservation *biz.StockReservation) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, stored := range r.reservations {
+		if stored.OrderID == reservation.OrderID && stored.SKU == reservation.SKU {
+			stored.ReleasedAt = reservation.ReleasedAt
+		}
+	}
+	return nil
+}
+
+// fakeTx runs fn directly; the fakes do not roll back.
+type fakeTx struct{}
+
+func (fakeTx) InTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+type fakePublisher struct{}
+
+func (fakePublisher) PublishOrderEvent(context.Context, *biz.OrderEvent) error { return nil }
+
+// fakeSignaler records each signal as "<name> <order id>".
+type fakeSignaler struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (s *fakeSignaler) SignalPaymentReceived(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderPaymentReceivedSignal, id)
+}
+
+func (s *fakeSignaler) SignalOrderCancelled(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderCancelledSignal, id)
+}
+
+func (s *fakeSignaler) record(name string, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, name+" "+id.String())
+	return nil
+}
+
+func (s *fakeSignaler) calls() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sent)
+}

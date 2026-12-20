@@ -1,0 +1,72 @@
+package service
+
+import (
+	"net/http"
+	"slices"
+	"testing"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+)
+
+func TestInventoryServiceAdjustAndGet(t *testing.T) {
+	f := newOrderFixture(t)
+	item, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 4, UnitPrice: 120000})
+	if err != nil || item.GetOnHand() != 4 || item.GetUnitPrice() != 120000 || item.GetVersion() != 2 {
+		t.Fatalf("adjust = %v, %v", item, err)
+	}
+	f.reserve(t, f.place(t, customerA).GetId())
+	got, err := f.inventory.GetInventoryItem(customerA, &v1.GetInventoryItemRequest{Sku: "SHIRT"})
+	if err != nil || got.GetReserved() != 1 || got.GetAvailable() != 3 {
+		t.Fatalf("get = %v, %v; want 1 reserved and 3 available", got, err)
+	}
+
+	_, err = f.inventory.GetInventoryItem(customerA, &v1.GetInventoryItemRequest{Sku: "HAT"})
+	assertReason(t, err, http.StatusNotFound, v1.ErrorReason_INVENTORY_NOT_FOUND.String())
+	_, err = f.inventory.GetInventoryItem(customerA, &v1.GetInventoryItemRequest{Sku: " "})
+	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	_, err = f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{})
+	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	for _, req := range []*v1.AdjustStockRequest{
+		{Sku: "SHIRT", OnHand: -1, UnitPrice: 1},
+		{Sku: "SHIRT", OnHand: 0, UnitPrice: 1}, // below the reserved unit
+		{Sku: "SHIRT", OnHand: 5, UnitPrice: -1},
+	} {
+		_, err = f.inventory.AdjustStock(staff, req)
+		assertReason(t, err, http.StatusBadRequest, v1.ErrorReason_INVENTORY_INVALID_ADJUSTMENT.String())
+	}
+}
+
+func TestListInventoryItemsPages(t *testing.T) {
+	f := newOrderFixture(t)
+	for _, sku := range []string{"CAP", "SOCK"} {
+		if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: sku, OnHand: 1, UnitPrice: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	skus := func(set *v1.InventoryItemSet) []string {
+		var out []string
+		for _, item := range set.GetInventoryItems() {
+			out = append(out, item.GetSku())
+		}
+		return out
+	}
+	first, err := f.inventory.ListInventoryItems(customerA, &v1.ListInventoryItemsRequest{PageSize: 2, Filter: `sku != "HAT"`, OrderBy: "sku"})
+	if err != nil || !slices.Equal(skus(first), []string{"CAP", "SHIRT"}) || first.GetNextPageToken() == "" {
+		t.Fatalf("first page = %v, %v", skus(first), err)
+	}
+	second, err := f.inventory.ListInventoryItems(customerA, &v1.ListInventoryItemsRequest{PageSize: 2, Filter: `sku != "HAT"`, OrderBy: "sku", PageToken: first.GetNextPageToken()})
+	if err != nil || !slices.Equal(skus(second), []string{"SOCK"}) || second.GetNextPageToken() != "" {
+		t.Fatalf("second page = %v, %v", skus(second), err)
+	}
+	for _, req := range []*v1.ListInventoryItemsRequest{
+		{Filter: "unit_price > 1"},
+		{OrderBy: "unit_price"},
+		{PageToken: "not-a-token"},
+		// A token is bound to the request it came from.
+		{PageToken: first.GetNextPageToken()},
+	} {
+		_, err := f.inventory.ListInventoryItems(customerA, req)
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+}

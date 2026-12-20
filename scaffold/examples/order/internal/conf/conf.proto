@@ -21,6 +21,8 @@ message Server {
     string network = 1;
     string addr = 2;
     google.protobuf.Duration timeout = 3;
+    // How often WatchOrder reads a watched order. Defaults to 2 seconds.
+    google.protobuf.Duration order_watch_interval = 4;
   }
   // Kafka configures the consumer transport hosted by the worker mode.
   message Kafka {

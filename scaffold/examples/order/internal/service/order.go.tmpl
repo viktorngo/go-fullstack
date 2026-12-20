@@ -1,0 +1,312 @@
+package service
+
+import (
+	"context"
+	"math"
+	"time"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"github.com/go-kratos/kratos/v3/errors"
+	"github.com/google/uuid"
+	"go.einride.tech/aip/filtering"
+	"go.einride.tech/aip/ordering"
+	"go.einride.tech/aip/pagination"
+	expr "google.golang.org/genproto/googleapis/api/expr/v1alpha1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// defaultOrderWatchInterval is how often WatchOrder reads the order when
+// server.grpc.order_watch_interval is unset.
+const defaultOrderWatchInterval = 2 * time.Second
+
+// OrderService is the order service. Every handler scopes the order to the
+// caller: a customer reaches only the orders whose customer_id is its token
+// subject, and an order of another customer is reported as not found, so
+// its existence never leaks. orders.admin sees and cancels every order.
+type OrderService struct {
+	v1.UnimplementedOrderServiceServer
+
+	uc            *biz.OrderUsecase
+	watchInterval time.Duration
+}
+
+// NewOrderService creates the order service.
+func NewOrderService(uc *biz.OrderUsecase, c *conf.Server) *OrderService {
+	interval := defaultOrderWatchInterval
+	if d := c.GetGrpc().GetOrderWatchInterval(); d != nil && d.AsDuration() > 0 {
+		interval = d.AsDuration()
+	}
+	return &OrderService{uc: uc, watchInterval: interval}
+}
+
+// CreateOrder places an order for the caller. customer_id is the caller's
+// subject, never a client field.
+func (s *OrderService) CreateOrder(ctx context.Context, req *v1.CreateOrderRequest) (*v1.Order, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.GetOrder().GetLines()) == 0 {
+		return nil, biz.ErrOrderInvalidArgument
+	}
+	order := convertOrder(req.GetOrder())
+	order.CustomerID = caller.Subject
+	created, err := s.uc.Create(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+	return convertOrderReply(created), nil
+}
+
+// GetOrder returns an order of the caller.
+func (s *OrderService) GetOrder(ctx context.Context, req *v1.GetOrderRequest) (*v1.Order, error) {
+	order, err := s.visibleOrder(ctx, req.GetId(), true)
+	if err != nil {
+		return nil, err
+	}
+	return convertOrderReply(order), nil
+}
+
+// ListOrders lists the caller's orders; orders.admin lists every customer's.
+func (s *OrderService) ListOrders(ctx context.Context, req *v1.ListOrdersRequest) (*v1.OrderSet, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	declarations, err := filtering.NewDeclarations(
+		filtering.DeclareStandardFunctions(),
+		filtering.DeclareEnumIdent("status", v1.OrderStatus(0).Type()),
+	)
+	if err != nil {
+		return nil, err
+	}
+	page, err := parseListPage(req, declarations, biz.ErrOrderInvalidArgument, "created_at")
+	if err != nil {
+		return nil, err
+	}
+	// The filter names api enum values; storage holds the biz values.
+	orderStatusValues(page.filter.CheckedExpr.GetExpr())
+	var orders []*biz.Order
+	if caller.HasScope(OrdersAdminScope) {
+		orders, err = s.uc.ListAll(ctx, page.options()...)
+	} else {
+		orders, err = s.uc.List(ctx, caller.Subject, page.options()...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	orders, next := nextPage(page, orders)
+	set := &v1.OrderSet{Orders: make([]*v1.Order, 0, len(orders)), NextPageToken: next}
+	for _, order := range orders {
+		set.Orders = append(set.Orders, convertOrderReply(order))
+	}
+	return set, nil
+}
+
+// CancelOrder cancels an order of the caller with CANCEL_REASON_CUSTOMER,
+// which also tells its fulfillment workflow to release the stock.
+// orders.admin cancels any order the same way.
+func (s *OrderService) CancelOrder(ctx context.Context, req *v1.CancelOrderRequest) (*v1.Order, error) {
+	order, err := s.visibleOrder(ctx, req.GetId(), true)
+	if err != nil {
+		return nil, err
+	}
+	cancelled, err := s.uc.Cancel(ctx, order.ID, biz.CancelReasonCustomer)
+	if err != nil {
+		return nil, err
+	}
+	return convertOrderReply(cancelled), nil
+}
+
+// PayOrder confirms the payment of an order of the caller. Paying is the
+// customer's act: orders.admin does not pay another customer's order.
+func (s *OrderService) PayOrder(ctx context.Context, req *v1.PayOrderRequest) (*v1.Order, error) {
+	order, err := s.visibleOrder(ctx, req.GetId(), false)
+	if err != nil {
+		return nil, err
+	}
+	paid, err := s.uc.Pay(ctx, order.ID)
+	if err != nil {
+		return nil, err
+	}
+	return convertOrderReply(paid), nil
+}
+
+// WatchOrder sends the order, then reads it every watch interval and sends
+// it again whenever it changed, until it reaches a terminal status or the
+// client goes away. Reading the database (not an in-process event) keeps it
+// correct with any number of replicas.
+func (s *OrderService) WatchOrder(req *v1.WatchOrderRequest, stream v1.OrderService_WatchOrderServer) error {
+	ctx := stream.Context()
+	order, err := s.visibleOrder(ctx, req.GetId(), true)
+	if err != nil {
+		return err
+	}
+	ticker := time.NewTicker(s.watchInterval)
+	defer ticker.Stop()
+	for {
+		if err := stream.Send(convertOrderReply(order)); err != nil {
+			return err
+		}
+		if order.Status.Terminal() {
+			return nil
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
+			current, err := s.uc.Get(ctx, order.ID)
+			if err != nil {
+				return err
+			}
+			if current.Version != order.Version {
+				order = current
+				break
+			}
+		}
+	}
+}
+
+// visibleOrder loads the order and returns ErrOrderNotFound unless the
+// caller owns it or, when admin is allowed, holds orders.admin.
+func (s *OrderService) visibleOrder(ctx context.Context, id string, admin bool) (*biz.Order, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orderID, err := parseOrderID(id)
+	if err != nil {
+		return nil, err
+	}
+	order, err := s.uc.Get(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if order.CustomerID != caller.Subject && !(admin && caller.HasScope(OrdersAdminScope)) {
+		return nil, biz.ErrOrderNotFound
+	}
+	return order, nil
+}
+
+func parseOrderID(id string) (uuid.UUID, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil || parsed == uuid.Nil {
+		return uuid.Nil, biz.ErrOrderInvalidArgument.WithCause(err)
+	}
+	return parsed, nil
+}
+
+// convertOrder reads the lines of a new order; every other field is output
+// only and set by the server.
+func convertOrder(order *v1.Order) *biz.Order {
+	lines := make([]biz.OrderLine, 0, len(order.GetLines()))
+	for _, line := range order.GetLines() {
+		lines = append(lines, biz.OrderLine{SKU: line.GetSku(), Quantity: line.GetQuantity()})
+	}
+	return &biz.Order{Lines: lines}
+}
+
+func convertOrderReply(order *biz.Order) *v1.Order {
+	lines := make([]*v1.OrderLine, 0, len(order.Lines))
+	for _, line := range order.Lines {
+		lines = append(lines, &v1.OrderLine{Sku: line.SKU, Quantity: line.Quantity, UnitPrice: line.UnitPrice})
+	}
+	return &v1.Order{
+		Id:           order.ID.String(),
+		CustomerId:   order.CustomerID,
+		Lines:        lines,
+		Total:        order.Total,
+		Status:       v1.OrderStatus(order.Status),
+		CancelReason: v1.CancelReason(order.CancelReason),
+		CreatedAt:    timestamppb.New(order.CreatedAt),
+		UpdatedAt:    timestamppb.New(order.UpdatedAt),
+		Version:      order.Version,
+	}
+}
+
+// orderStatusValues replaces each OrderStatus enum name in a checked filter
+// (status = ORDER_STATUS_PAID) with the biz value the status column holds.
+func orderStatusValues(e *expr.Expr) {
+	switch kind := e.GetExprKind().(type) {
+	case *expr.Expr_IdentExpr:
+		if value, ok := v1.OrderStatus_value[kind.IdentExpr.GetName()]; ok {
+			e.ExprKind = &expr.Expr_ConstExpr{ConstExpr: &expr.Constant{
+				ConstantKind: &expr.Constant_Int64Value{Int64Value: int64(biz.OrderStatus(value))},
+			}}
+		}
+	case *expr.Expr_CallExpr:
+		for _, arg := range kind.CallExpr.GetArgs() {
+			orderStatusValues(arg)
+		}
+	}
+}
+
+type listRequest interface {
+	filtering.Request
+	ordering.Request
+	pagination.Request
+}
+
+// listPage is a parsed AIP list request: filter, order_by and a page of
+// size items starting at token.Offset.
+type listPage struct {
+	filter  filtering.Filter
+	orderBy ordering.OrderBy
+	token   pagination.PageToken
+	size    int
+}
+
+// parseListPage parses filter, order_by (one of paths) and the page of an
+// AIP list request. Every malformed part is reported as invalid.
+func parseListPage(req listRequest, declarations *filtering.Declarations, invalid *errors.Error, paths ...string) (*listPage, error) {
+	filter, err := filtering.ParseFilter(req, declarations)
+	if err != nil {
+		return nil, invalid.WithCause(err)
+	}
+	token, err := pagination.ParsePageToken(req)
+	if err != nil {
+		return nil, invalid.WithCause(err)
+	}
+	orderBy, err := ordering.ParseOrderBy(req)
+	if err != nil {
+		return nil, invalid.WithCause(err)
+	}
+	if err := orderBy.ValidateForPaths(paths...); err != nil {
+		return nil, invalid.WithCause(err)
+	}
+	size := min(int(req.GetPageSize()), maxPageSize)
+	if size <= 0 {
+		size = defaultPageSize
+	}
+	if token.Offset < 0 || token.Offset > int64(math.MaxInt-size-1) {
+		return nil, invalid
+	}
+	return &listPage{filter: filter, orderBy: orderBy, token: token, size: size}, nil
+}
+
+// options asks for one item more than the page, so nextPage knows whether
+// another page follows.
+func (p *listPage) options() []biz.ListOption {
+	return []biz.ListOption{
+		biz.ListFilter(p.filter),
+		biz.ListOrderBy(p.orderBy),
+		biz.ListLimit(p.size + 1),
+		biz.ListOffset(int(p.token.Offset)),
+	}
+}
+
+// nextPage trims the extra item and returns the token of the following page, or
+// "" on the last page.
+func nextPage[T any](p *listPage, items []T) ([]T, string) {
+	if len(items) <= p.size {
+		return items, ""
+	}
+	token := p.token
+	token.Offset += int64(p.size)
+	return items[:p.size], token.String()
+}

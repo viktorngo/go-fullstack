@@ -53,16 +53,8 @@ var skeletonDrift = map[string]driftRule{
 			{"data.Readiness(d), ks.Ready), ks)", "data.TodoReadiness(d), ks.Ready, relay.Ready), ks, relay)"},
 		},
 	},
-	"cmd/server/components/rest/wire.go": {
-		// Todo lists its constructors; the skeleton uses the layer sets.
-		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewTodoService,"}},
-		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
-	},
-	"cmd/server/components/grpc/wire.go": {
-		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewTodoService,"}},
-		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
-	},
 	"cmd/server/components/worker/wire.go": {
+		// Todo lists its constructors; the skeleton uses the layer sets.
 		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewTodoActivities,"}},
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
@@ -86,7 +78,18 @@ var skeletonDrift = map[string]driftRule{
 			{first: "// Topic the order outbox relay delivers order.v1.OrderEvent records to,", last: "string order_events_topic = 3;"},
 			{first: "// Delay before the reminder workflow checks an unfinished todo.", last: "google.protobuf.Duration reminder_delay = 4;"},
 			{first: "// How long the fulfillment workflow of a reserved order waits for", last: "google.protobuf.Duration payment_timeout = 5;"},
+			{first: "// How often WatchOrder reads a watched order. Defaults to 2 seconds.", last: "google.protobuf.Duration order_watch_interval = 4;"},
 		},
+	},
+	// The example registers its constructors in the layer sets.
+	"internal/biz/biz.go": {
+		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewTodoUsecase, NewOrderUsecase, NewInventoryUsecase)"}},
+	},
+	"internal/service/service.go": {
+		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewTodoService, NewOrderService, NewInventoryService)"}},
+	},
+	"internal/data/providers.go": {
+		realOnly: []hunk{{first: "NewConfiguredTodoRepo,", last: "NewOrderWorkflowSignaler,"}},
 	},
 	"internal/observability/operation.go": {
 		replace: [][2]string{
@@ -101,29 +104,37 @@ var skeletonDrift = map[string]driftRule{
 		},
 	},
 	"internal/server/grpc.go": {
-		replace: [][2]string{{
-			"NewGRPCServer(c *conf.Server, auth *OAuth2Authorizer)",
-			"NewGRPCServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer)",
-		}},
+		replace: [][2]string{
+			{
+				"NewGRPCServer(c *conf.Server, auth *OAuth2Authorizer)",
+				"NewGRPCServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
+			},
+			// The example gives requests without OAuth2 its local caller.
+			{"recoverMiddleware, auth.middleware)", "recoverMiddleware, auth.middleware, localCaller(auth))"},
+			{"recoverMiddleware, auth.middleware,\n", "recoverMiddleware, auth.middleware, localCaller(auth),\n"},
+		},
 		realOnly: []hunk{
+			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
 			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
-			{first: "v1.RegisterTodoServiceServer(srv, todo)"},
+			{first: "v1.RegisterTodoServiceServer(srv, todo)", last: "orderv1.RegisterInventoryServiceServer(srv, inventory)"},
 		},
 		skeletonOnly: []hunk{{first: "// Register generated gRPC services here: v1.Register<Resource>ServiceServer(srv, svc)."}},
 	},
 	"internal/server/http.go": {
 		replace: [][2]string{{
 			"NewHTTPServer(c *conf.Server, auth *OAuth2Authorizer)",
-			"NewHTTPServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer)",
+			"NewHTTPServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
 		}},
 		realOnly: []hunk{
 			{first: `"strings"`},
+			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
 			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
 			{first: `"google.golang.org/protobuf/reflect/protoreflect"`},
 			{first: `"google.golang.org/protobuf/reflect/protoregistry"`},
-			{first: "srv.registerTodo(todo)"},
+			{first: "srv.registerTodo(todo)", last: "orderv1.RegisterInventoryServiceHTTPServer(srv.Server, inventory)"},
+			{first: "localCaller(auth),"},
 			// registerTodo and the blank line after it.
 			{first: "func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {", before: "type httpPayloadReader struct {"},
 		},
@@ -166,10 +177,22 @@ var skeletonDrift = map[string]driftRule{
 		skeletonOnly: []hunk{{first: "// Register workflows and activities here: srv.RegisterWorkflowWithOptions(...), srv.RegisterActivity(...)."}},
 	},
 	"internal/server/oauth2.go": {
-		// Security code: only the Todo scope table differs.
+		// Security code: the example's scope table differs, and the example
+		// requires sub and hands the token's subject and scopes to the
+		// handlers as the caller.
+		replace: [][2]string{
+			{`!slices.Contains(strings.Split(claims.Scope, " "), scope)`, "!slices.Contains(scopes, scope)"},
+			{
+				"\"Access token lacks the required scope\"))\n\t\t}\n\t\treturn next(ctx, req)",
+				"\"Access token lacks the required scope\"))\n\t\t}\n\t\treturn next(service.NewCallerContext(ctx, service.Caller{Subject: claims.Subject, Scopes: scopes}), req)",
+			},
+		},
 		realOnly: []hunk{
+			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
 			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
-			{first: "case v1.TodoService_GetTodo_FullMethodName, v1.TodoService_ListTodos_FullMethodName, v1.TodoService_WatchTodos_FullMethodName:", last: `return "todo.write"`},
+			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
+			{first: "// RFC 9068 requires sub; it is the customer the request runs for.", last: `scopes := strings.Split(claims.Scope, " ")`},
+			{first: "case v1.TodoService_GetTodo_FullMethodName, v1.TodoService_ListTodos_FullMethodName, v1.TodoService_WatchTodos_FullMethodName:", last: `return "inventory.write"`},
 		},
 		skeletonOnly: []hunk{{first: "// Map each operation to the scope your project defines, e.g.", last: "// An operation without a scope is rejected for every token."}},
 	},
@@ -179,6 +202,8 @@ var skeletonDrift = map[string]driftRule{
 			{`"test-key"`, `"todo-key"`},
 			{`"api.read"`, `"todo.read"`},
 		},
+		// The example's tokens carry the subject its oauth2.go requires.
+		realOnly: []hunk{{first: `Subject:   "customer-a",`}},
 	},
 	"internal/server/spa.go": {
 		replace: [][2]string{{"FRONTEND_API", "FRONTEND_ORDER_API"}},
@@ -193,8 +218,11 @@ var skeletonDrift = map[string]driftRule{
 		},
 	},
 	"configs/consumer.yaml": {
-		replace:  [][2]string{{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:todo-consumer}"}},
-		realOnly: []hunk{{first: "todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}"}},
+		replace: [][2]string{{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:todo-consumer}"}},
+		realOnly: []hunk{
+			{first: "todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}"},
+			{first: "order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}"},
+		},
 	},
 	"configs/worker.yaml": {
 		replace:  [][2]string{{"${TEMPORAL_TASK_QUEUE:{{SERVICE_NAME}}}", "${TEMPORAL_TASK_QUEUE:todo}"}},
@@ -290,8 +318,8 @@ var skeletonRewrites = map[string]string{
 	"cmd/server/components/consumer/wire_gen.go": "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/components/worker/wire_gen.go":   "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/grpc_trace_test.go":              "base traces a fake gRPC stream; the Todo form traces SyncTodos into the outbox",
-	"internal/server/oauth2_grpc_test.go":        "base checks rejections on a fake service; the Todo form checks the Todo scope table",
-	"internal/server/oauth2_http_test.go":        "base checks rejections on fake routes; the Todo form checks the Todo scope table",
+	"internal/server/oauth2_grpc_test.go":        "base checks rejections on a fake service; the Todo form checks the Todo and order scope tables and order ownership",
+	"internal/server/oauth2_http_test.go":        "base checks rejections on fake routes; the Todo form checks the Todo and order scope tables and order ownership",
 }
 
 // driftPair returns the Todo file and the Todo-free copy compared for target:

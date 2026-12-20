@@ -1,0 +1,126 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"entgo.io/ent/dialect"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/data"
+	"github.com/viktorngo/go-fullstack/internal/service"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"modernc.org/sqlite"
+)
+
+// The OAuth2 order tests in oauth2_http_test.go and oauth2_grpc_test.go
+// share this fixture: the order and inventory services over SQLite.
+
+func init() {
+	// NewData opens its SQL driver by the Ent dialect name.
+	sql.Register(dialect.SQLite, &sqlite.Driver{})
+}
+
+const (
+	customerScopes = "orders.read orders.write inventory.read"
+	adminScopes    = "orders.read orders.write orders.admin inventory.read inventory.write"
+)
+
+type orderAPI struct {
+	conf      *conf.Server
+	orders    *service.OrderService
+	inventory *service.InventoryService
+	usecase   *biz.OrderUsecase
+	signals   *recordingSignaler
+}
+
+// newOrderAPI stocks 10 SHIRT at 150000 and watches orders every 10ms.
+func newOrderAPI(t *testing.T) *orderAPI {
+	t.Helper()
+	dsn := "file:" + filepath.Join(t.TempDir(), "order.db") + "?_pragma=foreign_keys(1)"
+	d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{
+		Driver: dialect.SQLite, Source: dsn, AutoMigrate: true,
+	}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	tx := data.NewTransaction(d)
+	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
+	signals := &recordingSignaler{}
+	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals)
+	if _, err := stock.Adjust(t.Context(), "SHIRT", 10, 150000); err != nil {
+		t.Fatal(err)
+	}
+	c := &conf.Server{
+		Http: &conf.Server_HTTP{Addr: "127.0.0.1:0"},
+		Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0", OrderWatchInterval: durationpb.New(10 * time.Millisecond)},
+	}
+	return &orderAPI{
+		conf:      c,
+		orders:    service.NewOrderService(usecase, c),
+		inventory: service.NewInventoryService(stock),
+		usecase:   usecase,
+		signals:   signals,
+	}
+}
+
+// reserve moves an order to RESERVED as the fulfillment workflow would.
+func (a *orderAPI) reserve(t *testing.T, id string) {
+	t.Helper()
+	if _, err := a.usecase.Reserve(t.Context(), uuid.MustParse(id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func withSubject(subject string) func(*jwt.Token, *accessTokenClaims) {
+	return func(_ *jwt.Token, claims *accessTokenClaims) { claims.Subject = subject }
+}
+
+// allScopesBut returns every scope of adminScopes except scope, so a token
+// with them lacks exactly the one the method requires.
+func allScopesBut(scope string) string {
+	var others []string
+	for granted := range strings.FieldsSeq(adminScopes) {
+		if granted != scope {
+			others = append(others, granted)
+		}
+	}
+	return strings.Join(others, " ")
+}
+
+// recordingSignaler records each signal as "<name> <order id>".
+type recordingSignaler struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (s *recordingSignaler) SignalPaymentReceived(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderPaymentReceivedSignal, id)
+}
+
+func (s *recordingSignaler) SignalOrderCancelled(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderCancelledSignal, id)
+}
+
+func (s *recordingSignaler) record(name string, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, name+" "+id.String())
+	return nil
+}
+
+func (s *recordingSignaler) calls() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sent)
+}

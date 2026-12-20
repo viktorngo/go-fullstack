@@ -27,14 +27,30 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	todoRepo := data.NewConfiguredTodoRepo(dataData)
 	todoUsecase := biz.NewTodoUsecase(todoRepo)
 	todoService := service.NewTodoService(todoUsecase)
-	oAuth2Authorizer, cleanup2, err := server.NewOAuth2Authorizer()
+	orderRepo := data.NewOrderRepo(dataData)
+	inventoryRepo := data.NewInventoryRepo(dataData)
+	transaction := data.NewTransaction(dataData)
+	inventoryUsecase := biz.NewInventoryUsecase(inventoryRepo, transaction)
+	orderEventPublisher := data.NewOrderEventPublisher()
+	client, cleanup2, err := data.NewTemporalClient(confData, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	grpcServer := server.NewGRPCServer(confServer, todoService, oAuth2Authorizer)
+	orderWorkflowSignaler := data.NewOrderWorkflowSignaler(client)
+	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler)
+	orderService := service.NewOrderService(orderUsecase, confServer)
+	inventoryService := service.NewInventoryService(inventoryUsecase)
+	oAuth2Authorizer, cleanup3, err := server.NewOAuth2Authorizer()
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	grpcServer := server.NewGRPCServer(confServer, todoService, orderService, inventoryService, oAuth2Authorizer)
 	app := newGRPCApp(confServer, logger, appFactory, dataData, grpcServer)
 	return app, func() {
+		cleanup3()
 		cleanup2()
 		cleanup()
 	}, nil

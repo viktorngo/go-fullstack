@@ -1,0 +1,85 @@
+package service
+
+import (
+	"context"
+	"strings"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+
+	"go.einride.tech/aip/filtering"
+)
+
+// InventoryService is the inventory service: the stock and the catalog
+// price of each sku.
+type InventoryService struct {
+	v1.UnimplementedInventoryServiceServer
+
+	uc *biz.InventoryUsecase
+}
+
+// NewInventoryService creates the inventory service.
+func NewInventoryService(uc *biz.InventoryUsecase) *InventoryService {
+	return &InventoryService{uc: uc}
+}
+
+// GetInventoryItem returns the inventory item of a sku.
+func (s *InventoryService) GetInventoryItem(ctx context.Context, req *v1.GetInventoryItemRequest) (*v1.InventoryItem, error) {
+	if strings.TrimSpace(req.GetSku()) == "" {
+		return nil, biz.ErrInventoryInvalidArgument
+	}
+	item, err := s.uc.Get(ctx, req.GetSku())
+	if err != nil {
+		return nil, err
+	}
+	return convertInventoryItemReply(item), nil
+}
+
+// ListInventoryItems lists inventory items.
+func (s *InventoryService) ListInventoryItems(ctx context.Context, req *v1.ListInventoryItemsRequest) (*v1.InventoryItemSet, error) {
+	declarations, err := filtering.NewDeclarations(
+		filtering.DeclareStandardFunctions(),
+		filtering.DeclareIdent("sku", filtering.TypeString),
+	)
+	if err != nil {
+		return nil, err
+	}
+	page, err := parseListPage(req, declarations, biz.ErrInventoryInvalidArgument, "sku", "on_hand")
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.uc.List(ctx, page.options()...)
+	if err != nil {
+		return nil, err
+	}
+	items, next := nextPage(page, items)
+	set := &v1.InventoryItemSet{InventoryItems: make([]*v1.InventoryItem, 0, len(items)), NextPageToken: next}
+	for _, item := range items {
+		set.InventoryItems = append(set.InventoryItems, convertInventoryItemReply(item))
+	}
+	return set, nil
+}
+
+// AdjustStock sets the units on hand and the unit price of a sku, creating
+// the item when it does not exist yet.
+func (s *InventoryService) AdjustStock(ctx context.Context, req *v1.AdjustStockRequest) (*v1.InventoryItem, error) {
+	if strings.TrimSpace(req.GetSku()) == "" {
+		return nil, biz.ErrInventoryInvalidArgument
+	}
+	item, err := s.uc.Adjust(ctx, req.GetSku(), req.GetOnHand(), req.GetUnitPrice())
+	if err != nil {
+		return nil, err
+	}
+	return convertInventoryItemReply(item), nil
+}
+
+func convertInventoryItemReply(item *biz.InventoryItem) *v1.InventoryItem {
+	return &v1.InventoryItem{
+		Sku:       item.SKU,
+		UnitPrice: item.UnitPrice,
+		OnHand:    item.OnHand,
+		Reserved:  item.Reserved,
+		Available: item.Available(),
+		Version:   item.Version,
+	}
+}

@@ -153,12 +153,24 @@ var todo = []string{
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
 	"internal/observability/operation.go",
 	"internal/service/todo.go", "internal/service/todo_test.go",
+	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
+	"internal/service/inventory.go", "internal/service/inventory_test.go",
+	// The example's ProviderSets, and the Temporal client the order
+	// workflow signaler of every API mode needs.
+	"internal/biz/biz.go", "internal/data/providers.go", "internal/data/temporal.go", "internal/service/service.go",
 }
+
+// todoAPIFiles are the example files of the API modes: the caller middleware
+// needs OAuth2Authorizer, which only an API mode has.
+var todoAPIFiles = []string{"internal/server/caller.go", "internal/server/caller_test.go"}
+
+// todoOAuth2Test is the order API fixture of the OAuth2 scope tests.
+const todoOAuth2Test = "internal/server/order_test.go"
 
 // noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
 // baseDir holds their Todo-free form; example "order" takes data.go and
-// operation.go from the overlay and its own ProviderSets from the Todo files.
+// operation.go from the overlay and its own ProviderSets from the todo list.
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep",
@@ -228,14 +240,21 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, todoMigrationFiles...)
 	}
 	files = append(files, apiTests(names)...)
-	if slices.ContainsFunc(names, isAPIComponent) && !slices.Contains(names, oauth2Component) {
+	hasAPI, hasOAuth2 := slices.ContainsFunc(names, isAPIComponent), slices.Contains(names, oauth2Component)
+	if hasAPI && !hasOAuth2 {
 		files = append(files, oauth2DisabledSource)
+	}
+	if hasAPI && withTodo {
+		files = append(files, todoAPIFiles...)
+		if hasOAuth2 {
+			files = append(files, todoOAuth2Test)
+		}
 	}
 	if hasTodo && !withTodo {
 		files = append(files, noneSharedFiles...)
 	}
 	if hasTemporal && withTodo {
-		files = append(files, "internal/data/temporal.go", "internal/data/todo_reminder.go")
+		files = append(files, "internal/data/todo_reminder.go")
 	}
 	if hasFrontend {
 		files = append(files, frontendFiles(example)...)

@@ -3,11 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/golang-jwt/jwt/v5"
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -77,5 +82,207 @@ func TestGRPCOAuth2Scopes(t *testing.T) {
 		if status.Code(err) != tc.want {
 			t.Fatalf("SyncTodos = %v, want %s", err, tc.want)
 		}
+	}
+}
+
+// orderGRPC is a client of the order API behind newGRPCServer.
+type orderGRPC struct {
+	*orderAPI
+	orders    orderv1.OrderServiceClient
+	inventory orderv1.InventoryServiceClient
+}
+
+func newOrderGRPC(t *testing.T, auth *OAuth2Authorizer) *orderGRPC {
+	t.Helper()
+	api := newOrderAPI(t)
+	srv := newGRPCServer(api.conf, auth)
+	orderv1.RegisterOrderServiceServer(srv, api.orders)
+	orderv1.RegisterInventoryServiceServer(srv, api.inventory)
+	endpoint, err := srv.Endpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit := make(chan error, 1)
+	go func() { exit <- srv.Start(t.Context()) }()
+	t.Cleanup(func() {
+		_ = srv.Stop(context.Background())
+		if err := <-exit; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			t.Error(err)
+		}
+	})
+	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return &orderGRPC{orderAPI: api, orders: orderv1.NewOrderServiceClient(conn), inventory: orderv1.NewInventoryServiceClient(conn)}
+}
+
+// place creates a reserved order of one SHIRT for the caller of ctx.
+func (s *orderGRPC) place(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	order, err := s.orders.CreateOrder(ctx, &orderv1.CreateOrderRequest{Order: &orderv1.Order{Lines: []*orderv1.OrderLine{{Sku: "SHIRT", Quantity: 1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.reserve(t, order.GetId())
+	return order.GetId()
+}
+
+// watchFirst opens WatchOrder and returns the first message or error.
+func (s *orderGRPC) watchFirst(ctx context.Context, id string) (*orderv1.Order, error) {
+	stream, err := s.orders.WatchOrder(ctx, &orderv1.WatchOrderRequest{Id: id})
+	if err != nil {
+		return nil, err
+	}
+	return stream.Recv()
+}
+
+func bearer(ctx context.Context, token string) context.Context {
+	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)
+}
+
+func TestGRPCOrderOwnership(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	s := newOrderGRPC(t, auth)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	alice := bearer(ctx, signTestAccessToken(t, key, customerScopes, withSubject("alice")))
+	bob := bearer(ctx, signTestAccessToken(t, key, customerScopes, withSubject("bob")))
+	admin := bearer(ctx, signTestAccessToken(t, key, adminScopes, withSubject("staff")))
+	id := s.place(t, alice)
+
+	notFound := func(name string, err error) {
+		t.Helper()
+		if status.Code(err) != codes.NotFound || kratoserrors.FromError(err).GetReason() != "ORDER_NOT_FOUND" {
+			t.Errorf("%s = %v, want NotFound ORDER_NOT_FOUND", name, err)
+		}
+	}
+	_, err := s.orders.GetOrder(bob, &orderv1.GetOrderRequest{Id: id})
+	notFound("bob GetOrder", err)
+	_, err = s.orders.CancelOrder(bob, &orderv1.CancelOrderRequest{Id: id})
+	notFound("bob CancelOrder", err)
+	_, err = s.orders.PayOrder(bob, &orderv1.PayOrderRequest{Id: id})
+	notFound("bob PayOrder", err)
+	_, err = s.watchFirst(bob, id)
+	notFound("bob WatchOrder", err)
+	// orders.admin reads every order but pays for no customer.
+	_, err = s.orders.PayOrder(admin, &orderv1.PayOrderRequest{Id: id})
+	notFound("admin PayOrder", err)
+	if set, err := s.orders.ListOrders(bob, &orderv1.ListOrdersRequest{}); err != nil || len(set.GetOrders()) != 0 {
+		t.Fatalf("bob ListOrders = %v, %v; want no order", set, err)
+	}
+	if set, err := s.orders.ListOrders(admin, &orderv1.ListOrdersRequest{}); err != nil || len(set.GetOrders()) != 1 {
+		t.Fatalf("admin ListOrders = %v, %v; want alice's order", set, err)
+	}
+	if got, err := s.orders.GetOrder(admin, &orderv1.GetOrderRequest{Id: id}); err != nil || got.GetCustomerId() != "alice" {
+		t.Fatalf("admin GetOrder = %v, %v", got, err)
+	}
+	if got, err := s.watchFirst(admin, id); err != nil || got.GetId() != id {
+		t.Fatalf("admin WatchOrder = %v, %v", got, err)
+	}
+
+	// The owner watches the order until a cancel makes it terminal.
+	stream, err := s.orders.WatchOrder(alice, &orderv1.WatchOrderRequest{Id: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first, err := stream.Recv(); err != nil || first.GetStatus() != orderv1.OrderStatus_ORDER_STATUS_RESERVED {
+		t.Fatalf("first watched state = %v, %v", first, err)
+	}
+	if _, err := s.orders.CancelOrder(alice, &orderv1.CancelOrderRequest{Id: id}); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := stream.Recv(); err != nil || last.GetStatus() != orderv1.OrderStatus_ORDER_STATUS_CANCELLED {
+		t.Fatalf("last watched state = %v, %v", last, err)
+	}
+	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
+		t.Fatalf("watch after a terminal status = %v, want EOF", err)
+	}
+}
+
+func TestGRPCOrderScopes(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	s := newOrderGRPC(t, auth)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	as := func(scope string, modify ...func(*jwt.Token, *accessTokenClaims)) context.Context {
+		return bearer(ctx, signTestAccessToken(t, key, scope, modify...))
+	}
+	id := s.place(t, as(customerScopes))
+	for _, tc := range []struct {
+		name  string
+		scope string
+		call  func(context.Context) error
+	}{
+		{"GetOrder", "orders.read", func(ctx context.Context) error {
+			_, err := s.orders.GetOrder(ctx, &orderv1.GetOrderRequest{Id: id})
+			return err
+		}},
+		{"ListOrders", "orders.read", func(ctx context.Context) error {
+			_, err := s.orders.ListOrders(ctx, &orderv1.ListOrdersRequest{})
+			return err
+		}},
+		{"WatchOrder", "orders.read", func(ctx context.Context) error {
+			_, err := s.watchFirst(ctx, id)
+			return err
+		}},
+		{"CreateOrder", "orders.write", func(ctx context.Context) error {
+			_, err := s.orders.CreateOrder(ctx, &orderv1.CreateOrderRequest{Order: &orderv1.Order{Lines: []*orderv1.OrderLine{{Sku: "SHIRT", Quantity: 1}}}})
+			return err
+		}},
+		{"PayOrder", "orders.write", func(ctx context.Context) error {
+			_, err := s.orders.PayOrder(ctx, &orderv1.PayOrderRequest{Id: id})
+			return err
+		}},
+		{"CancelOrder", "orders.write", func(ctx context.Context) error {
+			_, err := s.orders.CancelOrder(ctx, &orderv1.CancelOrderRequest{Id: id})
+			return err
+		}},
+		{"GetInventoryItem", "inventory.read", func(ctx context.Context) error {
+			_, err := s.inventory.GetInventoryItem(ctx, &orderv1.GetInventoryItemRequest{Sku: "SHIRT"})
+			return err
+		}},
+		{"ListInventoryItems", "inventory.read", func(ctx context.Context) error {
+			_, err := s.inventory.ListInventoryItems(ctx, &orderv1.ListInventoryItemsRequest{})
+			return err
+		}},
+		{"AdjustStock", "inventory.write", func(ctx context.Context) error {
+			_, err := s.inventory.AdjustStock(ctx, &orderv1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000})
+			return err
+		}},
+	} {
+		for _, check := range []struct {
+			name string
+			ctx  context.Context
+			want codes.Code
+		}{
+			{"no token", ctx, codes.Unauthenticated},
+			// RFC 9068 requires sub: a token without one is invalid.
+			{"no subject", as(adminScopes, withSubject("")), codes.Unauthenticated},
+			{"insufficient scope", as(allScopesBut(tc.scope)), codes.PermissionDenied},
+		} {
+			if err := tc.call(check.ctx); status.Code(err) != check.want {
+				t.Errorf("%s with %s = %v, want %s", tc.name, check.name, err, check.want)
+			}
+		}
+	}
+	// The required scope alone is enough.
+	if _, err := s.watchFirst(as("orders.read"), id); err != nil {
+		t.Fatalf("WatchOrder with orders.read = %v", err)
+	}
+}
+
+// Without OAuth2 every call, streams included, runs as service.LocalCaller.
+func TestGRPCOrderLocalCaller(t *testing.T) {
+	s := newOrderGRPC(t, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	id := s.place(t, ctx)
+	if got, err := s.orders.GetOrder(ctx, &orderv1.GetOrderRequest{Id: id}); err != nil || got.GetCustomerId() != service.LocalCaller.Subject {
+		t.Fatalf("get = %v, %v", got, err)
+	}
+	if got, err := s.watchFirst(ctx, id); err != nil || got.GetId() != id {
+		t.Fatalf("watch = %v, %v", got, err)
 	}
 }

@@ -1,0 +1,25 @@
+package server
+
+import (
+	"context"
+	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/service"
+)
+
+func TestLocalCaller(t *testing.T) {
+	var got service.Caller
+	var found bool
+	handler := func(ctx context.Context, _ any) (any, error) {
+		got, found = service.CallerFromContext(ctx)
+		return nil, nil
+	}
+	// Without OAuth2 every request runs as the local customer.
+	if _, err := localCaller(nil)(handler)(t.Context(), nil); err != nil || !found || got.Subject != service.LocalCaller.Subject {
+		t.Fatalf("without OAuth2: caller = %+v (found %v), %v", got, found, err)
+	}
+	// With OAuth2 the authorizer sets the caller; localCaller adds none.
+	if _, err := localCaller(&OAuth2Authorizer{})(handler)(t.Context(), nil); err != nil || found {
+		t.Fatalf("with OAuth2: caller = %+v (found %v), %v", got, found, err)
+	}
+}

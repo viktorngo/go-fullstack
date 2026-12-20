@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/observability"
@@ -16,9 +17,11 @@ import (
 )
 
 // NewGRPCServer new a gRPC server.
-func NewGRPCServer(c *conf.Server, todo *service.TodoService, auth *OAuth2Authorizer) *grpc.Server {
+func NewGRPCServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer) *grpc.Server {
 	srv := newGRPCServer(c, auth)
 	v1.RegisterTodoServiceServer(srv, todo)
+	orderv1.RegisterOrderServiceServer(srv, orders)
+	orderv1.RegisterInventoryServiceServer(srv, inventory)
 	return srv
 }
 
@@ -26,9 +29,9 @@ func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *grpc.Server {
 	traceMiddleware := tracing.Server()
 	recoverMiddleware := recovery.Recovery()
 	opts := []grpc.ServerOption{
-		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware),
+		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware, localCaller(auth)),
 		grpc.StreamInterceptor(grpcStreamInterceptor(middleware.Chain(
-			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware, auth.middleware,
+			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware, auth.middleware, localCaller(auth),
 		))),
 	}
 	settings := c.GetGrpc()

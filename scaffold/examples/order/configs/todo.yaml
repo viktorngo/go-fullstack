@@ -3,3 +3,9 @@ data:
     driver: mysql
     source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=Local&charset=utf8mb4}
     auto_migrate: false
+  # REST and gRPC signal the order fulfillment workflow (pay, cancel); the
+  # worker reads the same keys from worker.yaml.
+  temporal:
+    host_port: ${TEMPORAL_HOST_PORT:127.0.0.1:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+    payment_timeout: ${ORDER_PAYMENT_TIMEOUT:900s}

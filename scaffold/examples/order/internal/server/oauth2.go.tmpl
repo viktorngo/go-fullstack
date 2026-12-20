@@ -19,7 +19,9 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/golang-jwt/jwt/v5"
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	"github.com/viktorngo/go-fullstack/internal/service"
 	health "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -147,15 +149,20 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 		if !strings.EqualFold(tokenType, "at+jwt") && !strings.EqualFold(tokenType, "application/at+jwt") {
 			return nil, invalidToken()
 		}
+		// RFC 9068 requires sub; it is the customer the request runs for.
+		if strings.TrimSpace(claims.Subject) == "" {
+			return nil, invalidToken()
+		}
+		scopes := strings.Split(claims.Scope, " ")
 		scope := requiredOAuth2Scope(operation)
-		if scope == "" || !slices.Contains(strings.Split(claims.Scope, " "), scope) {
+		if scope == "" || !slices.Contains(scopes, scope) {
 			challenge := `Bearer error="insufficient_scope"`
 			if scope != "" {
 				challenge += fmt.Sprintf(", scope=%q", scope)
 			}
 			return nil, bearerError(tr, challenge, kratoserrors.Forbidden("INSUFFICIENT_SCOPE", "Access token lacks the required scope"))
 		}
-		return next(ctx, req)
+		return next(service.NewCallerContext(ctx, service.Caller{Subject: claims.Subject, Scopes: scopes}), req)
 	}
 }
 
@@ -166,6 +173,14 @@ func requiredOAuth2Scope(operation string) string {
 	case v1.TodoService_CreateTodo_FullMethodName, v1.TodoService_UpdateTodo_FullMethodName,
 		v1.TodoService_DeleteTodo_FullMethodName, v1.TodoService_SyncTodos_FullMethodName:
 		return "todo.write"
+	case orderv1.OrderService_GetOrder_FullMethodName, orderv1.OrderService_ListOrders_FullMethodName, orderv1.OrderService_WatchOrder_FullMethodName:
+		return "orders.read"
+	case orderv1.OrderService_CreateOrder_FullMethodName, orderv1.OrderService_CancelOrder_FullMethodName, orderv1.OrderService_PayOrder_FullMethodName:
+		return "orders.write"
+	case orderv1.InventoryService_GetInventoryItem_FullMethodName, orderv1.InventoryService_ListInventoryItems_FullMethodName:
+		return "inventory.read"
+	case orderv1.InventoryService_AdjustStock_FullMethodName:
+		return "inventory.write"
 	default:
 		return ""
 	}
