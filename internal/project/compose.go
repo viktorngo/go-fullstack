@@ -87,7 +87,17 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		}
 	}
 	hasWorker := slices.Contains(names, "worker")
-	if hasWorker {
+	// usesTemporal reports whether a mode builds a Temporal client. In the
+	// skeleton only the worker does, and the consumer alongside one. In the
+	// example every mode with a database does: REST and gRPC signal the
+	// order fulfillment workflow.
+	usesTemporal := func(name string) bool {
+		if !skeleton {
+			return usesDatabase(name)
+		}
+		return name == "worker" || (name == "consumer" && hasWorker)
+	}
+	if slices.ContainsFunc(names, usesTemporal) {
 		model.Services["temporal"] = template.Services["temporal"]
 	}
 
@@ -138,11 +148,8 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 			if !skeleton {
 				deps["kafka-topics"] = serviceDependency{Condition: "service_completed_successfully"}
 			}
-			if hasWorker {
-				deps["temporal"] = healthy
-				env["KRATOS_TEMPORAL_HOST_PORT"] = template.AppEnv["KRATOS_TEMPORAL_HOST_PORT"]
-			}
-		case "worker":
+		}
+		if usesTemporal(name) {
 			deps["temporal"] = healthy
 			env["KRATOS_TEMPORAL_HOST_PORT"] = template.AppEnv["KRATOS_TEMPORAL_HOST_PORT"]
 		}

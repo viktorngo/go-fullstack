@@ -19,11 +19,11 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
 		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
-		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest"}},
-		{"gRPC", []string{"grpc"}, []string{"grpc", "migrate", "mysql"}},
-		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "migrate", "mysql"}},
+		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest", "temporal"}},
+		{"gRPC", []string{"grpc"}, []string{"grpc", "migrate", "mysql", "temporal"}},
+		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "migrate", "mysql", "temporal"}},
 		{"worker", []string{"worker"}, []string{"migrate", "mysql", "temporal", "worker"}},
-		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "migrate", "mysql", "rest"}},
+		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "migrate", "mysql", "rest", "temporal"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := readComposeModel(t, tc.modes)
@@ -56,6 +56,59 @@ func TestRenderComposeOrdersDatabaseStartup(t *testing.T) {
 		if dependency["condition"] != test.condition {
 			t.Errorf("%s depends_on %s = %v, want %s", test.service, test.dependency, dependency, test.condition)
 		}
+	}
+}
+
+// TestComposeTemporalByExample checks every mode that builds a Temporal
+// client reaches the temporal service: in the order example REST and gRPC
+// signal the fulfillment workflow, so they need it even without a worker,
+// while the skeleton keeps Temporal to the worker and its consumer.
+func TestComposeTemporalByExample(t *testing.T) {
+	for _, tc := range []struct {
+		example string
+		modes   []string
+		want    []string // modes that depend on temporal
+	}{
+		{exampleOrder, []string{"rest"}, []string{"rest"}},
+		{exampleOrder, []string{"grpc", "frontend"}, []string{"grpc"}},
+		{exampleOrder, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "grpc", "rest", "worker"}},
+		{exampleNone, []string{"rest", "grpc", "consumer"}, nil},
+		{exampleNone, []string{"rest", "grpc", "consumer", "worker"}, []string{"consumer", "worker"}},
+	} {
+		t.Run(tc.example+" "+strings.Join(tc.modes, ","), func(t *testing.T) {
+			data, err := renderComposeFor(tc.modes, true, tc.example, "example.com/acme/shop")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var model composeModel
+			if err := yaml.Unmarshal(data, &model); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := model.Services["temporal"]; ok != (len(tc.want) != 0) {
+				t.Errorf("temporal service present = %v, want %v", ok, len(tc.want) != 0)
+			}
+			var got []string
+			for _, mode := range tc.modes {
+				service := model.Services[mode]
+				deps, _ := service["depends_on"].(map[string]any)
+				env, _ := service["environment"].(map[string]any)
+				dependency, _ := deps["temporal"].(map[string]any)
+				_, hasEnv := env["KRATOS_TEMPORAL_HOST_PORT"]
+				if (dependency != nil) != hasEnv {
+					t.Errorf("%s: temporal dependency %v but KRATOS_TEMPORAL_HOST_PORT present = %v", mode, dependency, hasEnv)
+				}
+				if dependency != nil {
+					if dependency["condition"] != "service_healthy" || env["KRATOS_TEMPORAL_HOST_PORT"] != "temporal:7233" {
+						t.Errorf("%s: temporal dependency %v, host %v", mode, dependency, env["KRATOS_TEMPORAL_HOST_PORT"])
+					}
+					got = append(got, mode)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("modes on temporal = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
