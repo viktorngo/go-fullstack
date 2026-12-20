@@ -1,5 +1,5 @@
 {
-  "name": "todo-frontend",
+  "name": "order-frontend",
   "private": true,
   "type": "module",
   "scripts": { "build": "tsc && vite build" },
