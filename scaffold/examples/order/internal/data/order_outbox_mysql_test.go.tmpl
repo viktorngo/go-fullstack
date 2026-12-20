@@ -1,0 +1,78 @@
+package data
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/data/ent"
+
+	"github.com/google/uuid"
+)
+
+func TestMySQLOrderOutboxReplicasSkipLocked(t *testing.T) {
+	d := newMySQLTestData(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if count, err := d.db.Outbox.Query().Count(ctx); err != nil || count != 0 {
+		t.Fatalf("test requires an empty outbox, found %d rows, error %v", count, err)
+	}
+	a, b := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	enqueueOrderEvents(t, d, a, biz.OrderEventPlaced, biz.OrderEventReserved)
+	enqueueOrderEvents(t, d, b, biz.OrderEventPlaced)
+
+	logger := slog.New(slog.DiscardHandler)
+	inFlight := make(chan *ent.Outbox, 1)
+	release := make(chan struct{})
+	first := &OrderOutboxRelay{
+		data: d, logger: logger,
+		publish: func(ctx context.Context, row *ent.Outbox) error {
+			inFlight <- row
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}
+	finished := make(chan error, 1)
+	go func() {
+		_, err := first.deliverOne(ctx)
+		finished <- err
+	}()
+	defer func() {
+		close(release)
+		if err := <-finished; err != nil {
+			t.Errorf("first relay: %v", err)
+		}
+	}()
+	select {
+	case firstRow := <-inFlight:
+		if firstRow.AggregateID != a {
+			t.Fatalf("first relay got order %s, want %s", firstRow.AggregateID, a)
+		}
+	case <-ctx.Done():
+		t.Fatal("first relay did not pick a row")
+	}
+	var secondRow *ent.Outbox
+	second := &OrderOutboxRelay{
+		data: d, logger: logger,
+		publish: func(_ context.Context, row *ent.Outbox) error {
+			secondRow = row
+			return nil
+		},
+	}
+	// A's second event waits behind its locked first event; B is independent.
+	if worked, err := second.deliverOne(ctx); err != nil || !worked {
+		t.Fatalf("second relay was blocked by the first: worked %v, error %v", worked, err)
+	}
+	if secondRow == nil || secondRow.AggregateID != b {
+		t.Fatalf("second relay got %+v, want independent order %s", secondRow, b)
+	}
+	if worked, err := second.deliverOne(ctx); err != nil || worked {
+		t.Fatalf("second relay delivered A's later event while the first is locked: worked %v, error %v", worked, err)
+	}
+}

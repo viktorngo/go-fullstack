@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/viktorngo/go-fullstack/internal/data/ent"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/outbox"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
@@ -19,18 +20,27 @@ var oldestPendingAge, _ = outboxMeter.Float64ObservableGauge("todo.outbox.oldest
 	metric.WithDescription("Age of the oldest persisted Todo outbox event still awaiting delivery"),
 	metric.WithUnit("s"))
 
+var oldestPendingOrderEventAge, _ = outboxMeter.Float64ObservableGauge("order.outbox.oldest.pending.age",
+	metric.WithDescription("Age of the oldest persisted order outbox event still awaiting delivery"),
+	metric.WithUnit("s"))
+
 func registerOutboxMetrics(db *ent.Client, logger *slog.Logger) func() {
 	registration, err := outboxMeter.RegisterCallback(func(ctx context.Context, observer metric.Observer) error {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		age, err := oldestOutboxAge(ctx, db, time.Now())
-		if err != nil {
+		now := time.Now()
+		if age, err := oldestOutboxAge(ctx, db, now); err != nil {
 			logger.WarnContext(ctx, "could not measure oldest outbox event", "err", err)
-			return nil
+		} else {
+			observer.ObserveFloat64(oldestPendingAge, age.Seconds())
 		}
-		observer.ObserveFloat64(oldestPendingAge, age.Seconds())
+		if age, err := oldestOrderOutboxAge(ctx, db, now); err != nil {
+			logger.WarnContext(ctx, "could not measure oldest order outbox event", "err", err)
+		} else {
+			observer.ObserveFloat64(oldestPendingOrderEventAge, age.Seconds())
+		}
 		return nil
-	}, oldestPendingAge)
+	}, oldestPendingAge, oldestPendingOrderEventAge)
 	if err != nil {
 		logger.Warn("could not register outbox age metric", "err", err)
 		return func() {}
@@ -48,9 +58,25 @@ func oldestOutboxAge(ctx context.Context, db *ent.Client, now time.Time) (time.D
 	if err != nil || len(ids) == 0 {
 		return 0, err
 	}
-	id, err := uuid.Parse(ids[0])
+	return eventIDAge(ids[0], now)
+}
+
+// oldestOrderOutboxAge returns the age of the oldest row of the order outbox,
+// or zero when it is empty.
+func oldestOrderOutboxAge(ctx context.Context, db *ent.Client, now time.Time) (time.Duration, error) {
+	// The indexed UUIDv7 preserves enqueue time when retries change available_at.
+	ids, err := db.Outbox.Query().Order(outbox.ByEventID()).Limit(1).Select(outbox.FieldEventID).Strings(ctx)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	return eventIDAge(ids[0], now)
+}
+
+// eventIDAge returns how long ago the UUIDv7 event id was generated.
+func eventIDAge(eventID string, now time.Time) (time.Duration, error) {
+	id, err := uuid.Parse(eventID)
 	if err != nil || id.Version() != 7 {
-		return 0, fmt.Errorf("oldest outbox event ID %q is not a UUIDv7", ids[0])
+		return 0, fmt.Errorf("oldest outbox event ID %q is not a UUIDv7", eventID)
 	}
 	sec, nsec := id.Time().UnixTime()
 	return max(0, now.Sub(time.Unix(sec, nsec))), nil

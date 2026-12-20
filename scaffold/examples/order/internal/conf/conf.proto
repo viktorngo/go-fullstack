@@ -70,6 +70,9 @@ message Data {
     repeated string brokers = 1;
     // Topic receiving todo change events.
     string todo_events_topic = 2;
+    // Topic the order outbox relay delivers order.v1.OrderEvent records to,
+    // keyed by order id.
+    string order_events_topic = 3;
   }
   // Temporal configures the client used to start workflows.
   message Temporal {

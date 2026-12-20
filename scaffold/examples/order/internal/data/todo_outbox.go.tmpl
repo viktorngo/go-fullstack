@@ -19,12 +19,6 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-const (
-	outboxPollInterval = 250 * time.Millisecond
-	outboxRetryDelay   = 2 * time.Second
-	outboxClaimTimeout = 8 * time.Second
-)
-
 // TodoOutboxRelay runs in worker mode. A row stays in MySQL until Kafka
 // acknowledges it. A crash between acknowledgement and commit can replay the
 // same event ID.

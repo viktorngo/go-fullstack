@@ -65,7 +65,8 @@ var catalog = []component{
 	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
 		"configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
-		"internal/data/todo_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
+		"internal/data/todo_outbox_mysql_test.go", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",
+		"internal/data/order_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/server/kafka.go",
 		"internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
