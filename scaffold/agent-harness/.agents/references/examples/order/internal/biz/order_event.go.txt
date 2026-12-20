@@ -1,0 +1,113 @@
+package biz
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// OrderFulfillmentWorkflowName is the registered name of the fulfillment
+// workflow. The starter (data) starts it by this name and the worker
+// (server) registers it under the same name, so neither side imports the
+// other.
+const OrderFulfillmentWorkflowName = "OrderFulfillment"
+
+// Signal names of the fulfillment workflow. The signaler (data) sends them
+// and the workflow (service) receives them.
+const (
+	// OrderPaymentReceivedSignal tells the workflow the order is PAID.
+	OrderPaymentReceivedSignal = "payment-received"
+	// OrderCancelledSignal tells the workflow the customer cancelled the
+	// order.
+	OrderCancelledSignal = "cancelled"
+)
+
+// OrderEventType is the kind of change an OrderEvent describes. Values match
+// the api enum order.v1.OrderEventType.
+type OrderEventType int32
+
+const (
+	// OrderEventUnspecified is the zero value; it is never published.
+	OrderEventUnspecified OrderEventType = 0
+	// OrderEventPlaced is published when an order is created (PENDING).
+	OrderEventPlaced OrderEventType = 1
+	// OrderEventReserved is published when an order becomes RESERVED.
+	OrderEventReserved OrderEventType = 2
+	// OrderEventPaid is published when an order becomes PAID.
+	OrderEventPaid OrderEventType = 3
+	// OrderEventFulfilled is published when an order becomes FULFILLED.
+	OrderEventFulfilled OrderEventType = 4
+	// OrderEventCancelled is published when an order becomes CANCELLED.
+	OrderEventCancelled OrderEventType = 5
+)
+
+// orderEventTypes maps the status an order moves to onto its event.
+var orderEventTypes = map[OrderStatus]OrderEventType{
+	OrderStatusPending:   OrderEventPlaced,
+	OrderStatusReserved:  OrderEventReserved,
+	OrderStatusPaid:      OrderEventPaid,
+	OrderStatusFulfilled: OrderEventFulfilled,
+	OrderStatusCancelled: OrderEventCancelled,
+}
+
+// OrderEvent is a change that happened to an order.
+type OrderEvent struct {
+	Type       OrderEventType
+	OrderID    uuid.UUID
+	Status     OrderStatus
+	OccurredAt time.Time
+}
+
+// OrderEventPublisher records an order event for durable delivery. It must be
+// called with the ctx of the transaction that changes the order, so the
+// event commits or rolls back with the change (outbox).
+type OrderEventPublisher interface {
+	PublishOrderEvent(context.Context, *OrderEvent) error
+}
+
+// OrderWorkflowStarter starts the fulfillment workflow of an order.
+// Implementations use the order ID as the workflow ID, so starting the same
+// order twice (a re-delivered event) is a no-op.
+type OrderWorkflowStarter interface {
+	StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error
+}
+
+// OrderWorkflowSignaler signals the fulfillment workflow of an order.
+// Implementations return nil when the workflow is not running (never
+// started, or already finished).
+type OrderWorkflowSignaler interface {
+	SignalPaymentReceived(ctx context.Context, orderID uuid.UUID) error
+	SignalOrderCancelled(ctx context.Context, orderID uuid.UUID) error
+}
+
+// OrderEventUsecase reacts to order events (consumer side).
+type OrderEventUsecase struct {
+	starter OrderWorkflowStarter
+	log     *slog.Logger
+}
+
+// NewOrderEventUsecase creates an OrderEventUsecase.
+func NewOrderEventUsecase(starter OrderWorkflowStarter, logger *slog.Logger) *OrderEventUsecase {
+	return &OrderEventUsecase{starter: starter, log: logger}
+}
+
+// HandleOrderEvent starts the fulfillment workflow of a PLACED order. The
+// other event types serve WatchOrder and outside subscribers and are ignored
+// here. Delivery is at least once; starting is idempotent per order.
+func (uc *OrderEventUsecase) HandleOrderEvent(ctx context.Context, event *OrderEvent) error {
+	if event == nil || event.OrderID == uuid.Nil {
+		return ErrOrderInvalidArgument
+	}
+	switch event.Type {
+	case OrderEventPlaced:
+		return uc.starter.StartOrderFulfillment(ctx, event.OrderID)
+	case OrderEventReserved, OrderEventPaid, OrderEventFulfilled, OrderEventCancelled:
+		return nil
+	default:
+		uc.log.WarnContext(ctx, "ignoring order event with unknown type",
+			"type", event.Type, "order_id", event.OrderID)
+		return nil
+	}
+}

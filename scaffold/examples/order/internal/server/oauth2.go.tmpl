@@ -20,7 +20,6 @@ import (
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/golang-jwt/jwt/v5"
 	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
 	"github.com/viktorngo/go-fullstack/internal/service"
 	health "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -168,11 +167,6 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 
 func requiredOAuth2Scope(operation string) string {
 	switch operation {
-	case v1.TodoService_GetTodo_FullMethodName, v1.TodoService_ListTodos_FullMethodName, v1.TodoService_WatchTodos_FullMethodName:
-		return "todo.read"
-	case v1.TodoService_CreateTodo_FullMethodName, v1.TodoService_UpdateTodo_FullMethodName,
-		v1.TodoService_DeleteTodo_FullMethodName, v1.TodoService_SyncTodos_FullMethodName:
-		return "todo.write"
 	case orderv1.OrderService_GetOrder_FullMethodName, orderv1.OrderService_ListOrders_FullMethodName, orderv1.OrderService_WatchOrder_FullMethodName:
 		return "orders.read"
 	case orderv1.OrderService_CreateOrder_FullMethodName, orderv1.OrderService_CancelOrder_FullMethodName, orderv1.OrderService_PayOrder_FullMethodName:

@@ -24,9 +24,6 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewConfiguredTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
-	todoService := service.NewTodoService(todoUsecase)
 	orderRepo := data.NewOrderRepo(dataData)
 	inventoryRepo := data.NewInventoryRepo(dataData)
 	transaction := data.NewTransaction(dataData)
@@ -47,7 +44,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 		cleanup()
 		return nil, nil, err
 	}
-	httpServer := server.NewHTTPServer(confServer, todoService, orderService, inventoryService, oAuth2Authorizer)
+	httpServer := server.NewHTTPServer(confServer, orderService, inventoryService, oAuth2Authorizer)
 	app := newRESTApp(confServer, logger, appFactory, dataData, httpServer)
 	return app, func() {
 		cleanup3()

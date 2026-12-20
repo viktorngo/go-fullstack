@@ -22,10 +22,6 @@ type Tx struct {
 	Outbox *OutboxClient
 	// StockReservation is the client for interacting with the StockReservation builders.
 	StockReservation *StockReservationClient
-	// Todo is the client for interacting with the Todo builders.
-	Todo *TodoClient
-	// TodoOutbox is the client for interacting with the TodoOutbox builders.
-	TodoOutbox *TodoOutboxClient
 
 	// lazily loaded.
 	client     *Client
@@ -162,8 +158,6 @@ func (tx *Tx) init() {
 	tx.OrderLine = NewOrderLineClient(tx.config)
 	tx.Outbox = NewOutboxClient(tx.config)
 	tx.StockReservation = NewStockReservationClient(tx.config)
-	tx.Todo = NewTodoClient(tx.config)
-	tx.TodoOutbox = NewTodoOutboxClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

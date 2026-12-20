@@ -18,17 +18,14 @@ import (
 func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*kratos.App, func(), error) {
 	panic(wire.Build(
 		data.NewData,
-		data.NewTodoRepo,
 		data.NewTemporalClient,
 		data.NewOrderRepo,
 		data.NewInventoryRepo,
 		data.NewTransaction,
 		data.NewOrderEventPublisher,
 		data.NewOrderWorkflowSignaler,
-		biz.NewTodoReminderUsecase,
 		biz.NewOrderUsecase,
 		biz.NewInventoryUsecase,
-		service.NewTodoActivities,
 		service.NewOrderActivities,
 		server.NewTemporalServer,
 		newWorkerApp,

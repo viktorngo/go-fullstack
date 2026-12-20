@@ -3,7 +3,7 @@
 // Package tools keeps the root go.mod complete. That go.mod (and go.sum) is
 // the dependency set every generated project starts from: the root main.go
 // embeds it and passes it to internal/project as project.Pins. The project
-// code lives in scaffold/base and the Todo example in scaffold/examples/order,
+// code lives in scaffold/base and the order example in scaffold/examples/order,
 // both as .tmpl files the go tool does not see, so every non-standard package
 // that code imports (tagged end-to-end tests included) is listed here to keep
 // `go mod tidy` from dropping or demoting its module. Regenerate the list when

@@ -1,0 +1,208 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/your-module/api/order/v1;v1";
+
+// OrderService places and tracks customer orders. An order moves through the
+// lifecycle in OrderStatus; only the server changes the status, through the
+// RPCs below and the fulfillment workflow.
+service OrderService {
+  // CreateOrder places an order for the caller. The client sends only the sku
+  // and quantity of each line; the server takes customer_id from the token,
+  // freezes each line's unit_price from the inventory catalog, computes total
+  // and returns the order in ORDER_STATUS_PENDING.
+  // Returns INVALID_ARGUMENT if the request fails validation, or NOT_FOUND
+  // (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
+  rpc CreateOrder (CreateOrderRequest) returns (Order) {
+    option (google.api.http) = {
+      post: "/v1/orders/create"
+      body: "order"
+    };
+  }
+
+  // ListOrders returns a page of orders, optionally filtered and ordered.
+  // A customer sees only their own orders. Use next_page_token from OrderSet
+  // to retrieve subsequent pages.
+  // Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+  rpc ListOrders (ListOrdersRequest) returns (OrderSet) {
+    option (google.api.http) = {
+      get: "/v1/orders/list"
+    };
+  }
+
+  // CancelOrder cancels an order on behalf of its customer with
+  // CANCEL_REASON_CUSTOMER. Only an order in ORDER_STATUS_PENDING or
+  // ORDER_STATUS_RESERVED can be cancelled; reserved stock is released.
+  // Returns NOT_FOUND if the order does not exist or belongs to another
+  // customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+  rpc CancelOrder (CancelOrderRequest) returns (Order) {
+    option (google.api.http) = {
+      post: "/v1/orders/{id}/cancel"
+      body: "*"
+    };
+  }
+
+  // PayOrder confirms the payment of an order in ORDER_STATUS_RESERVED and
+  // moves it to ORDER_STATUS_PAID. It simulates a payment confirmation; there
+  // is no payment gateway.
+  // Returns NOT_FOUND if the order does not exist or belongs to another
+  // customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+  rpc PayOrder (PayOrderRequest) returns (Order) {
+    option (google.api.http) = {
+      post: "/v1/orders/{id}/pay"
+      body: "*"
+    };
+  }
+
+  // WatchOrder streams the order each time its status changes, starting with
+  // the current state, and ends once the order reaches ORDER_STATUS_FULFILLED
+  // or ORDER_STATUS_CANCELLED. gRPC only: it has no HTTP binding, and HTTP
+  // clients poll GetOrder instead.
+  // Returns NOT_FOUND if the order does not exist or belongs to another
+  // customer.
+  rpc WatchOrder (WatchOrderRequest) returns (stream Order);
+
+  // GetOrder returns a single order by its id.
+  // Returns NOT_FOUND if the order does not exist or belongs to another
+  // customer.
+  // Keep this GET route after static collection routes for first-match routers.
+  rpc GetOrder (GetOrderRequest) returns (Order) {
+    option (google.api.http) = {
+      get: "/v1/orders/{id}"
+    };
+  }
+}
+
+// OrderStatus is the lifecycle state of an order:
+//
+//   PENDING -> RESERVED -> PAID -> FULFILLED
+//   PENDING or RESERVED -> CANCELLED
+enum OrderStatus {
+  // Default value. Never returned by the server.
+  ORDER_STATUS_UNSPECIFIED = 0;
+  // The order is placed; its stock is not reserved yet.
+  ORDER_STATUS_PENDING = 1;
+  // The stock of every line is reserved; the order waits for payment.
+  ORDER_STATUS_RESERVED = 2;
+  // The payment is confirmed.
+  ORDER_STATUS_PAID = 3;
+  // The order is fulfilled. Terminal.
+  ORDER_STATUS_FULFILLED = 4;
+  // The order is cancelled; cancel_reason says why. Terminal.
+  ORDER_STATUS_CANCELLED = 5;
+}
+
+// CancelReason says why an order was cancelled.
+enum CancelReason {
+  // Default value. Set on every order that is not cancelled.
+  CANCEL_REASON_UNSPECIFIED = 0;
+  // The stock of a line could not be reserved.
+  CANCEL_REASON_OUT_OF_STOCK = 1;
+  // The order was reserved but not paid in time.
+  CANCEL_REASON_PAYMENT_TIMEOUT = 2;
+  // The order stayed pending longer than its time to live.
+  CANCEL_REASON_EXPIRED = 3;
+  // The customer cancelled the order.
+  CANCEL_REASON_CUSTOMER = 4;
+}
+
+// Order is the canonical representation of a customer order. Money fields are
+// int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+message Order {
+  // Application-generated UUIDv7 identifier.
+  string id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The customer who placed the order: the subject of the caller's token.
+  // Never accepted from the client.
+  string customer_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The ordered lines, one per sku.
+  repeated OrderLine lines = 3 [(google.api.field_behavior) = REQUIRED];
+  // Sum of quantity * unit_price over the lines, in VNĐ minor units.
+  int64 total = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Lifecycle state. Changed only by the server.
+  OrderStatus status = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why the order was cancelled. CANCEL_REASON_UNSPECIFIED unless status is
+  // ORDER_STATUS_CANCELLED.
+  CancelReason cancel_reason = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Time at which the order was placed.
+  google.protobuf.Timestamp created_at = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Time at which the order was last modified.
+  google.protobuf.Timestamp updated_at = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Optimistic-locking version, incremented on every change.
+  int64 version = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// OrderLine is one sku of an order.
+message OrderLine {
+  // Stock keeping unit of an InventoryItem.
+  string sku = 1 [(google.api.field_behavior) = REQUIRED];
+  // Number of units ordered. Must be positive.
+  int32 quantity = 2 [(google.api.field_behavior) = REQUIRED];
+  // Price of one unit in VNĐ minor units, frozen from the InventoryItem when
+  // the order is placed.
+  int64 unit_price = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// OrderSet is a paginated collection of orders returned by ListOrders.
+message OrderSet {
+  // The page of orders in the order requested by ListOrdersRequest.order_by.
+  repeated Order orders = 1;
+  // Token used to retrieve the next page via ListOrdersRequest.page_token.
+  // Empty when there are no more results.
+  string next_page_token = 2;
+}
+
+// CreateOrderRequest is the input for OrderService.CreateOrder.
+message CreateOrderRequest {
+  // The order to place. Only lines[].sku and lines[].quantity are read; every
+  // other field is ignored on input and populated by the server.
+  Order order = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// GetOrderRequest is the input for OrderService.GetOrder.
+message GetOrderRequest {
+  // Unique identifier of the order to retrieve.
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// ListOrdersRequest is the input for OrderService.ListOrders.
+message ListOrdersRequest {
+  // Optional. Maximum number of orders to return in a single page.
+  // The server may apply a default and a maximum when unset or out of range.
+  int32 page_size = 1;
+  // Optional. Token from a previous response's next_page_token used to fetch
+  // the next page. Leave empty to request the first page.
+  string page_token = 2;
+  // Optional. The standard list filter.
+  // Supported fields:
+  //    * `status` (i.e. `status=ORDER_STATUS_RESERVED`)
+  string filter = 3;
+  // Optional. A comma-separated list of fields to order by.
+  // Supported fields:
+  //    * `created_at`
+  // Append ` desc` to a field for descending order, e.g. `created_at desc`.
+  // Defaults to ascending order when no direction is supplied.
+  string order_by = 4;
+}
+
+// CancelOrderRequest is the input for OrderService.CancelOrder.
+message CancelOrderRequest {
+  // Unique identifier of the order to cancel.
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// PayOrderRequest is the input for OrderService.PayOrder.
+message PayOrderRequest {
+  // Unique identifier of the order to pay.
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// WatchOrderRequest is the input for OrderService.WatchOrder.
+message WatchOrderRequest {
+  // Unique identifier of the order to watch.
+  string id = 1 [(google.api.field_behavior) = REQUIRED];
+}

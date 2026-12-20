@@ -12,8 +12,8 @@ import (
 
 const overlayTestModule = "example.com/overlay"
 
-// withOverlay layers fake files over the embedded Todo overlay for the duration
-// of a test, so Todo-only sources stay available. Keys are relative to the
+// withOverlay layers fake files over the embedded order overlay for the
+// duration of a test, so example-only sources stay available. Keys are relative to the
 // overlay root.
 func withOverlay(t *testing.T, files map[string]string) {
 	t.Helper()
@@ -159,9 +159,9 @@ func TestOverlayRejectsAmbiguousFiles(t *testing.T) {
 	}
 }
 
-// TestOverlayHasNoScaffoldTokens keeps the service-name tokens out of the Todo
-// overlay. render replaces them in every file, so a literal token in a Todo
-// doc or example would be rewritten silently.
+// TestOverlayHasNoScaffoldTokens keeps the service-name tokens out of the
+// order overlay. render replaces them in every file, so a literal token in an
+// example doc or file would be rewritten silently.
 func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -173,7 +173,7 @@ func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 		}
 		for _, token := range []string{"{{SERVICE_NAME}}", "{{ENV_PREFIX}}"} {
 			if bytes.Contains(data, []byte(token)) {
-				t.Errorf("%s contains %s: render replaces this token in every generated file, so the Todo overlay must not use it; write the Todo name instead", name, token)
+				t.Errorf("%s contains %s: render replaces this token in every generated file, so the order overlay must not use it; write the order name instead", name, token)
 			}
 		}
 		return nil
@@ -181,19 +181,6 @@ func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-}
-
-// overlayDormant lists overlay files no component selects. They are the
-// Todo end-to-end suites and probes behind the dormant demo entry points
-// (README "Dormant demo entry points"); they stay in the overlay until those
-// demos run against a materialized Todo project.
-var overlayDormant = []string{
-	"cmd/server/keycloak_e2e_test.go",
-	"deploy/kubernetes/rollout_grpc.go",
-	"deploy/kubernetes/rollout_grpc_test.go",
-	"internal/observability/compose_failures_test.go",
-	"internal/observability/compose_stream_test.go",
-	"internal/observability/compose_test.go",
 }
 
 // overlayRegenerated lists overlay files that are selected only indirectly:
@@ -209,15 +196,11 @@ var overlayRegenerated = []string{
 	"api/order/v1/order_event.pb.go",
 	"api/order/v1/order_grpc.pb.go",
 	"api/order/v1/order_http.pb.go",
-	"api/todo/v1/error_reason.pb.go",
-	"api/todo/v1/todo.pb.go",
-	"api/todo/v1/todo_grpc.pb.go",
-	"api/todo/v1/todo_http.pb.go",
 	"internal/openapi/openapi.yaml",
 }
 
 // TestOverlayFilesAreSelected fails when an overlay file is reachable from no
-// source path, so a Todo file cannot silently stop being rendered. It applies
+// source path, so an example file cannot silently stop being rendered. It applies
 // overlaySource's rule: an overlay file maps to the logical path of a
 // selected source, or lies below one.
 func TestOverlayFilesAreSelected(t *testing.T) {
@@ -226,7 +209,7 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 		names = append(names, c.name)
 	}
 	logical := append(slices.Clone(base), sourcePaths(names, exampleOrder)...)
-	exempt := slices.Concat(overlayDormant, overlayRegenerated)
+	exempt := overlayRegenerated
 	seen := map[string]bool{}
 	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -246,7 +229,7 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 				t.Errorf("%s is listed as unselected but a source path selects it; drop it from the list", plain)
 			}
 		case !selected:
-			t.Errorf("overlay file %s is selected by no component; add its source path to the catalog or list it as dormant", name)
+			t.Errorf("overlay file %s is selected by no component; add its source path to the catalog or delete it", name)
 		}
 		return nil
 	})
@@ -260,8 +243,7 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 	}
 }
 
-// TestOverlayGoIsFormatted keeps every overlay Go file, dormant ones
-// included, valid and gofmt-clean.
+// TestOverlayGoIsFormatted keeps every overlay Go file valid and gofmt-clean.
 func TestOverlayGoIsFormatted(t *testing.T) {
 	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {

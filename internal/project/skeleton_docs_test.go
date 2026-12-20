@@ -132,7 +132,7 @@ func fencedAfter(t *testing.T, doc, file string) string {
 }
 
 // TestSkeletonGuideBufFiles keeps the Buf files the guides ask the reader to
-// copy identical to the ones a todo project ships.
+// copy identical to the ones an order project ships.
 func TestSkeletonGuideBufFiles(t *testing.T) {
 	files, err := render([]string{"buf.gen.yaml", "buf.api.yaml", "buf.lock"}, []string{"rest", "grpc"}, "example.com/documented", exampleOrder)
 	if err != nil {

@@ -24,41 +24,23 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoReminderScheduler, cleanup2, err := data.NewOptionalTodoReminderScheduler(confData, logger)
+	client, cleanup2, err := data.NewTemporalClient(confData, logger)
 	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	todoEventUsecase := biz.NewTodoEventUsecase(todoRepo, todoReminderScheduler, logger)
-	todoEventHandler := service.NewTodoEventHandler(todoEventUsecase)
-	client, cleanup3, err := data.NewTemporalClient(confData, logger)
-	if err != nil {
-		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
 	orderWorkflowStarter := data.NewOrderWorkflowStarter(confData, client)
 	orderEventUsecase := biz.NewOrderEventUsecase(orderWorkflowStarter, logger)
 	orderEventHandler := service.NewOrderEventHandler(orderEventUsecase)
-	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler, orderEventHandler)
-	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	kafkaServer := server.NewKafkaServer(confServer, logger, orderEventHandler)
 	orderOutboxRelay, err := data.NewOrderOutboxRelay(dataData, logger)
 	if err != nil {
-		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer, todoOutboxRelay, orderOutboxRelay)
+	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer, orderOutboxRelay)
 	return app, func() {
-		cleanup3()
 		cleanup2()
 		cleanup()
 	}, nil

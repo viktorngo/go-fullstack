@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "example.com/your-module/api/order/v1;v1";
+
+// InventoryService exposes the stock of each sku. The inventory is also the
+// only product catalog: an order line takes its unit_price from it.
+service InventoryService {
+  // ListInventoryItems returns a page of inventory items, optionally filtered
+  // and ordered. Use next_page_token from InventoryItemSet to retrieve
+  // subsequent pages.
+  // Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+  rpc ListInventoryItems (ListInventoryItemsRequest) returns (InventoryItemSet) {
+    option (google.api.http) = {
+      get: "/v1/inventory-items/list"
+    };
+  }
+
+  // AdjustStock sets the on_hand quantity and unit_price of a sku, creating
+  // the inventory item if it does not exist yet. For staff.
+  // Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
+  // negative or below the reserved quantity, or unit_price is negative.
+  rpc AdjustStock (AdjustStockRequest) returns (InventoryItem) {
+    option (google.api.http) = {
+      post: "/v1/inventory-items/{sku}/adjust"
+      body: "*"
+    };
+  }
+
+  // GetInventoryItem returns a single inventory item by its sku.
+  // Returns NOT_FOUND (INVENTORY_NOT_FOUND) if no item exists with that sku.
+  // Keep this GET route after static collection routes for first-match routers.
+  rpc GetInventoryItem (GetInventoryItemRequest) returns (InventoryItem) {
+    option (google.api.http) = {
+      get: "/v1/inventory-items/{sku}"
+    };
+  }
+}
+
+// InventoryItem is the stock and catalog entry of one sku. Money fields are
+// int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+message InventoryItem {
+  // Stock keeping unit; the identifier of the item.
+  string sku = 1;
+  // Price of one unit in VNĐ minor units. Frozen into an order line when an
+  // order is placed.
+  int64 unit_price = 2;
+  // Units physically in stock.
+  int32 on_hand = 3;
+  // Units held by reservations of open orders.
+  int32 reserved = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Units that can still be reserved: on_hand - reserved.
+  int32 available = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Optimistic-locking version, incremented on every change.
+  int64 version = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// InventoryItemSet is a paginated collection of inventory items returned by
+// ListInventoryItems.
+message InventoryItemSet {
+  // The page of inventory items in the order requested by
+  // ListInventoryItemsRequest.order_by.
+  repeated InventoryItem inventory_items = 1;
+  // Token used to retrieve the next page via
+  // ListInventoryItemsRequest.page_token. Empty when there are no more
+  // results.
+  string next_page_token = 2;
+}
+
+// GetInventoryItemRequest is the input for InventoryService.GetInventoryItem.
+message GetInventoryItemRequest {
+  // Stock keeping unit of the item to retrieve.
+  string sku = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// ListInventoryItemsRequest is the input for
+// InventoryService.ListInventoryItems.
+message ListInventoryItemsRequest {
+  // Optional. Maximum number of items to return in a single page.
+  // The server may apply a default and a maximum when unset or out of range.
+  int32 page_size = 1;
+  // Optional. Token from a previous response's next_page_token used to fetch
+  // the next page. Leave empty to request the first page.
+  string page_token = 2;
+  // Optional. The standard list filter.
+  // Supported fields:
+  //    * `sku` (i.e. `sku:"SHIRT"`)
+  string filter = 3;
+  // Optional. A comma-separated list of fields to order by.
+  // Supported fields:
+  //    * `sku`
+  //    * `on_hand`
+  // Append ` desc` to a field for descending order, e.g. `on_hand desc`.
+  // Defaults to ascending order when no direction is supplied.
+  string order_by = 4;
+}
+
+// AdjustStockRequest is the input for InventoryService.AdjustStock.
+message AdjustStockRequest {
+  // Stock keeping unit of the item to adjust or create.
+  string sku = 1 [(google.api.field_behavior) = REQUIRED];
+  // New number of units in stock. Must not be negative or below the reserved
+  // quantity.
+  int32 on_hand = 2 [(google.api.field_behavior) = REQUIRED];
+  // New price of one unit in VNĐ minor units. Must not be negative. Orders
+  // already placed keep the price they froze.
+  int64 unit_price = 3 [(google.api.field_behavior) = REQUIRED];
+}

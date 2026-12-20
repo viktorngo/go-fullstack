@@ -11,5 +11,5 @@ import (
 )
 
 func newGRPCApp(c *conf.Server, logger *slog.Logger, factory components.AppFactory, d *data.Data, gs *grpc.Server) *kratos.App {
-	return factory(c, logger, components.Health(c, ":8082", data.ConfiguredTodoReadiness(d)), gs)
+	return factory(c, logger, components.Health(c, ":8082", data.OrderReadiness(d)), gs)
 }

@@ -17,8 +17,6 @@ import (
 	"github.com/viktorngo/go-fullstack/internal/data/ent/orderline"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/outbox"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/stockreservation"
-	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
-	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -84,8 +82,6 @@ func checkColumn(t, c string) error {
 			orderline.Table:        orderline.ValidColumn,
 			outbox.Table:           outbox.ValidColumn,
 			stockreservation.Table: stockreservation.ValidColumn,
-			todo.Table:             todo.ValidColumn,
-			todooutbox.Table:       todooutbox.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

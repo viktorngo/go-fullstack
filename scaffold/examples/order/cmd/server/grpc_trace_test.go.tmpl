@@ -5,14 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"entgo.io/ent/dialect"
-	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data"
@@ -34,7 +33,7 @@ func init() {
 	sql.Register(dialect.SQLite, &sqlite.Driver{})
 }
 
-func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
+func TestCreateOrderPropagatesTraceToOutbox(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	propagator := propagation.TraceContext{}
@@ -47,7 +46,7 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 		_ = provider.Shutdown(context.Background())
 	})
 
-	dsn := "file:" + filepath.Join(t.TempDir(), "todo.db") + "?_pragma=foreign_keys(1)"
+	dsn := "file:" + filepath.Join(t.TempDir(), "order.db") + "?_pragma=foreign_keys(1)"
 	d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{
 		Driver: dialect.SQLite, Source: dsn, AutoMigrate: true,
 	}}, slog.New(slog.DiscardHandler))
@@ -55,8 +54,14 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(cleanup)
-	todo := service.NewTodoService(biz.NewTodoUsecase(data.NewTodoRepo(d)))
-	srv := server.NewGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, todo, service.NewOrderService(nil, nil), service.NewInventoryService(nil), nil)
+	tx := data.NewTransaction(d)
+	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
+	if _, err := stock.Adjust(t.Context(), "SHIRT", 1, 150000); err != nil {
+		t.Fatal(err)
+	}
+	orders := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), nil, slog.New(slog.DiscardHandler))
+	c := &conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}
+	srv := server.NewGRPCServer(c, service.NewOrderService(orders, c), service.NewInventoryService(stock), nil)
 	endpoint, err := srv.Endpoint()
 	if err != nil {
 		t.Fatal(err)
@@ -79,27 +84,16 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-	stream, err := v1.NewTodoServiceClient(conn).SyncTodos(metadata.AppendToOutgoingContext(ctx, "traceparent", traceparent))
+	order, err := v1.NewOrderServiceClient(conn).CreateOrder(metadata.AppendToOutgoingContext(ctx, "traceparent", traceparent), &v1.CreateOrderRequest{
+		Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT", Quantity: 1}}},
+	})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := stream.Send(&v1.SyncTodoRequest{Action: "create", Todo: &v1.Todo{Title: "traced Todo"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := stream.CloseSend(); err != nil {
-		t.Fatal(err)
-	}
-	event, err := stream.Recv()
-	if err != nil || event.GetAction() != "created" {
-		t.Fatalf("SyncTodos returned %v, %v; want created event", event, err)
-	}
-	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
-		t.Fatalf("SyncTodos close returned %v, want EOF", err)
+		t.Fatalf("CreateOrder: %v", err)
 	}
 
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != v1.TodoService_SyncTodos_FullMethodName {
-		t.Fatalf("expected one SyncTodos server span, got %v", spans)
+	if len(spans) != 1 || spans[0].Name() != v1.OrderService_CreateOrder_FullMethodName {
+		t.Fatalf("expected one CreateOrder server span, got %v", spans)
 	}
 	span := spans[0]
 	remote := trace.SpanContextFromContext(propagator.Extract(ctx, propagation.MapCarrier{"traceparent": traceparent}))
@@ -113,7 +107,7 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 	}
 	defer db.Close()
 	var rawHeaders []byte
-	if err := db.QueryRowContext(ctx, "SELECT trace_headers FROM todo_outbox WHERE todo_id = ?", event.GetTodo().GetId()).Scan(&rawHeaders); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT trace_headers FROM outbox WHERE aggregate_id = ?", order.GetId()).Scan(&rawHeaders); err != nil {
 		t.Fatal(err)
 	}
 	var headers propagation.MapCarrier
@@ -122,6 +116,6 @@ func TestSyncTodosPropagatesTraceToOutbox(t *testing.T) {
 	}
 	stored := trace.SpanContextFromContext(propagator.Extract(ctx, headers))
 	if stored.TraceID() != remote.TraceID() || stored.SpanID() != span.SpanContext().SpanID() {
-		t.Fatalf("outbox trace headers %v do not point to the SyncTodos server span", headers)
+		t.Fatalf("outbox trace headers %v do not point to the CreateOrder server span", headers)
 	}
 }

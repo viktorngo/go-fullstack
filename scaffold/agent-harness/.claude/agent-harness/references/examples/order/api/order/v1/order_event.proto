@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+import "order/v1/order.proto";
+
+option go_package = "example.com/your-module/api/order/v1;v1";
+
+// OrderEventType is the change an OrderEvent records.
+enum OrderEventType {
+  // Default value. Never published.
+  ORDER_EVENT_TYPE_UNSPECIFIED = 0;
+  // The order was placed (ORDER_STATUS_PENDING). Starts the fulfillment
+  // workflow.
+  ORDER_EVENT_TYPE_PLACED = 1;
+  // The stock of the order was reserved (ORDER_STATUS_RESERVED).
+  ORDER_EVENT_TYPE_RESERVED = 2;
+  // The order was paid (ORDER_STATUS_PAID).
+  ORDER_EVENT_TYPE_PAID = 3;
+  // The order was fulfilled (ORDER_STATUS_FULFILLED).
+  ORDER_EVENT_TYPE_FULFILLED = 4;
+  // The order was cancelled (ORDER_STATUS_CANCELLED).
+  ORDER_EVENT_TYPE_CANCELLED = 5;
+}
+
+// OrderEvent is the Kafka record of one order status change, written to the
+// outbox in the transaction of that change and encoded as binary proto. The
+// record key is order_id, so the events of one order stay ordered.
+message OrderEvent {
+  // The change this event records.
+  OrderEventType type = 1;
+  // Identifier of the order that changed.
+  string order_id = 2;
+  // The order's status after the change.
+  OrderStatus status = 3;
+  // Time at which the change was committed.
+  google.protobuf.Timestamp occurred_at = 4;
+}

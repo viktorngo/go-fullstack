@@ -2,8 +2,8 @@
 
 Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
-This project was created with `--example order`, so it includes the Todo
-resource as reference code for API shape, layering, code generation and
+This project was created with `--example order`, so it includes the Order
+and Inventory resources as reference code for API shape, layering, code generation and
 testing. Replace it with your own domain model. Projects created without
 `--example` start as an empty skeleton.
 
@@ -32,7 +32,7 @@ For a frontend-only project, set `FRONTEND_ORDER_API` to a reachable REST API
 before starting Compose, or run the REST API on the host at port `8000`.
 
 With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
-call `GET /v1/todos/list`. [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
+call `GET /v1/orders/list`. [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
 
 For `cronjob`, see its output with `docker compose logs cronjob`. Run
 `docker compose down` to stop the stack.
@@ -62,13 +62,13 @@ modified and check for conflicts without writing to the project.
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
 | `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL |
-| `grpc` | gRPC on port 9000, contracts in `api/todo/v1/` | MySQL |
-| `consumer` | Kafka Todo events and outbox relay | MySQL, Kafka and topics `todo.events` and `todo.events.dlq` |
-| `worker` | Temporal Todo reminder workflow and activity | MySQL, Temporal |
-| `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
-| `frontend` | Vanilla TypeScript Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
-| `frontend-react` | React Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
-| `frontend-vue` | Vue Todo SPA at http://127.0.0.1:3000 | Todo REST backend |
+| `grpc` | gRPC on port 9000, contracts in `api/order/v1/` | MySQL |
+| `consumer` | Order outbox relay and Kafka order events | MySQL, Kafka and topics `order.events` and `order.events.dlq` |
+| `worker` | Temporal `OrderFulfillment` workflow and its activities | MySQL, Temporal |
+| `cronjob` | Expires stale `PENDING` orders once and exits | MySQL; schedule externally when needed |
+| `frontend` | Vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
+| `frontend-react` | React Order SPA at http://127.0.0.1:3000 | Order REST backend |
+| `frontend-vue` | Vue Order SPA at http://127.0.0.1:3000 | Order REST backend |
 
 ## OAuth2 for REST and gRPC
 
@@ -83,7 +83,7 @@ environment variables before starting REST, gRPC, or Docker Compose.
 | `KRATOS_OAUTH2_ENABLED` | `true` |
 | `KRATOS_OAUTH2_JWKS_URL` | Trusted HTTPS URL of the issuer's public keys (`jwks_uri`) |
 | `KRATOS_OAUTH2_ISSUER` | Exact issuer identifier in the token's `iss` claim |
-| `KRATOS_OAUTH2_AUDIENCE` | Audience issued for this API, for example `todo-api` |
+| `KRATOS_OAUTH2_AUDIENCE` | Audience issued for this API, for example `order-api` |
 | `KRATOS_OAUTH2_SIGNING_ALG` | Expected RS, PS, ES, or EdDSA signature algorithm. Defaults to `RS256` |
 
 The API fetches the JWKS at startup and caches the public keys for local
@@ -96,17 +96,23 @@ or stream starts. Use short-lived access tokens so permission changes take
 effect when the token expires.
 [JWT Profile for OAuth 2.0 Access Tokens (RFC 9068)](https://www.rfc-editor.org/rfc/rfc9068.html#section-4)
 
-| Scope | Todo operations |
+| Scope | Operations |
 | --- | --- |
-| `todo.read` | Get, List, Watch (SSE or gRPC stream) |
-| `todo.write` | Create, Update, Delete, Sync (WebSocket or gRPC stream) |
+| `orders.read` | GetOrder, ListOrders, WatchOrder (gRPC server stream) |
+| `orders.write` | CreateOrder, CancelOrder, PayOrder |
+| `inventory.read` | GetInventoryItem, ListInventoryItems |
+| `inventory.write` | AdjustStock |
+
+A caller sees only its own orders. The `orders.admin` scope lists and
+cancels every customer's orders. With OAuth2 off, every request acts as the
+fixed development customer `local-customer`.
 
 Send an access token from your authorization server. For gRPC, use
 `authorization` request metadata with the same `Bearer` value.
 
 ```sh
 curl -H "Authorization: Bearer $ACCESS_TOKEN" \
-  http://127.0.0.1:8000/v1/todos/list
+  http://127.0.0.1:8000/v1/orders/list
 ```
 
 Missing or invalid tokens return HTTP 401 or gRPC `Unauthenticated`.
@@ -171,7 +177,7 @@ either command sets up the same Git hook.
 
 ## Docker Compose configuration
 
-Todo services use MySQL, the consumer adds Kafka and initializes its topics,
+Order services use MySQL, the consumer adds Kafka and initializes its topics,
 and the worker adds Temporal. The `cronjob` mode runs once per start.
 `go-fullstack add` updates
 `compose.boilerplate.yaml` to match the installed components. Put Compose
@@ -207,11 +213,11 @@ set `ORDER_SWAGGER_ENABLED=true` to enable it or `ORDER_SWAGGER_ENABLED=false` t
 disable it. For direct runs, `KRATOS_SWAGGER_ENABLED=true` or `false` overrides
 the YAML value. Restart REST to apply config changes.
 
-When the consumer is configured, Todo writes enqueue events in MySQL. The consumer relays them to Kafka and invokes the event handler. When Temporal is also configured, the handler starts the `TodoReminder` workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
+When the consumer is configured, every order state change writes an event to the `outbox` table in the same transaction. The consumer relays the events to Kafka and invokes the event handler. When Temporal is also configured, the handler starts the `OrderFulfillment` workflow for an `order.placed` event; the workflow ID is the order ID, so a redelivered event does not start a second workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
 
-Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. Set `KRATOS_TODO_REMINDER_DELAY=1s` on the consumer to exercise the reminder without waiting for the default delay.
+Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. `ORDER_PAYMENT_TIMEOUT` (default `900s`) sets how long the workflow waits for payment before it cancels the order.
 
-## Build and serve the Todo SPA
+## Build and serve the Order SPA
 
 Pick an installed frontend mode. With Node.js 22.18 or later, build it first:
 
@@ -241,16 +247,16 @@ or `--target frontend-vue`. The selected image starts the Go frontend with
 the static bundle already in place.
 
 ```sh
-docker build --target frontend-react -t todo-react .
+docker build --target frontend-react -t order-react .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 todo-react
+  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 order-react
 ```
 
 Use the REST service URL as `FRONTEND_ORDER_API` when it runs on the same
 Docker network. A Docker build without a target uses the project's default mode.
 
-With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewTodoServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `todoServiceListTodos`.
+With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewOrderServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `orderServiceListOrders`.
 
 Run `make lint-arch` to check the layer import rules in `.go-arch-lint.yml`
 with go-arch-lint, and `go test ./internal/archtest/` for the rules the tool

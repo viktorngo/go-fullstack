@@ -20,7 +20,7 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// The mysql-outbox job exists only for the Todo example.
+// The mysql-outbox job exists only for the order example.
 func TestRenderGitLabCI(t *testing.T) {
 	files, err := render(base, []string{"cronjob"}, "example.com/service", exampleOrder)
 	if err != nil {
@@ -248,20 +248,20 @@ func TestAddRejectsFileCollision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := root.MkdirAll("internal/biz", 0755); err != nil {
+	if err := root.MkdirAll("internal/service", 0755); err != nil {
 		t.Fatal(err)
 	}
 	for name, contents := range map[string]string{
-		manifestName:                  string(state),
-		"go.mod":                      "module example.com/team/service\n\ngo 1.27.4\n",
-		"internal/biz/maintenance.go": "package biz\n",
+		manifestName:                        string(state),
+		"go.mod":                            "module example.com/team/service\n\ngo 1.27.4\n",
+		"internal/service/order_cronjob.go": "package service\n",
 	} {
 		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if _, err := addComponents(testPins, root, []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "internal/biz/maintenance.go already exists") {
+	if _, err := addComponents(testPins, root, []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "internal/service/order_cronjob.go already exists") {
 		t.Fatalf("collision error = %v", err)
 	}
 	if _, err := root.Stat("cmd/server/cronjob_mode.go"); !os.IsNotExist(err) {
@@ -606,7 +606,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 	}
 }
 
-// frontend-contract.yml and the generated TypeScript SDK belong to the Todo example.
+// frontend-contract.yml and the generated TypeScript SDK belong to the order example.
 func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
@@ -675,19 +675,19 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 	}
 }
 
-func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
+func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 	cases := []struct {
 		names []string
 		want  []string
 	}{
-		{[]string{"rest"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
+		{[]string{"rest"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
 		// The API tests that span components (apiTests), the example's
 		// ProviderSets and the order API files are the additions to the
 		// legacy lists.
-		{[]string{"grpc"}, []string{"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "cmd/server/grpc_trace_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
-		{[]string{"rest", "consumer", "worker"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go", "internal/data/todo_outbox_mysql_test.go", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go", "internal/data/order_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/service/order_event.go", "internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "configs/worker.yaml", "internal/service/todo_workflow.go", "internal/service/order_workflow.go", "internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/data/todo_reminder.go"}},
+		{[]string{"grpc"}, []string{"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "cmd/server/grpc_trace_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
+		{[]string{"rest", "consumer", "worker"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go", "internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go", "internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "configs/worker.yaml", "internal/service/order_workflow.go", "internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go"}},
 		{[]string{"frontend-react"}, []string{"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/tsconfig.json", "web/frontend-react/src", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml"}},
-		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
+		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
 	}
 	for _, tc := range cases {
 		got, want := slices.Clone(sourcePaths(tc.names, exampleOrder)), slices.Clone(tc.want)
@@ -717,16 +717,16 @@ func TestSourcePathsCronjobByExample(t *testing.T) {
 	}
 }
 
-func TestSourcePathsNoneOmitsTodo(t *testing.T) {
+func TestSourcePathsNoneOmitsOrder(t *testing.T) {
 	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend"}, {"frontend-react"}, {"frontend-vue"}} {
 		for _, name := range sourcePaths(names, "none") {
-			for _, prefix := range []string{"api/todo", "api/order", "internal/biz/todo", "internal/biz/order", "deploy/migrations", "internal/data/ent"} {
+			for _, prefix := range []string{"api/order", "internal/biz/order", "deploy/migrations", "internal/data/ent"} {
 				// The empty ent configuration is part of the skeleton.
 				if strings.HasPrefix(name, prefix) && !slices.Contains(noneSharedFiles, name) {
 					t.Errorf("%q with example none contains %s", names, name)
 				}
 			}
-			if name == "configs/todo.yaml" || isExamplePath(name) {
+			if isExamplePath(name) {
 				t.Errorf("%q with example none contains %s", names, name)
 			}
 		}
@@ -734,8 +734,7 @@ func TestSourcePathsNoneOmitsTodo(t *testing.T) {
 }
 
 // TestIsExamplePath pins which template paths example "none" drops from a
-// component's file list: the Todo files and the Order files that replace
-// them, never a skeleton file.
+// component's file list: the order example's files, never a skeleton file.
 func TestIsExamplePath(t *testing.T) {
 	for name, want := range map[string]bool{
 		"api/order/v1/order.proto":           true,
@@ -743,8 +742,7 @@ func TestIsExamplePath(t *testing.T) {
 		"internal/data/order_outbox.go":      true,
 		"internal/service/order_event.go":    true,
 		"internal/service/order_workflow.go": true,
-		"internal/data/todo_outbox.go":       true,
-		"internal/service/TodoWorkflow.go":   true,
+		"internal/service/OrderWorkflow.go":  true,
 		"internal/server/kafka.go":           false,
 		"internal/transport/kafka":           false,
 		"configs/consumer.yaml":              false,
@@ -789,7 +787,7 @@ func TestValidateExample(t *testing.T) {
 	}
 }
 
-func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
+func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "service")
 	if err := newProject(testPins, directory, "example.com/service", []string{"rest"}, "none"); err != nil {
 		t.Fatal(err)
@@ -807,7 +805,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		if err == nil && strings.Contains(strings.ToLower(name), "todo") {
+		if err == nil && isExamplePath(name) {
 			t.Errorf("none project contains %s", name)
 		}
 		return err
@@ -819,7 +817,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		if err == nil && strings.Contains(strings.ToLower(name), "todo") {
+		if err == nil && isExamplePath(name) {
 			t.Errorf("none project contains %s after add frontend", name)
 		}
 		return err
@@ -828,7 +826,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Version 2 keeps CLIs that predate the example field from rewriting the
-	// project as Todo; add and update must not lower it.
+	// project as the example; add and update must not lower it.
 	before, err := root.ReadFile(manifestName)
 	if err != nil {
 		t.Fatal(err)
@@ -869,7 +867,7 @@ func TestAddKeepsExampleProjectFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	const custom = "package biz // customised\n"
-	if err := root.WriteFile("internal/biz/todo.go", []byte(custom), 0644); err != nil {
+	if err := root.WriteFile("internal/biz/order.go", []byte(custom), 0644); err != nil {
 		t.Fatal(err)
 	}
 	state, _, err := readManifest(root)
@@ -879,8 +877,8 @@ func TestAddKeepsExampleProjectFiles(t *testing.T) {
 	if _, err := addComponents(testPins, root, []string{"cronjob"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := root.ReadFile("internal/biz/todo.go"); err != nil || string(got) != custom {
-		t.Fatalf("todo.go = %q, %v", got, err)
+	if got, err := root.ReadFile("internal/biz/order.go"); err != nil || string(got) != custom {
+		t.Fatalf("order.go = %q, %v", got, err)
 	}
 	if state, _, err := readManifest(root); err != nil || state.Version != 1 || state.Example != "order" {
 		t.Fatalf("manifest after add = %+v, %v", state, err)
@@ -929,10 +927,10 @@ func TestManifestVersionByExample(t *testing.T) {
 	}
 }
 
-// TestAddOnTodoProjectMatchesNew adds components to a todo project and expects
-// the same tree a todo project created with them has: add must take the Todo
-// forms from the overlay, not the Todo-free base files.
-func TestAddOnTodoProjectMatchesNew(t *testing.T) {
+// TestAddOnOrderProjectMatchesNew adds components to an order project and
+// expects the same tree an order project created with them has: add must take
+// the order forms from the overlay, not the example-free base files.
+func TestAddOnOrderProjectMatchesNew(t *testing.T) {
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
 	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleOrder); err != nil {
@@ -978,12 +976,12 @@ func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 			t.Errorf("add wrote %s, which new does not", name)
 		}
 	}
-	// The overlay's Todo wiring and its cross-component tests must be what
+	// The overlay's Order wiring and its cross-component tests must be what
 	// add installed.
-	if !bytes.Contains(got["internal/server/kafka.go"], []byte("todoEvents.HandleTodoEvent")) {
-		t.Error("add installed the Todo-free kafka.go in a todo project")
+	if !bytes.Contains(got["internal/server/kafka.go"], []byte("orderEvents.HandleOrderEvent")) {
+		t.Error("add installed the example-free kafka.go in an order project")
 	}
-	if !bytes.Contains(got["internal/server/oauth2_grpc_test.go"], []byte("SyncTodos")) {
-		t.Error("add did not install the Todo gRPC OAuth2 test when grpc joined oauth2")
+	if !bytes.Contains(got["internal/server/oauth2_grpc_test.go"], []byte("WatchOrder")) {
+		t.Error("add did not install the Order gRPC OAuth2 test when grpc joined oauth2")
 	}
 }

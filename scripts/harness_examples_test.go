@@ -10,16 +10,16 @@ import (
 )
 
 func TestRenderExample(t *testing.T) {
-	in := []byte("package biz\n\nimport \"github.com/viktorngo/go-fullstack/api/todo/v1\"\n")
-	target, out := renderExample("internal/biz/todo.go", in)
-	if target != "internal/biz/todo.go.txt" {
+	in := []byte("package biz\n\nimport \"github.com/viktorngo/go-fullstack/api/order/v1\"\n")
+	target, out := renderExample("internal/biz/order.go", in)
+	if target != "internal/biz/order.go.txt" {
 		t.Fatalf("target = %q", target)
 	}
-	if bytes.Contains(out, []byte("github.com/viktorngo/go-fullstack")) || !bytes.Contains(out, []byte("example.com/your-module/api/todo/v1")) {
+	if bytes.Contains(out, []byte("github.com/viktorngo/go-fullstack")) || !bytes.Contains(out, []byte("example.com/your-module/api/order/v1")) {
 		t.Fatalf("module not replaced:\n%s", out)
 	}
-	target, _ = renderExample("api/todo/v1/todo.proto", []byte("syntax = \"proto3\";"))
-	if target != "api/todo/v1/todo.proto" {
+	target, _ = renderExample("api/order/v1/order.proto", []byte("syntax = \"proto3\";"))
+	if target != "api/order/v1/order.proto" {
 		t.Fatalf("proto must keep its name, got %q", target)
 	}
 }
@@ -85,7 +85,7 @@ func TestExamplesNotDrifted(t *testing.T) {
 		t.Fatalf("fresh copy must be clean, exit %d:\n%s", code, out.String())
 	}
 
-	biz := exampleSourcePath(tmp, "internal/biz/todo.go")
+	biz := exampleSourcePath(tmp, "internal/biz/order.go")
 	content, err := os.ReadFile(biz)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestExamplesNotDrifted(t *testing.T) {
 	if code := run(tmp, []string{"harness_examples", "--check"}, &out); code != 1 {
 		t.Fatalf("drift must exit 1, got %d:\n%s", code, out.String())
 	}
-	if !strings.Contains(out.String(), "internal/biz/todo.go.txt") {
+	if !strings.Contains(out.String(), "internal/biz/order.go.txt") {
 		t.Fatalf("drift output must name the file:\n%s", out.String())
 	}
 }
@@ -125,7 +125,7 @@ func TestExampleReferencesResolve(t *testing.T) {
 		}
 	}
 	// Anti-vacuous: a bad reference is reported.
-	bad := missingReferences([]byte("see `examples/todo/nope.go.txt`"), t.TempDir())
+	bad := missingReferences([]byte("see `examples/order/nope.go.txt`"), t.TempDir())
 	if len(bad) != 1 {
 		t.Fatalf("missing reference not detected: %v", bad)
 	}

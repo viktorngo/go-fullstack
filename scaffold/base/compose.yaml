@@ -17,7 +17,6 @@ x-app-env: &app-env
   KRATOS_DATABASE_SOURCE: todo:todo@tcp(mysql:3306)/todo?timeout=5s&parseTime=True&loc=Local&charset=utf8mb4
   KRATOS_KAFKA_BROKERS: kafka:9092
   KRATOS_TEMPORAL_HOST_PORT: temporal:7233
-  KRATOS_TODO_REMINDER_DELAY: 2s
   OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4317
   OTEL_METRIC_EXPORT_INTERVAL: "2000"
 
@@ -140,7 +139,7 @@ services:
     entrypoint: [sh, -ec]
     command:
       - |
-        for topic in todo.events todo.events.dlq order.events order.events.dlq; do
+        for topic in todo.events todo.events.dlq; do
           if ! kafkactl describe topic "$$topic" >/dev/null 2>&1; then
             kafkactl create topic "$$topic" --partitions 3 --replication-factor 1
           fi

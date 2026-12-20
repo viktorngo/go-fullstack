@@ -53,10 +53,10 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 }
 
 // renderComposeFor renders the Compose model. The template compose.yaml is
-// written with TODO_ environment names; the example renames them to the ORDER_
-// prefix, and for example "none" they are replaced with a prefix derived from
-// the module and the Kafka topic job is left out, since the skeleton declares
-// no topics.
+// written with the placeholder "todo" (TODO_ environment names, the todo
+// database, user and image); the example renames it to "order" (ORDER_), and
+// for example "none" it is replaced with a prefix derived from the module and
+// the Kafka topic job is left out, since the skeleton declares no topics.
 func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
 	skeleton := example == exampleNone
 	data, err := readBase("compose.yaml")
@@ -202,7 +202,8 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		rename := strings.NewReplacer("FRONTEND_TODO_API", "FRONTEND_API", "TODO_", prefix+"_", "todo", strings.ToLower(prefix))
 		return []byte(rename.Replace(out.String())), nil
 	}
-	return []byte(strings.ReplaceAll(out.String(), "TODO_", examplePrefix+"_")), nil
+	rename := strings.NewReplacer("TODO_", examplePrefix+"_", "todo", strings.ToLower(examplePrefix))
+	return []byte(rename.Replace(out.String())), nil
 }
 
 func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module string) ([]rewrite, error) {

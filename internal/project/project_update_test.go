@@ -188,14 +188,14 @@ func TestUpdateKeepsExampleProject(t *testing.T) {
 		}
 		files[name] = data
 	}
-	var todoFiles []string
+	var orderFiles []string
 	for name, content := range files {
-		if isExamplePath(name) || bytes.Contains(bytes.ToLower(content), []byte("todo")) {
-			todoFiles = append(todoFiles, name)
+		if isExamplePath(name) || bytes.Contains(bytes.ToLower(content), []byte("order")) {
+			orderFiles = append(orderFiles, name)
 		}
 	}
-	if !slices.Contains(todoFiles, "internal/biz/todo.go") {
-		t.Fatalf("fixture is not a Todo project: %v", todoFiles)
+	if !slices.Contains(orderFiles, "internal/biz/order.go") {
+		t.Fatalf("fixture is not a order project: %v", orderFiles)
 	}
 	if err := writeStage(dir, files); err != nil {
 		t.Fatal(err)
@@ -205,14 +205,14 @@ func TestUpdateKeepsExampleProject(t *testing.T) {
 	if err := Update(testPins, &out, false); err != nil {
 		t.Fatalf("update = %q, %v", &out, err)
 	}
-	t.Logf("checked %d Todo files after %q", len(todoFiles), strings.TrimSpace(out.String()))
-	// go.mod and go.sum are dependency pins the update may extend; they are not Todo sources.
-	for _, name := range todoFiles {
+	t.Logf("checked %d order files after %q", len(orderFiles), strings.TrimSpace(out.String()))
+	// go.mod and go.sum are dependency pins the update may extend; they are not order sources.
+	for _, name := range orderFiles {
 		if name == "go.mod" || name == "go.sum" {
 			continue
 		}
 		if got, err := os.ReadFile(name); err != nil || !bytes.Equal(got, files[name]) {
-			t.Errorf("update removed or changed Todo file %s: %v", name, err)
+			t.Errorf("update removed or changed order file %s: %v", name, err)
 		}
 	}
 	if got, err := os.ReadFile(manifestName); err != nil || !bytes.Equal(got, exampleManifest) {

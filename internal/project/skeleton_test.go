@@ -15,14 +15,21 @@ import (
 	"testing"
 )
 
-// allowTodoUnder is the only place a generated project may mention todo: the
-// harness reference examples and the guide that points at them. Matching is by
-// path prefix from the project root, so the same names elsewhere do not count.
-var allowTodoUnder = []string{
+// allowExampleUnder is the only place a none project may mention the order
+// example: the harness reference examples and the guides that point at them.
+// Matching is by path prefix from the project root, so the same names
+// elsewhere do not count.
+var allowExampleUnder = []string{
 	".claude/agent-harness/references/examples/",
 	".claude/agent-harness/references/add-a-resource.md",
 	".agents/references/examples/",
 	".agents/references/add-a-resource.md",
+}
+
+// mentionsExample reports whether text names the example: the removed Todo
+// example or the order example's domain (orderDomain).
+func mentionsExample(text string) bool {
+	return strings.Contains(strings.ToLower(text), "todo") || orderDomain.MatchString(text)
 }
 
 var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob", "oauth2"}
@@ -67,8 +74,9 @@ func newFrontendSkeleton(t *testing.T, names ...string) string {
 	return dir
 }
 
-// todoMentions lists the paths under dir whose name or content mentions todo.
-func todoMentions(t *testing.T, dir string) []string {
+// exampleMentions lists the paths under dir whose name or content mentions
+// the example (mentionsExample), outside allowExampleUnder.
+func exampleMentions(t *testing.T, dir string) []string {
 	t.Helper()
 	var found []string
 	err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
@@ -86,12 +94,12 @@ func todoMentions(t *testing.T, dir string) []string {
 			}
 			return nil
 		}
-		for _, allowed := range allowTodoUnder {
+		for _, allowed := range allowExampleUnder {
 			if strings.HasPrefix(rel, allowed) {
 				return nil
 			}
 		}
-		if strings.Contains(strings.ToLower(rel), "todo") {
+		if mentionsExample(rel) {
 			found = append(found, rel+" (name)")
 			return nil
 		}
@@ -102,7 +110,7 @@ func todoMentions(t *testing.T, dir string) []string {
 		if err != nil {
 			return err
 		}
-		if strings.Contains(strings.ToLower(string(content)), "todo") {
+		if mentionsExample(string(content)) {
 			found = append(found, rel)
 		}
 		return nil
@@ -113,38 +121,39 @@ func todoMentions(t *testing.T, dir string) []string {
 	return found
 }
 
-// TestSkeletonHasNoTodo scans the whole generated tree, web/ included (names,
-// contents and lock files), for the backend components and for every SPA.
-func TestSkeletonHasNoTodo(t *testing.T) {
+// TestSkeletonHasNoExample scans the whole generated tree, web/ included
+// (names, contents and lock files), for the backend components and for every
+// SPA.
+func TestSkeletonHasNoExample(t *testing.T) {
 	for name, dir := range map[string]string{"backend": newSkeleton(t), "frontend": newFrontendSkeleton(t)} {
-		if found := todoMentions(t, dir); len(found) > 0 {
-			t.Errorf("%s skeleton still mentions todo:\n%s", name, strings.Join(found, "\n"))
+		if found := exampleMentions(t, dir); len(found) > 0 {
+			t.Errorf("%s skeleton still mentions the example:\n%s", name, strings.Join(found, "\n"))
 		}
 	}
 }
 
 // rootTreeDirs are the directories that make up the example-free skeleton and
 // must not mention the example's domain. The operations demos under demos/
-// describe the Todo stack on purpose and are not scanned; README.md, "Dormant
-// demo entry points", lists them.
+// still describe the retired Todo stack and are not scanned; README.md,
+// "Dormant demo entry points", lists them.
 var rootTreeDirs = []string{baseDir}
 
 // rootTodoExempt lists the tracked files under rootTreeDirs allowed to mention
 // todo. The only one is a template: baseDir/compose.yaml, the Compose model
-// written with Todo names, which renderComposeFor never copies verbatim (it
-// picks services and renames the Todo names: to the module prefix for example
-// none, to ORDER for example order; TestSkeletonComposeAndCI checks the
-// result). Never add Go code or another template source here: move it to
-// exampleOverlayDir instead. The Todo guard goes away when the overlay stops
-// carrying Todo code.
+// written with the placeholder "todo", which renderComposeFor never copies
+// verbatim (it picks services and renames the placeholder: to the module
+// prefix for example none, to order for example order;
+// TestSkeletonComposeAndCI and TestComposeOrderPrefix check the result).
+// Never add Go code or another template source here.
 var rootTodoExempt = []string{
 	baseDir + "/compose.yaml",
 }
 
 // orderDomain matches the Order example's domain vocabulary: the capitalised
-// word and identifiers built on it, the plural, and order_ or order- names.
-// The plain English word "order" (as in "offset order") does not match.
-var orderDomain = regexp.MustCompile(`\bOrders?\b|\bOrder[A-Z]\w*|\bORDER_|\borders\b|\border[_-]\w+|/orders?\b|(?i:inventory)`)
+// word and identifiers built on it, the plural, order_, order- and order.
+// names (order.events). The plain English word "order" (as in "offset order")
+// does not match.
+var orderDomain = regexp.MustCompile(`\bOrders?\b|\bOrder[A-Z]\w*|\bORDER_|\borders\b|\border[._-]\w+|/orders?\b|(?i:inventory)`)
 
 // rootTreeMentions scans the tracked files (git ls-files) of rootTreeDirs
 // rather than a generated project, so a file added to baseDir fails even when
@@ -184,15 +193,14 @@ func rootTreeMentions(t *testing.T, mentions func(string) bool, exempt []string)
 	return found, staleExempt
 }
 
-// TestRootTreeHasNoTodo guards the base half of the overlay split while the
-// overlay still carries Todo code: baseDir is the example-free skeleton, and
-// every Todo file lives under exampleOverlayDir.
+// TestRootTreeHasNoTodo keeps the removed Todo example out of the
+// example-free skeleton.
 func TestRootTreeHasNoTodo(t *testing.T) {
 	found, staleExempt := rootTreeMentions(t, func(text string) bool {
 		return strings.Contains(strings.ToLower(text), "todo")
 	}, rootTodoExempt)
 	if len(found) > 0 {
-		t.Errorf("skeleton files mention todo; move them to %s:\n%s", exampleOverlayDir, strings.Join(found, "\n"))
+		t.Errorf("skeleton files mention todo:\n%s", strings.Join(found, "\n"))
 	}
 	if len(staleExempt) > 0 {
 		t.Errorf("rootTodoExempt lists files that no longer mention todo; drop them:\n%s", strings.Join(staleExempt, "\n"))
@@ -214,6 +222,7 @@ func TestOrderDomainPattern(t *testing.T) {
 	for text, want := range map[string]bool{
 		"OrderService": true, "Order": true, "api/order/v1": true, "/v1/orders/create": true,
 		"order_id": true, "ORDER_HTTP_PORT": true, "InventoryItem": true, "orders": true,
+		"order.events": true, "order.events.dlq": true, "in order. Then": false,
 		"offset order": false, "checklist order.": false, "recorder": false, "border": false,
 		"Preorder": false, "reorder": false, "ordering": false,
 	} {
@@ -223,10 +232,10 @@ func TestOrderDomainPattern(t *testing.T) {
 	}
 }
 
-// TestTodoExemptionIsLimitedToHarnessExamples proves the scan exempts only the
-// harness examples and guide: a todo mention anywhere else, including look-alike
-// paths and other harness files, is still reported.
-func TestTodoExemptionIsLimitedToHarnessExamples(t *testing.T) {
+// TestExampleExemptionIsLimitedToHarnessExamples proves the scan exempts only
+// the harness examples and guides: an example mention anywhere else, including
+// look-alike paths and other harness files, is still reported.
+func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 	dir := t.TempDir()
 	write := func(rel string) {
 		t.Helper()
@@ -234,19 +243,19 @@ func TestTodoExemptionIsLimitedToHarnessExamples(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte("a Todo mention"), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte("an OrderService mention"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, rel := range []string{
-		".claude/agent-harness/references/examples/todo/internal/biz/todo.go.txt",
+		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
-		".agents/references/examples/todo/api/todo/v1/todo.proto",
+		".agents/references/examples/order/api/order/v1/order.proto",
 		".agents/references/add-a-resource.md",
 	} {
 		write(rel)
 	}
-	if found := todoMentions(t, dir); len(found) != 0 {
+	if found := exampleMentions(t, dir); len(found) != 0 {
 		t.Fatalf("exempt paths were reported: %v", found)
 	}
 	for _, rel := range []string{
@@ -263,17 +272,17 @@ func TestTodoExemptionIsLimitedToHarnessExamples(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte("a Todo mention"), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte("an OrderService mention"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if found := todoMentions(t, sub); len(found) != 1 {
+		if found := exampleMentions(t, sub); len(found) != 1 {
 			t.Errorf("%s: want exactly one mention reported, got %v", rel, found)
 		}
 	}
 }
 
 // TestHarnessExamplesShipInEveryProject proves the none skeleton receives the
-// Todo reference examples (they live in the harness, which is in base).
+// order reference examples (they live in the harness, which is in base).
 func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
 	components := append([]string{"agent-harness-claude-code", "agent-harness-codex"}, skeletonComponents...)
@@ -281,9 +290,9 @@ func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
-		".claude/agent-harness/references/examples/todo/internal/biz/todo.go.txt",
+		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
-		".agents/references/examples/todo/internal/service/todo.go.txt",
+		".agents/references/examples/order/internal/service/order.go.txt",
 		".agents/references/add-a-resource.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
@@ -442,8 +451,8 @@ func TestFrontendSkeleton(t *testing.T) {
 	for _, name := range frontendNames {
 		t.Run(name, func(t *testing.T) {
 			dir := newFrontendSkeleton(t, name)
-			if found := todoMentions(t, dir); len(found) > 0 {
-				t.Fatalf("project mentions todo:\n%s", strings.Join(found, "\n"))
+			if found := exampleMentions(t, dir); len(found) > 0 {
+				t.Fatalf("project mentions the example:\n%s", strings.Join(found, "\n"))
 			}
 			app := filepath.Join(dir, "web", name)
 			for _, file := range []string{"package.json", "package-lock.json", "index.html"} {
@@ -614,7 +623,7 @@ func TestSkeletonArchtestFailsOnConcreteRepo(t *testing.T) {
 }
 
 // TestArchLintCleanOnGeneratedProjects runs both guards on example none and
-// todo projects, including ones with only some components.
+// order projects, including ones with only some components.
 func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 	if testing.Short() {
 		t.Skip("go run downloads go-arch-lint")

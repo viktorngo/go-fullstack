@@ -1,0 +1,204 @@
+package data
+
+import (
+	"context"
+
+	entsql "entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqlgraph"
+	"example.com/your-module/internal/biz"
+	"example.com/your-module/internal/data/ent"
+	"example.com/your-module/internal/data/ent/inventoryitem"
+	"example.com/your-module/internal/data/ent/stockreservation"
+
+	"github.com/go-kratos/aip-go/ents"
+	"github.com/google/uuid"
+)
+
+type inventoryRepo struct {
+	data *Data
+}
+
+// NewInventoryRepo creates the ent-backed biz.InventoryRepo. Every call joins
+// the transaction carried by ctx (see NewTransaction).
+func NewInventoryRepo(d *Data) biz.InventoryRepo {
+	return &inventoryRepo{data: d}
+}
+
+// newInventoryItem copies a new item onto an ent create builder (DO → PO).
+func newInventoryItem(create *ent.InventoryItemCreate, item *biz.InventoryItem) *ent.InventoryItemCreate {
+	return create.
+		SetID(item.SKU).
+		SetUnitPrice(item.UnitPrice).
+		SetOnHand(item.OnHand).
+		SetReserved(item.Reserved)
+}
+
+// inventoryItemToBiz converts a stored item into the DO (PO → DO).
+func inventoryItemToBiz(po *ent.InventoryItem) *biz.InventoryItem {
+	return &biz.InventoryItem{
+		SKU:       po.ID,
+		UnitPrice: po.UnitPrice,
+		OnHand:    po.OnHand,
+		Reserved:  po.Reserved,
+		Version:   po.Version,
+	}
+}
+
+// reservationToBiz converts a stored reservation into the DO (PO → DO).
+func reservationToBiz(po *ent.StockReservation) *biz.StockReservation {
+	return &biz.StockReservation{
+		OrderID:    po.OrderID,
+		SKU:        po.Sku,
+		Quantity:   po.Quantity,
+		CreatedAt:  po.CreatedAt,
+		ReleasedAt: po.ReleasedAt,
+	}
+}
+
+func (r *inventoryRepo) FindItem(ctx context.Context, sku string) (*biz.InventoryItem, error) {
+	po, err := r.data.client(ctx).InventoryItem.Get(ctx, sku)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrInventoryNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return inventoryItemToBiz(po), nil
+}
+
+func (r *inventoryRepo) ListItems(ctx context.Context, opts ...biz.ListOption) ([]*biz.InventoryItem, error) {
+	options := biz.ListOptions{Limit: 20}
+	for _, opt := range opts {
+		opt(&options)
+	}
+	if options.Offset < 0 || options.Limit <= 0 {
+		return nil, biz.ErrInventoryInvalidArgument
+	}
+	// The sku is unique, so it closes the sort order for offset pagination.
+	applyFilter := ents.ApplyFilter(options.Filter)
+	var filterErr error
+	pos, err := r.data.client(ctx).InventoryItem.Query().
+		Where(func(selector *entsql.Selector) {
+			applyFilter(selector)
+			filterErr = selector.Err()
+		}).
+		Order(ents.ApplyOrderBy(options.OrderBy), inventoryitem.ByID()).
+		Offset(options.Offset).
+		Limit(options.Limit).
+		All(ctx)
+	if filterErr != nil {
+		return nil, biz.ErrInventoryInvalidArgument.WithCause(filterErr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*biz.InventoryItem, 0, len(pos))
+	for _, po := range pos {
+		items = append(items, inventoryItemToBiz(po))
+	}
+	return items, nil
+}
+
+// CreateItem inserts a new item. When another caller inserted the same sku
+// first it returns biz.ErrOrderVersionConflict.
+func (r *inventoryRepo) CreateItem(ctx context.Context, item *biz.InventoryItem) (*biz.InventoryItem, error) {
+	client := r.data.client(ctx)
+	if err := newInventoryItem(client.InventoryItem.Create(), item).Exec(ctx); err != nil {
+		return nil, stockError(err)
+	}
+	return r.FindItem(ctx, item.SKU)
+}
+
+// UpdateItem writes the item with an optimistic lock: the UPDATE matches the
+// version the caller read and increments it, so a concurrent change makes it
+// match no row and the caller gets biz.ErrOrderVersionConflict.
+func (r *inventoryRepo) UpdateItem(ctx context.Context, item *biz.InventoryItem) (*biz.InventoryItem, error) {
+	client := r.data.client(ctx)
+	affected, err := client.InventoryItem.Update().
+		Where(inventoryitem.ID(item.SKU), inventoryitem.Version(item.Version)).
+		SetUnitPrice(item.UnitPrice).
+		SetOnHand(item.OnHand).
+		SetReserved(item.Reserved).
+		AddVersion(1).
+		Save(ctx)
+	if err != nil {
+		return nil, stockError(err)
+	}
+	if affected == 0 {
+		exists, err := client.InventoryItem.Query().Where(inventoryitem.ID(item.SKU)).Exist(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, biz.ErrInventoryNotFound
+		}
+		return nil, biz.ErrOrderVersionConflict
+	}
+	return r.FindItem(ctx, item.SKU)
+}
+
+func (r *inventoryRepo) ListReservations(ctx context.Context, orderID uuid.UUID) ([]*biz.StockReservation, error) {
+	pos, err := r.data.client(ctx).StockReservation.Query().
+		Where(stockreservation.OrderID(orderID)).
+		Order(stockreservation.BySku()).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reservations := make([]*biz.StockReservation, 0, len(pos))
+	for _, po := range pos {
+		reservations = append(reservations, reservationToBiz(po))
+	}
+	return reservations, nil
+}
+
+// CreateReservation inserts a reservation. (order_id, sku) is unique: when a
+// concurrent reservation of the same line committed first it returns
+// biz.ErrOrderVersionConflict, so the caller's transaction rolls back and a
+// retry finds the reservation and skips it.
+func (r *inventoryRepo) CreateReservation(ctx context.Context, reservation *biz.StockReservation) error {
+	create := r.data.client(ctx).StockReservation.Create().
+		SetOrderID(reservation.OrderID).
+		SetSku(reservation.SKU).
+		SetQuantity(reservation.Quantity)
+	if !reservation.CreatedAt.IsZero() {
+		create.SetCreatedAt(reservation.CreatedAt)
+	}
+	return conflictError(create.Exec(ctx))
+}
+
+// ReleaseReservation marks the reservation of (OrderID, SKU) released. It only
+// matches a reservation that still holds stock, so when a concurrent release
+// or fulfillment got there first it returns biz.ErrOrderVersionConflict and
+// the stock is not returned twice.
+func (r *inventoryRepo) ReleaseReservation(ctx context.Context, reservation *biz.StockReservation) error {
+	if reservation.ReleasedAt == nil {
+		return biz.ErrInventoryInvalidArgument
+	}
+	affected, err := r.data.client(ctx).StockReservation.Update().
+		Where(
+			stockreservation.OrderID(reservation.OrderID),
+			stockreservation.Sku(reservation.SKU),
+			stockreservation.ReleasedAtIsNil(),
+		).
+		SetReleasedAt(*reservation.ReleasedAt).
+		Save(ctx)
+	if err != nil {
+		return conflictError(err)
+	}
+	if affected == 0 {
+		return biz.ErrOrderVersionConflict
+	}
+	return nil
+}
+
+// stockError maps a failed inventory write: the stock CHECK constraint
+// (reserved within 0..on_hand, no negative price) refuses a write that would
+// oversell, which biz reports as out of stock; concurrent writers map to
+// biz.ErrOrderVersionConflict.
+func stockError(err error) error {
+	if sqlgraph.IsCheckConstraintError(err) {
+		return biz.ErrOrderOutOfStock.WithCause(err)
+	}
+	return conflictError(err)
+}

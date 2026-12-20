@@ -253,6 +253,13 @@ type listRequest interface {
 	pagination.Request
 }
 
+// Page sizes of every List RPC: a request without page_size gets
+// defaultPageSize items, and none gets more than maxPageSize.
+const (
+	defaultPageSize = 20
+	maxPageSize     = 100
+)
+
 // listPage is a parsed AIP list request: filter, order_by and a page of
 // size items starting at token.Offset.
 type listPage struct {

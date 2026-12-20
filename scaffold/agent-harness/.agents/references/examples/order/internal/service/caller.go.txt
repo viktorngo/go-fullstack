@@ -1,0 +1,60 @@
+package service
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/go-kratos/kratos/v3/errors"
+)
+
+// OrdersAdminScope lets a caller see and cancel the orders of every
+// customer. It adds to the scope each method requires; it never replaces it.
+const OrdersAdminScope = "orders.admin"
+
+// Caller is the principal a request runs for. The server sets it after it
+// authenticates the request; handlers read it to scope data to its owner.
+type Caller struct {
+	// Subject is the token subject. It is the customer_id of the orders the
+	// caller places and the only customer whose orders it may see.
+	Subject string
+	// Scopes are the OAuth2 scopes the access token grants.
+	Scopes []string
+}
+
+// LocalCaller is the caller of every request when OAuth2 is disabled: one
+// fixed local customer without orders.admin. Development only: every client
+// shares this customer's orders.
+var LocalCaller = Caller{Subject: "local-customer"}
+
+// HasScope reports whether the access token grants scope.
+func (c Caller) HasScope(scope string) bool {
+	return slices.Contains(c.Scopes, scope)
+}
+
+type callerKey struct{}
+
+// NewCallerContext returns a context carrying the caller.
+func NewCallerContext(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, callerKey{}, caller)
+}
+
+// CallerFromContext returns the caller the server put in ctx.
+func CallerFromContext(ctx context.Context) (Caller, bool) {
+	caller, ok := ctx.Value(callerKey{}).(Caller)
+	return caller, ok
+}
+
+// errCallerRequired means the server set no caller with a subject. The
+// server always sets one, so this is a wiring bug, never a client error.
+var errCallerRequired = errors.Unauthorized("CALLER_REQUIRED", "the request has no authenticated caller")
+
+// callerFrom returns the caller of the request; a caller without a subject
+// is rejected, so no handler ever runs for an empty customer.
+func callerFrom(ctx context.Context) (Caller, error) {
+	caller, ok := CallerFromContext(ctx)
+	if !ok || strings.TrimSpace(caller.Subject) == "" {
+		return Caller{}, errCallerRequired
+	}
+	return caller, nil
+}

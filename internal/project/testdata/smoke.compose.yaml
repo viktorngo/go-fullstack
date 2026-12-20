@@ -4,20 +4,20 @@ services:
     working_dir: /app
     volumes: ["${SMOKE_PROJECT_DIR:?required}:/app:ro"]
     environment:
-      ATLAS_DATABASE_URL: mysql://todo:smoke-todo@mysql:3306/todo?timeout=5s
+      ATLAS_DATABASE_URL: mysql://root@mysql:3306/order_smoke?timeout=5s
     command: [migrate, apply, --env, deploy]
 
   mysql:
     image: mysql:8.4
+    # A disposable test database: root has no password and the port is bound
+    # to 127.0.0.1 only, so the fixture stores no credential.
     environment:
-      MYSQL_ROOT_PASSWORD: smoke-root
-      MYSQL_DATABASE: todo
-      MYSQL_USER: todo
-      MYSQL_PASSWORD: smoke-todo
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_DATABASE: order_smoke
     ports: ["127.0.0.1::3306"]
     volumes: ["mysql-data:/var/lib/mysql"]
     healthcheck:
-      test: [CMD, mysql, -h127.0.0.1, -utodo, -psmoke-todo, -e, SELECT 1, todo]
+      test: [CMD, mysql, -h127.0.0.1, -uroot, -e, SELECT 1, order_smoke]
       interval: 2s
       timeout: 3s
       retries: 30

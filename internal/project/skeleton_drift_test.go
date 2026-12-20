@@ -32,29 +32,30 @@ type driftRule struct {
 	realOnly, skeletonOnly []hunk
 }
 
-// skeletonDrift covers every Todo-free file that is a copy of a Todo file with
-// the Todo parts cut out. The key is the generated path; driftPair finds the
+// skeletonDrift covers every example-free file that is a copy of an order
+// overlay file with the example parts cut out. The key is the generated path; driftPair finds the
 // two files.
 var skeletonDrift = map[string]driftRule{
 	"cmd/server/components/rest/app.go": {
-		// Todo readiness checks the Todo repo; the skeleton pings the database.
-		replace: [][2]string{{"data.Readiness(d)", "data.ConfiguredTodoReadiness(d)"}},
+		// The example's readiness checks the order schema; the skeleton pings
+		// the database.
+		replace: [][2]string{{"data.Readiness(d)", "data.OrderReadiness(d)"}},
 	},
 	"cmd/server/components/grpc/app.go": {
-		replace: [][2]string{{"data.Readiness(d)", "data.ConfiguredTodoReadiness(d)"}},
+		replace: [][2]string{{"data.Readiness(d)", "data.OrderReadiness(d)"}},
 	},
 	"cmd/server/components/worker/app.go": {
-		replace: [][2]string{{"data.Readiness(d)", "data.ConfiguredTodoReadiness(d)"}},
+		replace: [][2]string{{"data.Readiness(d)", "data.OrderReadiness(d)"}},
 	},
 	"cmd/server/components/consumer/app.go": {
-		// Todo also runs its outbox relay next to the consumer.
+		// The example also runs its outbox relay next to the consumer.
 		replace: [][2]string{
-			{"ks *kafka.Server) *kratos.App {", "ks *kafka.Server, relay *data.TodoOutboxRelay, orderRelay *data.OrderOutboxRelay) *kratos.App {"},
-			{"data.Readiness(d), ks.Ready), ks)", "data.TodoReadiness(d), ks.Ready, relay.Ready, orderRelay.Ready), ks, relay, orderRelay)"},
+			{"ks *kafka.Server) *kratos.App {", "ks *kafka.Server, relay *data.OrderOutboxRelay) *kratos.App {"},
+			{"data.Readiness(d), ks.Ready), ks)", "data.OrderReadiness(d), ks.Ready, relay.Ready), ks, relay)"},
 		},
 	},
 	"cmd/server/components/worker/wire.go": {
-		// Todo lists its constructors; the skeleton uses the layer sets.
+		// The example lists its constructors; the skeleton uses the layer sets.
 		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewOrderActivities,"}},
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
@@ -77,56 +78,55 @@ var skeletonDrift = map[string]driftRule{
 	"cmd/server/components/consumer/wire.go": {
 		realOnly: []hunk{
 			{first: "data.NewData,", last: "service.NewOrderEventHandler,"},
-			{first: "data.NewTodoOutboxRelay,", last: "data.NewOrderOutboxRelay,"},
+			{first: "data.NewOrderOutboxRelay,"},
 		},
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
 	"internal/conf/conf.proto": {
-		// The Todo fields are reserved so their numbers are never reused.
+		// The removed Todo example's field names stay reserved, like their
+		// numbers, so a later field never reuses them.
 		replace: [][2]string{
-			{"// Task queue workflows run on", "// Task queue the todo workflows run on"},
-			{"    reserved 3;\n", ""},
-			{"    reserved 2;\n", ""},
+			{"// Task queue workflows run on", "// Task queue the order workflows run on"},
 		},
 		realOnly: []hunk{
-			{first: "// Topic carrying todo change events, consumed by TodoEventHandler.", last: "string todo_events_topic = 3;"},
+			{first: `reserved "todo_events_topic";`},
 			{first: "// Topic carrying order events, consumed by OrderEventHandler: each", last: "string order_events_topic = 8;"},
 			{first: "// Cronjob configures the one-shot jobs of the cronjob mode. The schedule", last: "}"},
 			{first: "Cronjob cronjob = 7;"},
-			{first: "// Topic receiving todo change events.", last: "string todo_events_topic = 2;"},
 			{first: "// Topic the order outbox relay delivers order.v1.OrderEvent records to,", last: "string order_events_topic = 3;"},
-			{first: "// Delay before the reminder workflow checks an unfinished todo.", last: "google.protobuf.Duration reminder_delay = 4;"},
+			{first: "reserved 4;"},
+			{first: `reserved "reminder_delay";`},
 			{first: "// How long the fulfillment workflow of a reserved order waits for", last: "google.protobuf.Duration payment_timeout = 5;"},
 			{first: "// How often WatchOrder reads a watched order. Defaults to 2 seconds.", last: "google.protobuf.Duration order_watch_interval = 4;"},
 		},
 	},
 	// The example registers its constructors in the layer sets.
 	"internal/biz/biz.go": {
-		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewTodoUsecase, NewOrderUsecase, NewInventoryUsecase)"}},
+		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewOrderUsecase, NewInventoryUsecase)"}},
 	},
 	"internal/service/service.go": {
-		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewTodoService, NewOrderService, NewInventoryService)"}},
+		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewOrderService, NewInventoryService)"}},
 	},
 	"internal/data/providers.go": {
-		realOnly: []hunk{{first: "NewConfiguredTodoRepo,", last: "NewOrderWorkflowSignaler,"}},
+		realOnly: []hunk{{first: "NewOrderRepo,", last: "NewOrderWorkflowSignaler,"}},
 	},
 	"internal/observability/operation.go": {
 		replace: [][2]string{
-			{`otel.Meter("{{SERVICE_NAME}}")`, `otel.Meter("todo-service")`},
-			{`"operation.duration"`, `"todo.operation.duration"`},
+			{`otel.Meter("{{SERVICE_NAME}}")`, `otel.Meter("order-service")`},
+			{`"operation.duration"`, `"order.operation.duration"`},
 		},
 	},
 	"internal/transport/kafka/metrics.go": {
 		replace: [][2]string{
-			{`otel.Meter("{{SERVICE_NAME}}")`, `otel.Meter("todo-service")`},
-			{`"kafka.`, `"todo.kafka.`},
+			{`otel.Meter("{{SERVICE_NAME}}")`, `otel.Meter("order-service")`},
+			{`"kafka.`, `"order.kafka.`},
 		},
 	},
 	"internal/server/grpc.go": {
 		replace: [][2]string{
 			{
 				"NewGRPCServer(c *conf.Server, auth *OAuth2Authorizer)",
-				"NewGRPCServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
+				"NewGRPCServer(c *conf.Server, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
 			},
 			// The example gives requests without OAuth2 its local caller.
 			{"recoverMiddleware, auth.middleware)", "recoverMiddleware, auth.middleware, localCaller(auth))"},
@@ -134,28 +134,21 @@ var skeletonDrift = map[string]driftRule{
 		},
 		realOnly: []hunk{
 			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
-			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
-			{first: "v1.RegisterTodoServiceServer(srv, todo)", last: "orderv1.RegisterInventoryServiceServer(srv, inventory)"},
+			{first: "orderv1.RegisterOrderServiceServer(srv, orders)", last: "orderv1.RegisterInventoryServiceServer(srv, inventory)"},
 		},
 		skeletonOnly: []hunk{{first: "// Register generated gRPC services here: v1.Register<Resource>ServiceServer(srv, svc)."}},
 	},
 	"internal/server/http.go": {
 		replace: [][2]string{{
 			"NewHTTPServer(c *conf.Server, auth *OAuth2Authorizer)",
-			"NewHTTPServer(c *conf.Server, todo *service.TodoService, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
+			"NewHTTPServer(c *conf.Server, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
 		}},
 		realOnly: []hunk{
-			{first: `"strings"`},
 			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
-			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
-			{first: `"google.golang.org/protobuf/reflect/protoreflect"`},
-			{first: `"google.golang.org/protobuf/reflect/protoregistry"`},
-			{first: "srv.registerTodo(todo)", last: "orderv1.RegisterInventoryServiceHTTPServer(srv.Server, inventory)"},
+			{first: "orderv1.RegisterOrderServiceHTTPServer(srv.Server, orders)", last: "orderv1.RegisterInventoryServiceHTTPServer(srv.Server, inventory)"},
 			{first: "localCaller(auth),"},
-			// registerTodo and the blank line after it.
-			{first: "func (s *HTTPServer) registerTodo(todo v1.TodoServiceHTTPServer) {", before: "type httpPayloadReader struct {"},
 		},
 		skeletonOnly: []hunk{{
 			first: "// Register generated HTTP services here: v1.Register<Resource>ServiceHTTPServer(srv.Server, svc).",
@@ -163,21 +156,19 @@ var skeletonDrift = map[string]driftRule{
 		}},
 	},
 	"internal/server/http_test.go": {
-		// The skeleton keeps the transport tests and drops the Todo API tests.
-		replace: [][2]string{{`"application/yaml", "openapi:"},`, `"application/yaml", "/v1/todos/list:"},`}},
+		// The skeleton keeps the transport tests; the example adds a payload
+		// limit test on its inventory service.
+		replace: [][2]string{{`"application/yaml", "openapi:"},`, `"application/yaml", "/v1/orders/list:"},`}},
 		realOnly: []hunk{
-			{first: `"errors"`},
-			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
-			{first: "type streamingTodoService struct {", before: "func TestSwaggerUI(t *testing.T) {"},
-			{first: "func TestTodoStreamingRoutes(t *testing.T) {", before: "func TestWebSocketPayloadLimit(t *testing.T) {"},
-			{first: "func TestHTTPShutdownClosesWebSocket(t *testing.T) {", before: "func TestHTTPStopWithExpiredContextAndNoWebSocket(t *testing.T) {"},
+			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
+			{first: "// payloadInventoryService counts the AdjustStock calls that reach it.", before: "func TestWebSocketPayloadLimit(t *testing.T) {"},
 		},
 	},
 	"internal/server/kafka.go": {
 		replace: [][2]string{
 			{"// NewKafkaServer creates the consumer server. It registers no handler yet.", "// NewKafkaServer creates the consumer server and registers topic handlers."},
-			{"NewKafkaServer(c *conf.Server, logger *slog.Logger)", "NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler, orderEvents *service.OrderEventHandler)"},
-			{"// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).", "srv.Handle(kc.GetTodoEventsTopic(), todoEvents.HandleTodoEvent)\n\tsrv.Handle(kc.GetOrderEventsTopic(), orderEvents.HandleOrderEvent)"},
+			{"NewKafkaServer(c *conf.Server, logger *slog.Logger)", "NewKafkaServer(c *conf.Server, logger *slog.Logger, orderEvents *service.OrderEventHandler)"},
+			{"// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).", "srv.Handle(kc.GetOrderEventsTopic(), orderEvents.HandleOrderEvent)"},
 		},
 		realOnly: []hunk{{first: `"github.com/viktorngo/go-fullstack/internal/service"`}},
 	},
@@ -185,13 +176,13 @@ var skeletonDrift = map[string]driftRule{
 		replace: [][2]string{
 			{"// NewTemporalServer creates the workflow worker. It registers no workflow or", "// NewTemporalServer creates the workflow worker and registers workflows and"},
 			{"// activity yet.", "// activities."},
-			{"NewTemporalServer(c *conf.Server, tc client.Client)", "NewTemporalServer(c *conf.Server, tc client.Client, todoActivities *service.TodoActivities, orderActivities *service.OrderActivities)"},
+			{"NewTemporalServer(c *conf.Server, tc client.Client)", "NewTemporalServer(c *conf.Server, tc client.Client, orderActivities *service.OrderActivities)"},
 		},
 		realOnly: []hunk{
 			{first: `"github.com/viktorngo/go-fullstack/internal/biz"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
 			{first: `"go.temporal.io/sdk/workflow"`},
-			{first: "srv.RegisterWorkflowWithOptions(service.TodoReminderWorkflow, workflow.RegisterOptions{", last: "srv.RegisterActivity(orderActivities)"},
+			{first: "srv.RegisterWorkflowWithOptions(service.OrderFulfillmentWorkflow, workflow.RegisterOptions{", last: "srv.RegisterActivity(orderActivities)"},
 		},
 		skeletonOnly: []hunk{{first: "// Register workflows and activities here: srv.RegisterWorkflowWithOptions(...), srv.RegisterActivity(...)."}},
 	},
@@ -208,19 +199,13 @@ var skeletonDrift = map[string]driftRule{
 		},
 		realOnly: []hunk{
 			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
-			{first: `v1 "github.com/viktorngo/go-fullstack/api/todo/v1"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
 			{first: "// RFC 9068 requires sub; it is the customer the request runs for.", last: `scopes := strings.Split(claims.Scope, " ")`},
-			{first: "case v1.TodoService_GetTodo_FullMethodName, v1.TodoService_ListTodos_FullMethodName, v1.TodoService_WatchTodos_FullMethodName:", last: `return "inventory.write"`},
+			{first: "case orderv1.OrderService_GetOrder_FullMethodName, orderv1.OrderService_ListOrders_FullMethodName, orderv1.OrderService_WatchOrder_FullMethodName:", last: `return "inventory.write"`},
 		},
 		skeletonOnly: []hunk{{first: "// Map each operation to the scope your project defines, e.g.", last: "// An operation without a scope is rejected for every token."}},
 	},
 	"internal/server/oauth2_test.go": {
-		replace: [][2]string{
-			{`oauth2TestAudience = "api"`, `oauth2TestAudience = "todo-api"`},
-			{`"test-key"`, `"todo-key"`},
-			{`"api.read"`, `"todo.read"`},
-		},
 		// The example's tokens carry the subject its oauth2.go requires.
 		realOnly: []hunk{{first: `Subject:   "customer-a",`}},
 	},
@@ -238,21 +223,19 @@ var skeletonDrift = map[string]driftRule{
 	},
 	"configs/consumer.yaml": {
 		replace: [][2]string{
-			{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:todo-consumer}"},
+			{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:order-consumer}"},
 			// The order example retries longer, within one poll (see the comment there).
 			{"max_retries: 3", "max_retries: 4"},
 			{"retry_backoff: 0.2s", "retry_backoff: 1s"},
 		},
 		realOnly: []hunk{
 			{first: "# Retries must end inside one poll's processing budget, 3/4 of the group", last: "# reserved (a no-op); events other than PLACED are ignored."},
-			{first: "todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}"},
 			{first: "order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}"},
-			{first: "# The consumer starts the fulfillment workflow of each placed order on", last: "task_queue: ${TEMPORAL_TASK_QUEUE:todo}"},
+			{first: "# The consumer starts the fulfillment workflow of each placed order on", last: "task_queue: ${TEMPORAL_TASK_QUEUE:orders}"},
 		},
 	},
 	"configs/worker.yaml": {
-		replace:  [][2]string{{"${TEMPORAL_TASK_QUEUE:{{SERVICE_NAME}}}", "${TEMPORAL_TASK_QUEUE:todo}"}},
-		realOnly: []hunk{{first: "reminder_delay: ${TODO_REMINDER_DELAY:86400s}"}},
+		replace: [][2]string{{"${TEMPORAL_TASK_QUEUE:{{SERVICE_NAME}}}", "${TEMPORAL_TASK_QUEUE:orders}"}},
 	},
 	"Dockerfile": {
 		// No Order SDK or migrations without a resource.
@@ -275,10 +258,7 @@ var skeletonDrift = map[string]driftRule{
 		realOnly: []hunk{{first: "buf generate --config buf.api.yaml --template buf.gen.yaml"}},
 	},
 	".gitlab-ci.yml": {
-		realOnly: []hunk{{first: "mysql-outbox:", last: "- go test -count=1 -run '^TestMySQLOutboxReplicasSkipLockedTodo$' ./internal/data"}},
-	},
-	"openapi-ts.config.mjs": {
-		realOnly: []hunk{{first: "parser: {", before: "plugins: ["}},
+		realOnly: []hunk{{first: "mysql-outbox:", last: "- go test -count=1 ./internal/data"}},
 	},
 	"web/.lint/package.json":               {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
 	"web/.lint/package-lock.json":          {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
@@ -333,7 +313,7 @@ var introIndexHTML = driftRule{
 // skeletonRewrites are variants written from scratch rather than copied, so a
 // line-by-line comparison would only restate them. Each needs a reason.
 var skeletonRewrites = map[string]string{
-	"README.md":                                  "documents the empty skeleton, not Todo",
+	"README.md":                                  "documents the empty skeleton, not the order example",
 	"internal/data/data.go":                      "optional driver without an ent client; covered by TestSkeletonBuilds",
 	"internal/openapi/openapi.go":                "empty OpenAPI document until the first proto",
 	"web/frontend/src/main.ts":                   "intro page instead of the Order pages",
@@ -344,18 +324,18 @@ var skeletonRewrites = map[string]string{
 	"cmd/server/components/consumer/wire_gen.go": "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/components/worker/wire_gen.go":   "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/components/cronjob/wire_gen.go":  "generated by Wire from the example's own injector",
-	"cmd/server/grpc_trace_test.go":              "base traces a fake gRPC stream; the Todo form traces SyncTodos into the outbox",
-	"internal/server/oauth2_grpc_test.go":        "base checks rejections on a fake service; the Todo form checks the Todo and order scope tables and order ownership",
-	"internal/server/oauth2_http_test.go":        "base checks rejections on fake routes; the Todo form checks the Todo and order scope tables and order ownership",
+	"cmd/server/grpc_trace_test.go":              "base traces a fake gRPC stream; the order form traces CreateOrder into the outbox",
+	"internal/server/oauth2_grpc_test.go":        "base checks rejections on a fake service; the order form adds the order scope table and order ownership",
+	"internal/server/oauth2_http_test.go":        "base checks rejections on fake routes; the order form adds the order scope table and order ownership",
 }
 
-// driftPair returns the Todo file and the Todo-free copy compared for target:
-// the Todo form lives in the overlay, the Todo-free form in baseDir.
+// driftPair returns the order file and the example-free copy compared for
+// target: the order form lives in the overlay, the example-free form in baseDir.
 func driftPair(target string) (real, skeleton string) {
 	return overlayPath(target), realSource(repoRoot, target)
 }
 
-// overlayPath is the Todo overlay file for target, with or without ".tmpl".
+// overlayPath is the order overlay file for target, with or without ".tmpl".
 func overlayPath(target string) string {
 	p := filepath.Join(repoPath(exampleOverlayDir), target)
 	if fileExists(p) {
@@ -364,7 +344,7 @@ func overlayPath(target string) string {
 	return p + ".tmpl"
 }
 
-// overlayReplacements lists the generated paths whose Todo overlay file
+// overlayReplacements lists the generated paths whose order overlay file
 // replaces a baseDir file.
 func overlayReplacements(t *testing.T) []string {
 	t.Helper()
@@ -522,7 +502,7 @@ func TestSkeletonDriftDetectsEdits(t *testing.T) {
 			t.Fatal(err)
 		}
 		copyPath := filepath.Join(t.TempDir(), filepath.Base(src))
-		// Insert a line after the first shared line (line 1 is never Todo-only).
+		// Insert a line after the first shared line (line 1 is never example-only).
 		lines := strings.Split(string(real), "\n")
 		mutated := slices.Insert(lines, 1, "drift")
 		if err := os.WriteFile(copyPath, []byte(strings.Join(mutated, "\n")), 0o644); err != nil {
@@ -537,7 +517,7 @@ func TestSkeletonDriftDetectsEdits(t *testing.T) {
 		}
 	}
 
-	// A change to the token checks in a copy of the Todo oauth2.go must be
+	// A change to the token checks in a copy of the order oauth2.go must be
 	// reported, not only an inserted line.
 	realPath, skeletonPath := driftPair("internal/server/oauth2.go")
 	real, err := os.ReadFile(realPath)

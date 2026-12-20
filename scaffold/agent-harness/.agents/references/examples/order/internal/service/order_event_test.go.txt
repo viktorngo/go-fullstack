@@ -1,0 +1,145 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	v1 "example.com/your-module/api/order/v1"
+	"example.com/your-module/internal/biz"
+	"example.com/your-module/internal/transport/kafka"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// fakeStarter keeps one workflow per order id, as Temporal does with the
+// order id as workflow id: a second start of the same order is a no-op.
+type fakeStarter struct {
+	mu      sync.Mutex
+	started map[uuid.UUID]int
+	starts  int
+	ctxs    []context.Context
+	err     error
+}
+
+func (s *fakeStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.starts++
+	s.ctxs = append(s.ctxs, ctx)
+	if s.err != nil {
+		return s.err
+	}
+	if s.started == nil {
+		s.started = map[uuid.UUID]int{}
+	}
+	if _, ok := s.started[orderID]; !ok {
+		s.started[orderID] = len(s.started) + 1
+	}
+	return nil
+}
+
+func orderEventHandlerFor(starter *fakeStarter) *OrderEventHandler {
+	return NewOrderEventHandler(biz.NewOrderEventUsecase(starter, slog.New(slog.DiscardHandler)))
+}
+
+func orderEventMessage(t *testing.T, typ v1.OrderEventType, orderID string) *kafka.Message {
+	t.Helper()
+	value, err := proto.Marshal(&v1.OrderEvent{
+		Type:       typ,
+		OrderId:    orderID,
+		Status:     v1.OrderStatus_ORDER_STATUS_PENDING,
+		OccurredAt: timestamppb.New(time.Unix(1700000000, 0)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &kafka.Message{Topic: "order.events", Key: []byte(orderID), Value: value}
+}
+
+func TestOrderEventHandlerStartsWorkflowOnceForPlaced(t *testing.T) {
+	starter := &fakeStarter{}
+	h := orderEventHandlerFor(starter)
+	id := uuid.Must(uuid.NewV7())
+	msg := orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, id.String())
+
+	// At-least-once delivery: the same record arrives twice.
+	for range 2 {
+		if err := h.HandleOrderEvent(context.Background(), msg); err != nil {
+			t.Fatalf("HandleOrderEvent() = %v", err)
+		}
+	}
+	if starter.starts != 2 || len(starter.started) != 1 || starter.started[id] != 1 {
+		t.Fatalf("starts = %d, workflows = %v; want two starts of the one workflow of order %s", starter.starts, starter.started, id)
+	}
+}
+
+func TestOrderEventHandlerIgnoresOtherEventTypes(t *testing.T) {
+	for _, typ := range []v1.OrderEventType{
+		v1.OrderEventType_ORDER_EVENT_TYPE_RESERVED,
+		v1.OrderEventType_ORDER_EVENT_TYPE_PAID,
+		v1.OrderEventType_ORDER_EVENT_TYPE_FULFILLED,
+		v1.OrderEventType_ORDER_EVENT_TYPE_CANCELLED,
+	} {
+		t.Run(typ.String(), func(t *testing.T) {
+			starter := &fakeStarter{}
+			msg := orderEventMessage(t, typ, uuid.Must(uuid.NewV7()).String())
+			if err := orderEventHandlerFor(starter).HandleOrderEvent(context.Background(), msg); err != nil {
+				t.Fatalf("HandleOrderEvent() = %v, want nil", err)
+			}
+			if starter.starts != 0 {
+				t.Fatalf("a %s event started %d workflows, want none", typ, starter.starts)
+			}
+		})
+	}
+}
+
+func TestOrderEventHandlerRejectsBadPayloadsPermanently(t *testing.T) {
+	valid := orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, uuid.Must(uuid.NewV7()).String())
+	for name, msg := range map[string]*kafka.Message{
+		"undecodable": {Value: []byte{0xff, 0xff, 0xff}},
+		"empty id":    orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, ""),
+		"malformed":   orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, "not-a-uuid"),
+		"nil uuid":    orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, uuid.Nil.String()),
+	} {
+		t.Run(name, func(t *testing.T) {
+			starter := &fakeStarter{}
+			err := orderEventHandlerFor(starter).HandleOrderEvent(context.Background(), msg)
+			if !kafka.IsPermanent(err) {
+				t.Fatalf("HandleOrderEvent() = %v, want a permanent error", err)
+			}
+			if starter.starts != 0 {
+				t.Fatalf("a bad payload started %d workflows", starter.starts)
+			}
+		})
+	}
+	// A failure to reach Temporal is transient: retried, not dead-lettered.
+	starter := &fakeStarter{err: errors.New("temporal unavailable")}
+	if err := orderEventHandlerFor(starter).HandleOrderEvent(context.Background(), valid); err == nil || kafka.IsPermanent(err) {
+		t.Fatalf("HandleOrderEvent() with Temporal down = %v, want a retryable error", err)
+	}
+}
+
+func TestOrderEventHandlerPropagatesTrace(t *testing.T) {
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    trace.TraceID{1, 2, 3},
+		SpanID:     trace.SpanID{4, 5, 6},
+		TraceFlags: trace.FlagsSampled,
+		Remote:     true,
+	})
+	ctx := trace.ContextWithSpanContext(context.Background(), spanContext)
+	starter := &fakeStarter{}
+	msg := orderEventMessage(t, v1.OrderEventType_ORDER_EVENT_TYPE_PLACED, uuid.Must(uuid.NewV7()).String())
+	if err := orderEventHandlerFor(starter).HandleOrderEvent(ctx, msg); err != nil {
+		t.Fatal(err)
+	}
+	if len(starter.ctxs) != 1 || !trace.SpanContextFromContext(starter.ctxs[0]).Equal(spanContext) {
+		t.Fatal("the workflow starter did not receive the consumer's trace context")
+	}
+}

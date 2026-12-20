@@ -33,7 +33,7 @@ const (
 	codexCommitGate        = ".codex/agent-harness/commit-gate.sh"
 )
 
-// baseDir holds the Todo-free project skeleton. A file there sits at its
+// baseDir holds the example-free project skeleton. A file there sits at its
 // logical path (the path a project receives it at, before render's special
 // renames); Go files carry a ".tmpl" suffix so the CLI module does not compile
 // them. See layerFiles.
@@ -64,13 +64,12 @@ var catalog = []component{
 		oauth2ServerFile, "internal/server/oauth2_test.go",
 	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
-		"configs/consumer.yaml", "internal/data/todo_outbox.go", "internal/data/todo_outbox_test.go",
-		"internal/data/todo_outbox_mysql_test.go", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",
-		"internal/data/order_outbox_mysql_test.go", "internal/service/todo_event.go", "internal/service/order_event.go",
+		"configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",
+		"internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go",
 		"internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
-		"configs/worker.yaml", "internal/service/todo_workflow.go", "internal/service/order_workflow.go",
+		"configs/worker.yaml", "internal/service/order_workflow.go",
 		"internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
 	{"cronjob", "One-shot scheduled job", []string{
@@ -110,14 +109,14 @@ func frontendAppFiles(name string) []string {
 	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
 }
 
-// frontendCore is installed with every SPA; frontendTodo only adds the Order
+// frontendCore is installed with every SPA; frontendExample only adds the Order
 // example: its adapter, view logic, styles, generated SDK and contract workflow.
 var frontendCore = []string{
 	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/tsconfig.json",
 	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
 }
 
-var frontendTodo = []string{
+var frontendExample = []string{
 	"web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
 	"web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml",
 }
@@ -127,7 +126,7 @@ func frontendFiles(example string) []string {
 	if example == exampleNone {
 		return frontendCore
 	}
-	return slices.Concat(frontendCore, frontendTodo)
+	return slices.Concat(frontendCore, frontendExample)
 }
 
 func isFrontendComponent(name string) bool {
@@ -142,21 +141,19 @@ var base = []string{
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
-var todoMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}
+var exampleMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}
 
-var todo = []string{
-	"buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
+var exampleFiles = []string{
+	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
 	"api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto",
 	"api/order/v1/order_event.proto",
-	"configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
-	"internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
+	"configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
 	"internal/biz/order_event.go",
-	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
-	"internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go",
+	"internal/data/data.go", "internal/data/outbox_metrics.go",
+	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
 	"internal/observability/operation.go",
-	"internal/service/todo.go", "internal/service/todo_test.go",
 	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
@@ -164,17 +161,17 @@ var todo = []string{
 	"internal/biz/biz.go", "internal/data/providers.go", "internal/data/temporal.go", "internal/service/service.go",
 }
 
-// todoAPIFiles are the example files of the API modes: the caller middleware
+// exampleAPIFiles are the example files of the API modes: the caller middleware
 // needs OAuth2Authorizer, which only an API mode has.
-var todoAPIFiles = []string{"internal/server/caller.go", "internal/server/caller_test.go"}
+var exampleAPIFiles = []string{"internal/server/caller.go", "internal/server/caller_test.go"}
 
-// todoOAuth2Test is the order API fixture of the OAuth2 scope tests.
-const todoOAuth2Test = "internal/server/order_test.go"
+// exampleOAuth2Test is the order API fixture of the OAuth2 scope tests.
+const exampleOAuth2Test = "internal/server/order_test.go"
 
 // noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
-// baseDir holds their Todo-free form; example "order" takes data.go and
-// operation.go from the overlay and its own ProviderSets from the todo list.
+// baseDir holds their example-free form; example "order" takes data.go and
+// operation.go from the overlay and its own ProviderSets from exampleFiles.
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep",
@@ -184,8 +181,8 @@ var noneSharedFiles = []string{
 // apiTests are the API tests that need more than one component: the OAuth2
 // scope tables need oauth2 and the transport they guard, and the trace test
 // needs grpc. baseDir holds fake-service versions that example "none" receives;
-// the Todo overlay replaces them with the Todo scope table and a trace test
-// that runs SyncTodos over gRPC into the outbox.
+// the order overlay replaces them with the Order scope table and a trace test
+// that runs CreateOrder over gRPC into the outbox.
 func apiTests(names []string) []string {
 	var files []string
 	if slices.Contains(names, "grpc") {
@@ -202,24 +199,32 @@ func apiTests(names []string) []string {
 	return files
 }
 
-// isExamplePath reports whether a template path belongs to the example (the
-// Todo files and the Order files that replace them), so example "none" drops
-// it from a component's file list. No skeleton path contains either word.
+// isExamplePath reports whether a template path belongs to the order example,
+// so example "none" drops it from a component's file list. No skeleton path
+// contains the word.
 func isExamplePath(name string) bool {
-	name = strings.ToLower(name)
-	return strings.Contains(name, "todo") || strings.Contains(name, "order")
+	return strings.Contains(strings.ToLower(name), "order")
+}
+
+// skeletonOnlyFiles are component files that only example "none" uses: the
+// order example's cronjob runs its own job and never builds the skeleton's
+// placeholder usecase.
+var skeletonOnlyFiles = []string{"internal/biz/maintenance.go"}
+
+func isSkeletonOnlyPath(name string) bool {
+	return slices.Contains(skeletonOnlyFiles, name)
 }
 
 func sourcePaths(names []string, example string) []string {
-	withTodo := example != exampleNone
+	withExample := example != exampleNone
 	var files []string
-	hasTodo, hasTemporal, hasFrontend := false, false, false
+	needsExample, hasFrontend := false, false
 	for _, item := range catalog {
 		if !slices.Contains(names, item.name) {
 			continue
 		}
-		if withTodo {
-			files = append(files, item.files...)
+		if withExample {
+			files = append(files, slices.DeleteFunc(slices.Clone(item.files), isSkeletonOnlyPath)...)
 		} else {
 			files = append(files, slices.DeleteFunc(slices.Clone(item.files), isExamplePath)...)
 		}
@@ -232,39 +237,33 @@ func sourcePaths(names []string, example string) []string {
 		}
 		files = append(files, "cmd/server/components/"+item.name)
 		switch item.name {
-		case "consumer", "worker":
-			hasTemporal = true
-			hasTodo = true
-		case "rest", "grpc":
-			hasTodo = true
+		case "consumer", "worker", "rest", "grpc":
+			needsExample = true
 		case "cronjob":
 			// The example's job expires stale orders, so it needs the order
 			// data layer; the skeleton's placeholder job needs nothing.
-			if withTodo {
-				hasTodo = true
+			if withExample {
+				needsExample = true
 			}
 		}
 	}
-	if hasTodo && withTodo {
-		files = append(files, todo...)
-		files = append(files, todoMigrationFiles...)
+	if needsExample && withExample {
+		files = append(files, exampleFiles...)
+		files = append(files, exampleMigrationFiles...)
 	}
 	files = append(files, apiTests(names)...)
 	hasAPI, hasOAuth2 := slices.ContainsFunc(names, isAPIComponent), slices.Contains(names, oauth2Component)
 	if hasAPI && !hasOAuth2 {
 		files = append(files, oauth2DisabledSource)
 	}
-	if hasAPI && withTodo {
-		files = append(files, todoAPIFiles...)
+	if hasAPI && withExample {
+		files = append(files, exampleAPIFiles...)
 		if hasOAuth2 {
-			files = append(files, todoOAuth2Test)
+			files = append(files, exampleOAuth2Test)
 		}
 	}
-	if hasTodo && !withTodo {
+	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)
-	}
-	if hasTemporal && withTodo {
-		files = append(files, "internal/data/todo_reminder.go")
 	}
 	if hasFrontend {
 		files = append(files, frontendFiles(example)...)
@@ -388,8 +387,8 @@ func render(files []string, names []string, module, example string) (map[string]
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
 			}
-			// baseDir files are the Todo-free skeleton and name the service
-			// with tokens; Todo overlay files carry none.
+			// baseDir files are the example-free skeleton and name the service
+			// with tokens; order overlay files carry none.
 			content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
 			content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
 			content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))

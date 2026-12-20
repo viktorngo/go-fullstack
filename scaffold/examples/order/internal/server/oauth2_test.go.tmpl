@@ -17,7 +17,7 @@ import (
 
 const (
 	oauth2TestIssuer   = "https://idp.example.org"
-	oauth2TestAudience = "todo-api"
+	oauth2TestAudience = "api"
 )
 
 func setTestOAuth2Config(t *testing.T, jwksURL string) {
@@ -54,7 +54,7 @@ func newTestOAuth2Authorizer(t *testing.T) (*OAuth2Authorizer, *rsa.PrivateKey, 
 		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
 			t.Error("JWKS must be fetched with an unauthenticated GET")
 		}
-		writeTestJWKS(w, &key.PublicKey, "todo-key", "sig")
+		writeTestJWKS(w, &key.PublicKey, "test-key", "sig")
 	}))
 	t.Cleanup(provider.Close)
 	setTestOAuth2Config(t, provider.URL)
@@ -77,7 +77,7 @@ func signTestAccessToken(t *testing.T, key *rsa.PrivateKey, scope string, modify
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	token.Header["typ"] = "at+jwt"
-	token.Header["kid"] = "todo-key"
+	token.Header["kid"] = "test-key"
 	for _, apply := range modify {
 		apply(token, claims)
 	}
@@ -138,7 +138,7 @@ func TestOAuth2RefreshesRotatedKey(t *testing.T) {
 			writeTestJWKS(w, &newKey.PublicKey, "rotated-key", "sig")
 			return
 		}
-		writeTestJWKS(w, &oldKey.PublicKey, "todo-key", "sig")
+		writeTestJWKS(w, &oldKey.PublicKey, "test-key", "sig")
 	}))
 	t.Cleanup(provider.Close)
 	setTestOAuth2Config(t, provider.URL)
@@ -146,7 +146,7 @@ func TestOAuth2RefreshesRotatedKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldToken := signTestAccessToken(t, oldKey, "todo.read")
+	oldToken := signTestAccessToken(t, oldKey, "api.read")
 	verify := func(token string) error {
 		_, err := auth.parser.ParseWithClaims(token, &accessTokenClaims{}, auth.keys.KeyfuncCtx(t.Context()))
 		return err
@@ -155,7 +155,7 @@ func TestOAuth2RefreshesRotatedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	rotated.Store(true)
-	newToken := signTestAccessToken(t, newKey, "todo.read", func(token *jwt.Token, _ *accessTokenClaims) {
+	newToken := signTestAccessToken(t, newKey, "api.read", func(token *jwt.Token, _ *accessTokenClaims) {
 		token.Header["kid"] = "rotated-key"
 	})
 	if err := verify(newToken); err != nil {
@@ -169,7 +169,7 @@ func TestOAuth2RefreshesRotatedKey(t *testing.T) {
 func TestOAuth2RejectsEncryptionKeyForSignatures(t *testing.T) {
 	key := testSigningKey(t)
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeTestJWKS(w, &key.PublicKey, "todo-key", "enc")
+		writeTestJWKS(w, &key.PublicKey, "test-key", "enc")
 	}))
 	t.Cleanup(provider.Close)
 	setTestOAuth2Config(t, provider.URL)
@@ -177,7 +177,7 @@ func TestOAuth2RejectsEncryptionKeyForSignatures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := signTestAccessToken(t, key, "todo.read")
+	token := signTestAccessToken(t, key, "api.read")
 	if _, err := auth.parser.ParseWithClaims(token, &accessTokenClaims{}, auth.keys.KeyfuncCtx(t.Context())); err == nil {
 		t.Fatal("token signed by an encryption key was accepted")
 	}

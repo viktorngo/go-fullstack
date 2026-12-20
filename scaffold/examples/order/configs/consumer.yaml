@@ -2,8 +2,7 @@ server:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    group: ${KAFKA_GROUP:todo-consumer}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    group: ${KAFKA_GROUP:order-consumer}
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
     max_poll_records: 100
     # Retries must end inside one poll's processing budget, 3/4 of the group
@@ -19,7 +18,6 @@ server:
     # The trade-off: a Temporal outage longer than about 15s sends a PLACED
     # event to order.events.dlq. Its order stays PENDING until the DLQ is
     # replayed, or until the cronjob expires it after order_pending_ttl.
-    # The same settings apply to todo.events.
     #
     # Replaying order.events.dlq: produce each record back to order.events
     # with its key and value unchanged (its x-dlq-topic, x-dlq-partition and
@@ -35,9 +33,8 @@ data:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
-    todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
   # The consumer starts the fulfillment workflow of each placed order on
   # this task queue; it must match the worker's server.temporal.task_queue.
   temporal:
-    task_queue: ${TEMPORAL_TASK_QUEUE:todo}
+    task_queue: ${TEMPORAL_TASK_QUEUE:orders}

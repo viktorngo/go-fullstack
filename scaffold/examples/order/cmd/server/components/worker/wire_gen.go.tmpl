@@ -29,9 +29,6 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 		cleanup()
 		return nil, nil, err
 	}
-	todoRepo := data.NewTodoRepo(dataData)
-	todoEventUsecase := biz.NewTodoReminderUsecase(todoRepo, logger)
-	todoActivities := service.NewTodoActivities(todoEventUsecase)
 	orderRepo := data.NewOrderRepo(dataData)
 	inventoryRepo := data.NewInventoryRepo(dataData)
 	transaction := data.NewTransaction(dataData)
@@ -40,7 +37,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	orderWorkflowSignaler := data.NewOrderWorkflowSignaler(client)
 	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, logger)
 	orderActivities := service.NewOrderActivities(orderUsecase, inventoryUsecase)
-	temporalServer := server.NewTemporalServer(confServer, client, todoActivities, orderActivities)
+	temporalServer := server.NewTemporalServer(confServer, client, orderActivities)
 	app := newWorkerApp(confServer, logger, appFactory, dataData, temporalServer)
 	return app, func() {
 		cleanup2()

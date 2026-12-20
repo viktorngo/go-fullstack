@@ -1,13 +1,10 @@
 # Example overlay
 
-> Note: the content of this overlay is still the Todo example. It is being
-> replaced by the Order example, step by step; see
-> `docs/superpowers/plans/2026-12-20-order-example.md`.
-
-This directory is the example, kept as an overlay on the project
-skeleton in `scaffold/base/`. The generator applies it only for
-`go-fullstack new --example order` (and `add` on an `order` project); example
-`none` never reads it.
+This directory is the Order example (orders, inventory, an outbox, a Kafka
+consumer, a Temporal fulfillment workflow, a cronjob and the Order SPAs),
+kept as an overlay on the project skeleton in `scaffold/base/`. The
+generator applies it only for `go-fullstack new --example order` (and
+`add` on an `order` project); example `none` never reads it.
 
 Base and overlay share one path space, the logical path: a file's path in
 a generated project before render moves or renames it.
@@ -15,10 +12,11 @@ a generated project before render moves or renames it.
 - `scaffold/base/` holds every example-free file of the skeleton. Example
   `none` is rendered from it alone; `TestRootTreeHasNoOrder` and
   `TestRootTreeHasNoTodo` keep it free of the example's domain.
-- This directory holds only what Todo changes: files that replace a base
-  file (for example `internal/data/data.go.tmpl`, which adds the Ent
-  client) and Todo-only files (`api/todo/`, `internal/biz/todo.go.tmpl`,
-  `configs/todo.yaml`, Ent code, migrations, the Todo SPAs).
+- This directory holds only what the example changes: files that replace a
+  base file (for example `internal/data/data.go.tmpl`, which adds the Ent
+  client) and example-only files (`api/order/`, `internal/biz/order.go.tmpl`,
+  `configs/order.yaml`, `configs/order_cronjob.yaml`, Ent code, migrations,
+  the Order SPA pages).
 
 Convention:
 
@@ -26,7 +24,7 @@ Convention:
   logical path `<path>`, the path `sourcePaths` in
   `internal/project/scaffold.go` returns. For example `internal/openapi/openapi.go.tmpl` replaces
   `scaffold/base/internal/openapi/openapi.go.tmpl`, even though a project
-  receives that file as `openapi.go` at its root, and `configs/todo.yaml`
+  receives that file as `openapi.go` at its root, and `configs/order.yaml`
   is added because the base has no such file. The overlay wins over the
   base file with the same logical path.
 - A `.tmpl` suffix is stripped from the target name: `x.go.tmpl` becomes
@@ -58,8 +56,8 @@ The overlay does not build on its own. Edit it through a generated project:
    match the overlay. `<dir>` must not exist.
 2. Change, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that project.
-3. Copy back only Todo files. A changed file that already exists here, or a
-   new Todo-only file, goes to the same logical path, adding `.tmpl` to Go
+3. Copy back only example files. A changed file that already exists here, or
+   a new example-only file, goes to the same logical path, adding `.tmpl` to Go
    files (`x.go` becomes `x.go.tmpl`). Files the generator renames
    (`openapi.go`, `openapi.yaml`, `buf.api.yaml`, configs) go back to their
    logical path. A change to a shared file, one that exists only in

@@ -1,6 +1,6 @@
 env "ent" {
   src = "ent://internal/data/ent/schema"
-  dev = "docker://mysql/8.4/todo"
+  dev = "docker://mysql/8.4/dev"
   migration {
     dir = "file://deploy/migrations"
   }

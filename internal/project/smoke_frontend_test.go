@@ -132,7 +132,7 @@ func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
 		t.Fatalf("frontend HTML has no built JavaScript bundle: %s", page)
 	}
 	_, javascript := getSmokeFrontend(t, ctx, address, string(bundle[1]), "application/javascript")
-	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || (bytes.Contains(bytes.ToLower(javascript), []byte("/v1/todos")) || bytes.Contains(javascript, []byte("/v1/orders"))) {
+	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || bytes.Contains(javascript, []byte("/v1/orders")) {
 		t.Fatalf("frontend bundle %s is not the example-free intro page", bundle[1])
 	}
 	t.Logf("%s served the default intro page", frontend)

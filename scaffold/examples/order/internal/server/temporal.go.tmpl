@@ -15,12 +15,8 @@ import (
 
 // NewTemporalServer creates the workflow worker and registers workflows and
 // activities.
-func NewTemporalServer(c *conf.Server, tc client.Client, todoActivities *service.TodoActivities, orderActivities *service.OrderActivities) *temporal.Server {
+func NewTemporalServer(c *conf.Server, tc client.Client, orderActivities *service.OrderActivities) *temporal.Server {
 	srv := temporal.NewServer(tc, c.GetTemporal().GetTaskQueue(), worker.Options{WorkerStopTimeout: 5 * time.Second})
-	srv.RegisterWorkflowWithOptions(service.TodoReminderWorkflow, workflow.RegisterOptions{
-		Name: biz.TodoReminderWorkflowName,
-	})
-	srv.RegisterActivity(todoActivities)
 	srv.RegisterWorkflowWithOptions(service.OrderFulfillmentWorkflow, workflow.RegisterOptions{
 		Name: biz.OrderFulfillmentWorkflowName,
 	})

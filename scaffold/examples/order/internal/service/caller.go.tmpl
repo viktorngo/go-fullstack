@@ -23,8 +23,8 @@ type Caller struct {
 }
 
 // LocalCaller is the caller of every request when OAuth2 is disabled: one
-// fixed local customer without orders.admin. Development only, like the
-// open Todo API: every client shares this customer's orders.
+// fixed local customer without orders.admin. Development only: every client
+// shares this customer's orders.
 var LocalCaller = Caller{Subject: "local-customer"}
 
 // HasScope reports whether the access token grants scope.

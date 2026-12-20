@@ -169,9 +169,10 @@ func testFrontendCompose(t *testing.T, service map[string]any, mode string, with
 }
 
 // TestComposeEnvPrefixByExample checks the example's Compose variables use the
-// ORDER prefix and none of the template's TODO_ names survive.
+// ORDER prefix, its database and topics are named order, and nothing of the
+// template's todo placeholder survives.
 func TestComposeEnvPrefixByExample(t *testing.T) {
-	data, err := renderComposeFor([]string{"rest", "grpc", "frontend-react"}, false, exampleOrder, templateModule)
+	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "frontend-react"}, false, exampleOrder, templateModule)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +182,13 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 			t.Errorf("compose lacks %s:\n%s", want, compose)
 		}
 	}
-	if strings.Contains(compose, "TODO_") {
-		t.Errorf("compose still has a TODO_ name:\n%s", compose)
+	for _, want := range []string{"MYSQL_DATABASE: order", "for topic in order.events order.events.dlq; do"} {
+		if !strings.Contains(compose, want) {
+			t.Errorf("compose lacks %q:\n%s", want, compose)
+		}
+	}
+	if strings.Contains(strings.ToLower(compose), "todo") {
+		t.Errorf("compose still mentions todo:\n%s", compose)
 	}
 }
 

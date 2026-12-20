@@ -3,11 +3,16 @@
 Follow the layering contract in `kratos-ddd.md` next to this guide; a project
 created without `--example` repeats it in the "Layering contract" section of
 `README.md`. This guide walks through the add-a-resource checklist using a
-worked example, `Todo`. The example files are plain text (`.go.txt`) so they
-are never compiled or linted; the module path is `example.com/your-module`.
-Copy the shape, rename `Todo` to your resource, and set your own module path. The
-examples mirror the real Todo source of the scaffold and are kept in sync by a
-drift check, so treat them as current.
+worked example, `Order` with its `InventoryItem` stock. The example files are
+plain text (`.go.txt`) so they are never compiled or linted; the module path is
+`example.com/your-module`. Copy the shape, rename `Order` to your resource, and
+set your own module path. The examples mirror the real Order source of the
+scaffold and are kept in sync by a drift check, so treat them as current.
+
+The Order API does not use the plain CRUD set: orders are created, read,
+listed, cancelled and paid, never updated or deleted, so the example has no
+`Update<Resource>` with `fieldmask.Update` and no `Delete<Resource>`. Follow
+the CRUD names below for a resource that needs them.
 
 Layer arrows: `service` (DTO to DO) calls `biz` (DO only), which declares the
 repo interface that `data` (DO to PO) implements. `service` never imports
@@ -93,8 +98,9 @@ import _ "embed"
 var OpenAPI string
 ```
 
-- `examples/todo/api/todo/v1/todo.proto`
-- `examples/todo/api/todo/v1/error_reason.proto`
+- `examples/order/api/order/v1/order.proto`
+- `examples/order/api/order/v1/inventory.proto`
+- `examples/order/api/order/v1/error_reason.proto`
 
 ## 2. DO and repo interface in `biz`
 
@@ -102,9 +108,10 @@ Declare the domain object (no proto, no storage tags), the
 `<Resource>Repo` interface, the `ListOption` helpers, typed errors
 (`Err<Resource><Cause>`) and the usecase. Fake the repo in the biz tests.
 
-- `examples/todo/internal/biz/todo.go.txt`
-- `examples/todo/internal/biz/todo_event.go.txt`
-- `examples/todo/internal/biz/todo_event_test.go.txt`
+- `examples/order/internal/biz/order.go.txt`
+- `examples/order/internal/biz/order_test.go.txt`
+- `examples/order/internal/biz/inventory.go.txt`
+- `examples/order/internal/biz/order_event.go.txt`
 
 ## 3. Repo implementation in `data`
 
@@ -114,10 +121,11 @@ differs. Map driver errors to `biz` typed errors. Repos receive the shared
 `*Data` and never build their own clients. Event publishers and workflow
 starters are implemented here too, on the shared producer and Temporal client.
 
-- `examples/todo/internal/data/todo.go.txt`
-- `examples/todo/internal/data/todo_event.go.txt`
-- `examples/todo/internal/data/todo_reminder.go.txt`
-- `examples/todo/internal/data/todo_test.go.txt`
+- `examples/order/internal/data/order.go.txt`
+- `examples/order/internal/data/order_test.go.txt`
+- `examples/order/internal/data/transaction.go.txt`
+- `examples/order/internal/data/order_outbox.go.txt`
+- `examples/order/internal/data/order_workflow.go.txt`
 
 ## 4. Service and wiring
 
@@ -132,10 +140,12 @@ HTTP and gRPC registration in `internal/server`. In a project generated with
 including `consumer` and `worker`, list the constructors directly instead of
 using the `ProviderSet`s, so add new constructors there as well.
 
-- `examples/todo/internal/service/todo.go.txt`
-- `examples/todo/internal/service/todo_event.go.txt`
-- `examples/todo/internal/service/todo_workflow.go.txt`
-- `examples/todo/internal/service/todo_test.go.txt`
+- `examples/order/internal/service/order.go.txt`
+- `examples/order/internal/service/order_test.go.txt`
+- `examples/order/internal/service/order_event.go.txt`
+- `examples/order/internal/service/order_workflow.go.txt`
+- `examples/order/internal/server/grpc.go.txt`
+- `examples/order/internal/server/http.go.txt`
 
 ## 5. Regenerate and verify
 

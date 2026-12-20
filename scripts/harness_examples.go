@@ -1,7 +1,6 @@
-// Command harness_examples renders the Todo reference examples shipped in the
+// Command harness_examples renders the Order reference examples shipped in the
 // agent harness from the example overlay (scaffold/examples/order, the files an
 // `--example order` project is generated from), and checks they have not drifted.
-// Until the overlay content moves from Todo to Order, the examples stay Todo.
 //
 //	go run ./scripts harness_examples          # regenerate
 //	go run ./scripts harness_examples --check  # exit 1 on drift
@@ -30,7 +29,7 @@ import (
 const (
 	templateModule = "github.com/viktorngo/go-fullstack"
 	exampleModule  = "example.com/your-module"
-	exampleDir     = "examples/todo"
+	exampleDir     = "examples/order"
 )
 
 // harnessReferenceDirs are the references/ directories of the two harness
@@ -50,28 +49,49 @@ func exampleSourcePath(root, name string) string {
 	return p
 }
 
-// exampleSources is an explicit list; never glob, so adding a Todo file to the
-// examples is a deliberate act.
+// exampleSources is an explicit list; never glob, so adding an Order file to
+// the examples is a deliberate act.
 func exampleSources() []string {
 	return []string{
-		"api/todo/v1/todo.proto",
-		"api/todo/v1/error_reason.proto",
-		"internal/biz/todo.go",
-		"internal/biz/todo_event.go",
-		"internal/biz/todo_event_test.go",
-		"internal/data/todo.go",
-		"internal/data/todo_event.go",
-		"internal/data/todo_reminder.go",
-		"internal/data/todo_test.go",
-		"internal/service/todo.go",
-		"internal/service/todo_event.go",
-		"internal/service/todo_workflow.go",
-		"internal/service/todo_test.go",
+		"api/order/v1/order.proto",
+		"api/order/v1/inventory.proto",
+		"api/order/v1/order_event.proto",
+		"api/order/v1/error_reason.proto",
+		"internal/biz/order.go",
+		"internal/biz/order_test.go",
+		"internal/biz/order_event.go",
+		"internal/biz/inventory.go",
+		"internal/biz/inventory_test.go",
+		"internal/data/order.go",
+		"internal/data/order_test.go",
+		"internal/data/inventory.go",
+		"internal/data/inventory_test.go",
+		"internal/data/transaction.go",
+		"internal/data/order_event.go",
+		"internal/data/order_outbox.go",
+		"internal/data/order_outbox_test.go",
+		"internal/data/order_workflow.go",
+		"internal/data/order_workflow_test.go",
+		"internal/service/order.go",
+		"internal/service/order_test.go",
+		"internal/service/inventory.go",
+		"internal/service/caller.go",
+		"internal/service/order_event.go",
+		"internal/service/order_event_test.go",
+		"internal/service/order_workflow.go",
+		"internal/service/order_workflow_test.go",
+		"internal/service/order_cronjob.go",
+		"internal/server/caller.go",
+		"internal/server/oauth2.go",
+		"internal/server/grpc.go",
+		"internal/server/http.go",
+		"internal/server/kafka.go",
+		"internal/server/temporal.go",
 	}
 }
 
 // renderExample maps a source path and content to the example target (relative
-// to the examples/todo directory) and its content.
+// to the examples/order directory) and its content.
 func renderExample(name string, content []byte) (string, []byte) {
 	target := name
 	if strings.HasSuffix(name, ".go") {
@@ -222,7 +242,7 @@ func run(root string, args []string, stdout io.Writer) int {
 			return 1
 		}
 		if len(problems) > 0 {
-			fmt.Fprintln(stdout, "harness examples drifted from the Todo source; run `make harness-examples`:")
+			fmt.Fprintln(stdout, "harness examples drifted from the Order source; run `make harness-examples`:")
 			for _, problem := range problems {
 				fmt.Fprintln(stdout, "  "+problem)
 			}

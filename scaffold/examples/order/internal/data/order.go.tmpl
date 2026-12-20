@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -26,6 +27,22 @@ func NewOrderRepo(d *Data) biz.OrderRepo {
 	return &orderRepo{data: d, tx: NewTransaction(d)}
 }
 
+// OrderReadiness reports whether the order schema is in place: the orders
+// table and the outbox every order change writes to. Each mode's health
+// check uses it, so a pod whose database misses a migration is never ready.
+func OrderReadiness(d *Data) func(context.Context) error {
+	return func(ctx context.Context) error {
+		empty := func(s *entsql.Selector) { s.Where(entsql.ExprP("1 = 0")) }
+		if _, err := d.db.Order.Query().Where(empty).All(ctx); err != nil {
+			return fmt.Errorf("order schema: %w", err)
+		}
+		if _, err := d.db.Outbox.Query().Where(empty).All(ctx); err != nil {
+			return fmt.Errorf("outbox schema: %w", err)
+		}
+		return nil
+	}
+}
+
 // newOrder copies the fields of a new order onto an ent create builder (DO →
 // PO). ID, timestamps and version take their schema defaults.
 func newOrder(create *ent.OrderCreate, o *biz.Order) *ent.OrderCreate {
@@ -45,9 +62,9 @@ func newOrderLine(create *ent.OrderLineCreate, orderID uuid.UUID, line biz.Order
 		SetUnitPrice(line.UnitPrice)
 }
 
-// orderToBiz converts a stored order and its loaded lines into the DO (PO →
+// toBiz converts a stored order and its loaded lines into the DO (PO →
 // DO). status and cancel_reason hold the values of the biz enums.
-func orderToBiz(po *ent.Order) *biz.Order {
+func toBiz(po *ent.Order) *biz.Order {
 	lines := make([]biz.OrderLine, 0, len(po.Edges.Lines))
 	for _, line := range po.Edges.Lines {
 		lines = append(lines, biz.OrderLine{SKU: line.Sku, Quantity: line.Quantity, UnitPrice: line.UnitPrice})
@@ -81,7 +98,7 @@ func (r *orderRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Order, err
 	if err != nil {
 		return nil, err
 	}
-	return orderToBiz(po), nil
+	return toBiz(po), nil
 }
 
 func (r *orderRepo) ListOrders(ctx context.Context, customerID string, opts ...biz.ListOption) ([]*biz.Order, error) {
@@ -208,7 +225,7 @@ func (r *orderRepo) UpdateOrderStatus(ctx context.Context, o *biz.Order) (*biz.O
 func ordersToBiz(pos []*ent.Order) []*biz.Order {
 	orders := make([]*biz.Order, 0, len(pos))
 	for _, po := range pos {
-		orders = append(orders, orderToBiz(po))
+		orders = append(orders, toBiz(po))
 	}
 	return orders
 }

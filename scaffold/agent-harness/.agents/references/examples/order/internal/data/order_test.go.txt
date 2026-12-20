@@ -1,0 +1,565 @@
+package data
+
+import (
+	"context"
+	stdsql "database/sql"
+	"errors"
+	"log/slog"
+	"os"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	orderv1 "example.com/your-module/api/order/v1"
+	"example.com/your-module/internal/biz"
+	"example.com/your-module/internal/conf"
+	"example.com/your-module/internal/data/ent"
+	"example.com/your-module/internal/data/ent/outbox"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
+	"go.einride.tech/aip/filtering"
+	"google.golang.org/protobuf/proto"
+	_ "modernc.org/sqlite"
+)
+
+// mysqlTestDSNEnv names the DSN of an empty, disposable MySQL database. The
+// MySQL variants of the data tests skip when it is unset.
+const mysqlTestDSNEnv = "ORDER_OUTBOX_TEST_MYSQL_DSN"
+
+// newTestData opens an in-memory SQLite database with the schema applied, so
+// repo tests exercise real ent queries at the storage boundary. The modernc
+// driver registers itself as "sqlite", so the ent dialect is set explicitly.
+func newTestData(t *testing.T) *Data {
+	t.Helper()
+	db, err := stdsql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	driver := entsql.OpenDB(dialect.SQLite, db)
+	client := ent.NewClient(ent.Driver(driver))
+	t.Cleanup(func() {
+		client.Close()
+	})
+	if err := client.Schema.Create(context.Background()); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	return &Data{db: client, driver: driver}
+}
+
+// newMySQLTestData opens the MySQL database named by mysqlTestDSNEnv, or
+// skips the test. Tests share the database, so each uses its own customers
+// and skus; the outbox rows a test adds are deleted when it ends, so a later
+// relay test starts from the outbox it found.
+func newMySQLTestData(t *testing.T) *Data {
+	t.Helper()
+	dsn := os.Getenv(mysqlTestDSNEnv)
+	if dsn == "" {
+		t.Skipf("set %s to an empty disposable MySQL database", mysqlTestDSNEnv)
+	}
+	d, cleanup, err := NewData(&conf.Data{
+		Database: &conf.Data_Database{Driver: "mysql", Source: dsn},
+	}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	ctx := context.Background()
+	if err := d.db.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+	last, err := d.db.Outbox.Query().Aggregate(ent.Max(outbox.FieldID)).Int(ctx)
+	if err != nil {
+		// MAX over an empty table is NULL.
+		last = 0
+	}
+	t.Cleanup(func() {
+		if _, err := d.db.Outbox.Delete().Where(outbox.IDGT(int64(last))).Exec(context.Background()); err != nil {
+			t.Errorf("delete the test's outbox rows: %v", err)
+		}
+	})
+	return d
+}
+
+// forEachStore runs test against SQLite and, when configured, MySQL.
+func forEachStore(t *testing.T, test func(t *testing.T, d *Data)) {
+	t.Run("sqlite", func(t *testing.T) { test(t, newTestData(t)) })
+	t.Run("mysql", func(t *testing.T) { test(t, newMySQLTestData(t)) })
+}
+
+// recordingSignaler records the signals the order usecase sends.
+type recordingSignaler struct {
+	mu      sync.Mutex
+	signals []string
+}
+
+func (s *recordingSignaler) SignalPaymentReceived(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderPaymentReceivedSignal, id)
+}
+
+func (s *recordingSignaler) SignalOrderCancelled(_ context.Context, id uuid.UUID) error {
+	return s.record(biz.OrderCancelledSignal, id)
+}
+
+func (s *recordingSignaler) record(name string, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.signals = append(s.signals, name+" "+id.String())
+	return nil
+}
+
+// orderStack is the biz usecases on the data implementations of one store.
+type orderStack struct {
+	data    *Data
+	orders  *biz.OrderUsecase
+	stock   *biz.InventoryUsecase
+	signals *recordingSignaler
+}
+
+func newOrderStack(d *Data) *orderStack {
+	tx := NewTransaction(d)
+	stock := biz.NewInventoryUsecase(NewInventoryRepo(d), tx)
+	signals := &recordingSignaler{}
+	return &orderStack{
+		data:    d,
+		orders:  biz.NewOrderUsecase(NewOrderRepo(d), stock, tx, NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler)),
+		stock:   stock,
+		signals: signals,
+	}
+}
+
+// newSKU returns a sku no other test uses, stocked with onHand units.
+func (s *orderStack) newSKU(t *testing.T, onHand int32, unitPrice int64) string {
+	t.Helper()
+	sku := "sku-" + uuid.NewString()
+	if _, err := s.stock.Adjust(t.Context(), sku, onHand, unitPrice); err != nil {
+		t.Fatal(err)
+	}
+	return sku
+}
+
+// place places an order for a new customer unless customer is given.
+func (s *orderStack) place(t *testing.T, customer string, lines ...biz.OrderLine) *biz.Order {
+	t.Helper()
+	if customer == "" {
+		customer = newCustomer()
+	}
+	order, err := s.orders.Create(t.Context(), &biz.Order{CustomerID: customer, Lines: lines})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return order
+}
+
+func newCustomer() string {
+	return "customer-" + uuid.NewString()
+}
+
+// outboxEvents returns the outbox rows of one order, oldest first, with their
+// decoded payload.
+func outboxEvents(t *testing.T, d *Data, orderID uuid.UUID) ([]*ent.Outbox, []*orderv1.OrderEvent) {
+	t.Helper()
+	rows, err := d.db.Outbox.Query().Where(outbox.AggregateID(orderID)).Order(outbox.ByID()).All(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make([]*orderv1.OrderEvent, 0, len(rows))
+	for _, row := range rows {
+		var event orderv1.OrderEvent
+		if err := proto.Unmarshal(row.Payload, &event); err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, &event)
+	}
+	return rows, events
+}
+
+func TestTransactionNestsAndRollsBack(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		tx := NewTransaction(d)
+		repo := NewOrderRepo(d)
+		customer := newCustomer()
+		newOrder := &biz.Order{CustomerID: customer, Status: biz.OrderStatusPending, Total: 10,
+			Lines: []biz.OrderLine{{SKU: "a", Quantity: 1, UnitPrice: 10}}}
+
+		boom := errors.New("boom")
+		err := tx.InTx(ctx, func(outer context.Context) error {
+			return tx.InTx(outer, func(inner context.Context) error {
+				if ent.TxFromContext(inner) != ent.TxFromContext(outer) {
+					t.Error("nested InTx opened a second transaction")
+				}
+				if _, err := repo.CreateOrder(inner, newOrder); err != nil {
+					return err
+				}
+				return boom
+			})
+		})
+		if !errors.Is(err, boom) {
+			t.Fatalf("InTx() = %v, want %v", err, boom)
+		}
+		if orders, err := repo.ListOrders(ctx, customer); err != nil || len(orders) != 0 {
+			t.Fatalf("orders after rollback = %d, %v, want none", len(orders), err)
+		}
+
+		var created *biz.Order
+		err = tx.InTx(ctx, func(ctx context.Context) error {
+			var err error
+			created, err = repo.CreateOrder(ctx, newOrder)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.FindByID(ctx, created.ID); err != nil {
+			t.Fatalf("order after commit: %v", err)
+		}
+	})
+}
+
+func TestOrderRepoCreateAndFind(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewOrderRepo(d)
+		created, err := repo.CreateOrder(ctx, &biz.Order{
+			CustomerID: newCustomer(),
+			Status:     biz.OrderStatusPending,
+			Total:      3*1000 + 2*500,
+			Lines: []biz.OrderLine{
+				{SKU: "shirt", Quantity: 3, UnitPrice: 1000},
+				{SKU: "hat", Quantity: 2, UnitPrice: 500},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if created.ID.Version() != 7 || created.Version != 1 || created.CreatedAt.IsZero() {
+			t.Fatalf("created order = %+v, want a UUIDv7, version 1 and a creation time", created)
+		}
+		got, err := repo.FindByID(ctx, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLines := []biz.OrderLine{{SKU: "hat", Quantity: 2, UnitPrice: 500}, {SKU: "shirt", Quantity: 3, UnitPrice: 1000}}
+		if !slices.Equal(got.Lines, wantLines) || got.Total != 4000 || got.Status != biz.OrderStatusPending ||
+			got.CancelReason != biz.CancelReasonUnspecified || got.CustomerID != created.CustomerID {
+			t.Fatalf("found order = %+v, want %+v with lines %v", got, created, wantLines)
+		}
+		if _, err := repo.FindByID(ctx, uuid.Must(uuid.NewV7())); !errors.Is(err, biz.ErrOrderNotFound) {
+			t.Fatalf("FindByID(unknown) = %v, want ErrOrderNotFound", err)
+		}
+		_, err = repo.CreateOrder(ctx, &biz.Order{CustomerID: newCustomer(), Status: biz.OrderStatusPending,
+			Lines: []biz.OrderLine{{SKU: "twice", Quantity: 1}, {SKU: "twice", Quantity: 2}}})
+		if !errors.Is(err, biz.ErrOrderInvalidArgument) {
+			t.Fatalf("CreateOrder(duplicate sku) = %v, want ErrOrderInvalidArgument", err)
+		}
+	})
+}
+
+func TestOrderRepoListByCustomerAndAll(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewOrderRepo(d)
+		alice, bob := newCustomer(), newCustomer()
+		var aliceOrders []uuid.UUID
+		create := func(customer string, status biz.OrderStatus) uuid.UUID {
+			o, err := repo.CreateOrder(ctx, &biz.Order{CustomerID: customer, Status: status,
+				Lines: []biz.OrderLine{{SKU: "a", Quantity: 1}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return o.ID
+		}
+		for range 3 {
+			aliceOrders = append(aliceOrders, create(alice, biz.OrderStatusPending))
+		}
+		reserved := create(alice, biz.OrderStatusReserved)
+		aliceOrders = append(aliceOrders, reserved)
+		bobOrder := create(bob, biz.OrderStatusPending)
+
+		ids := func(orders []*biz.Order) []uuid.UUID {
+			out := make([]uuid.UUID, 0, len(orders))
+			for _, o := range orders {
+				out = append(out, o.ID)
+			}
+			return out
+		}
+		got, err := repo.ListOrders(ctx, alice)
+		if err != nil || !slices.Equal(ids(got), aliceOrders) {
+			t.Fatalf("ListOrders(alice) = %v, %v, want %v", ids(got), err, aliceOrders)
+		}
+		if len(got[0].Lines) != 1 {
+			t.Fatalf("listed order has lines %v, want them loaded", got[0].Lines)
+		}
+		page, err := repo.ListOrders(ctx, alice, biz.ListOffset(1), biz.ListLimit(2))
+		if err != nil || !slices.Equal(ids(page), aliceOrders[1:3]) {
+			t.Fatalf("ListOrders(alice, offset 1, limit 2) = %v, %v, want %v", ids(page), err, aliceOrders[1:3])
+		}
+		declarations, err := filtering.NewDeclarations(
+			filtering.DeclareStandardFunctions(),
+			filtering.DeclareIdent("status", filtering.TypeInt),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		filter, err := filtering.ParseFilterString("status = 2", declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		filtered, err := repo.ListOrders(ctx, alice, biz.ListFilter(filter))
+		if err != nil || !slices.Equal(ids(filtered), []uuid.UUID{reserved}) {
+			t.Fatalf("ListOrders(alice, status = RESERVED) = %v, %v, want %v", ids(filtered), err, reserved)
+		}
+		// A filter cannot widen the customer scope: OR inside it stays
+		// within alice's orders.
+		declarations, err = filtering.NewDeclarations(
+			filtering.DeclareStandardFunctions(),
+			filtering.DeclareIdent("customer_id", filtering.TypeString),
+			filtering.DeclareIdent("status", filtering.TypeInt),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		widening, err := filtering.ParseFilterString(`customer_id = "`+bob+`" OR status = 1`, declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scoped, err := repo.ListOrders(ctx, alice, biz.ListFilter(widening))
+		if err != nil || !slices.Equal(ids(scoped), aliceOrders[:3]) {
+			t.Fatalf("ListOrders(alice, customer_id = bob OR status = PENDING) = %v, %v, want alice's pending %v", ids(scoped), err, aliceOrders[:3])
+		}
+		if _, err := repo.ListOrders(ctx, ""); !errors.Is(err, biz.ErrOrderInvalidArgument) {
+			t.Fatalf("ListOrders(empty customer) = %v, want ErrOrderInvalidArgument", err)
+		}
+		if _, err := repo.ListOrders(ctx, alice, biz.ListLimit(0)); !errors.Is(err, biz.ErrOrderInvalidArgument) {
+			t.Fatalf("ListOrders(limit 0) = %v, want ErrOrderInvalidArgument", err)
+		}
+
+		// Other tests share the MySQL database, so ListAllOrders is narrowed
+		// to the two customers: it must return both, where ListOrders
+		// returned only one.
+		declarations, err = filtering.NewDeclarations(
+			filtering.DeclareStandardFunctions(),
+			filtering.DeclareIdent("customer_id", filtering.TypeString),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		both, err := filtering.ParseFilterString(`customer_id = "`+alice+`" OR customer_id = "`+bob+`"`, declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := repo.ListAllOrders(ctx, biz.ListFilter(both))
+		if want := append(slices.Clone(aliceOrders), bobOrder); err != nil || !slices.Equal(ids(all), want) {
+			t.Fatalf("ListAllOrders(alice or bob) = %v, %v, want %v", ids(all), err, want)
+		}
+	})
+}
+
+func TestOrderRepoListPendingOrdersBefore(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewOrderRepo(d)
+		customer := newCustomer()
+		var pending []uuid.UUID
+		for _, status := range []biz.OrderStatus{biz.OrderStatusPending, biz.OrderStatusReserved, biz.OrderStatusPending} {
+			o, err := repo.CreateOrder(ctx, &biz.Order{CustomerID: customer, Status: status,
+				Lines: []biz.OrderLine{{SKU: "a", Quantity: 1}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status == biz.OrderStatusPending {
+				pending = append(pending, o.ID)
+			}
+		}
+		if orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(-time.Hour), 100); err != nil || slices.ContainsFunc(orders, func(o *biz.Order) bool { return slices.Contains(pending, o.ID) }) {
+			t.Fatalf("ListPendingOrdersBefore(an hour ago) = %v, want none of %v", err, pending)
+		}
+		orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mine []uuid.UUID
+		for _, o := range orders {
+			if o.Status != biz.OrderStatusPending {
+				t.Fatalf("ListPendingOrdersBefore returned a %v order", o.Status)
+			}
+			if o.CustomerID == customer {
+				mine = append(mine, o.ID)
+			}
+		}
+		if !slices.Equal(mine, pending) {
+			t.Fatalf("pending orders = %v, want %v oldest first", mine, pending)
+		}
+		if limited, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), 1); err != nil || len(limited) != 1 {
+			t.Fatalf("ListPendingOrdersBefore(limit 1) = %d orders, %v", len(limited), err)
+		}
+	})
+}
+
+func TestOrderRepoOptimisticLock(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewOrderRepo(d)
+		created, err := repo.CreateOrder(ctx, &biz.Order{CustomerID: newCustomer(), Status: biz.OrderStatusPending,
+			Lines: []biz.OrderLine{{SKU: "a", Quantity: 1}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, stale := *created, *created
+		first.Status = biz.OrderStatusReserved
+		updated, err := repo.UpdateOrderStatus(ctx, &first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updated.Version != created.Version+1 || updated.Status != biz.OrderStatusReserved || len(updated.Lines) != 1 {
+			t.Fatalf("updated order = %+v, want RESERVED at version %d with its line", updated, created.Version+1)
+		}
+
+		stale.Status, stale.CancelReason = biz.OrderStatusCancelled, biz.CancelReasonCustomer
+		if _, err := repo.UpdateOrderStatus(ctx, &stale); !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Fatalf("UpdateOrderStatus(stale version) = %v, want ErrOrderVersionConflict", err)
+		}
+		stored, err := repo.FindByID(ctx, created.ID)
+		if err != nil || stored.Status != biz.OrderStatusReserved || stored.Version != updated.Version {
+			t.Fatalf("order after conflict = %+v, %v, want the first update kept", stored, err)
+		}
+		missing := biz.Order{ID: uuid.Must(uuid.NewV7()), Version: 1, Status: biz.OrderStatusReserved}
+		if _, err := repo.UpdateOrderStatus(ctx, &missing); !errors.Is(err, biz.ErrOrderNotFound) {
+			t.Fatalf("UpdateOrderStatus(unknown) = %v, want ErrOrderNotFound", err)
+		}
+	})
+}
+
+func TestOrderStatusChangesWriteOneEventEach(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		s := newOrderStack(d)
+		sku := s.newSKU(t, 5, 1000)
+		order := s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 2})
+
+		steps := []func() (*biz.Order, error){
+			func() (*biz.Order, error) { return s.orders.Reserve(ctx, order.ID) },
+			func() (*biz.Order, error) { return s.orders.Reserve(ctx, order.ID) }, // retried: no event
+			func() (*biz.Order, error) { return s.orders.Pay(ctx, order.ID) },
+			func() (*biz.Order, error) { return s.orders.Fulfill(ctx, order.ID) },
+			func() (*biz.Order, error) { return s.orders.Fulfill(ctx, order.ID) }, // retried: no event
+		}
+		for i, step := range steps {
+			if _, err := step(); err != nil {
+				t.Fatalf("step %d: %v", i, err)
+			}
+		}
+		rows, events := outboxEvents(t, d, order.ID)
+		wantTypes := []string{"order.placed", "order.reserved", "order.paid", "order.fulfilled"}
+		wantStatuses := []orderv1.OrderStatus{
+			orderv1.OrderStatus_ORDER_STATUS_PENDING, orderv1.OrderStatus_ORDER_STATUS_RESERVED,
+			orderv1.OrderStatus_ORDER_STATUS_PAID, orderv1.OrderStatus_ORDER_STATUS_FULFILLED,
+		}
+		if len(rows) != len(wantTypes) {
+			t.Fatalf("outbox has %d events for the order, want %d", len(rows), len(wantTypes))
+		}
+		for i, row := range rows {
+			event := events[i]
+			if row.EventID.Version() != 7 || row.EventType != wantTypes[i] ||
+				event.GetOrderId() != order.ID.String() || event.GetStatus() != wantStatuses[i] ||
+				event.GetType() != orderv1.OrderEventType(i+1) || event.GetOccurredAt() == nil {
+				t.Fatalf("event %d = %+v %v, want %s with status %v", i, row, event, wantTypes[i], wantStatuses[i])
+			}
+		}
+
+		cancelled := s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 1})
+		if _, err := s.orders.Cancel(ctx, cancelled.ID, biz.CancelReasonCustomer); err != nil {
+			t.Fatal(err)
+		}
+		rows, events = outboxEvents(t, d, cancelled.ID)
+		if len(rows) != 2 || rows[1].EventType != "order.cancelled" ||
+			events[1].GetStatus() != orderv1.OrderStatus_ORDER_STATUS_CANCELLED {
+			t.Fatalf("cancelled order events = %v, want placed then cancelled", rows)
+		}
+		want := []string{
+			biz.OrderPaymentReceivedSignal + " " + order.ID.String(),
+			biz.OrderCancelledSignal + " " + cancelled.ID.String(),
+		}
+		if !slices.Equal(s.signals.signals, want) {
+			t.Fatalf("signals = %v, want %v", s.signals.signals, want)
+		}
+	})
+}
+
+func TestOrderEventRollsBackWithItsTransaction(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		tx := NewTransaction(d)
+		repo := NewOrderRepo(d)
+		publisher := NewOrderEventPublisher()
+		var orderID uuid.UUID
+		boom := errors.New("boom")
+		err := tx.InTx(ctx, func(ctx context.Context) error {
+			created, err := repo.CreateOrder(ctx, &biz.Order{CustomerID: newCustomer(), Status: biz.OrderStatusPending,
+				Lines: []biz.OrderLine{{SKU: "a", Quantity: 1}}})
+			if err != nil {
+				return err
+			}
+			orderID = created.ID
+			if err := publisher.PublishOrderEvent(ctx, &biz.OrderEvent{Type: biz.OrderEventPlaced, OrderID: created.ID,
+				Status: created.Status, OccurredAt: time.Now()}); err != nil {
+				return err
+			}
+			if rows, _ := outboxEvents(t, &Data{db: ent.TxFromContext(ctx).Client()}, created.ID); len(rows) != 1 {
+				t.Errorf("the transaction sees %d events, want its own one", len(rows))
+			}
+			return boom
+		})
+		if !errors.Is(err, boom) {
+			t.Fatalf("InTx() = %v, want %v", err, boom)
+		}
+		if rows, _ := outboxEvents(t, d, orderID); len(rows) != 0 {
+			t.Fatalf("outbox has %d events after rollback, want none", len(rows))
+		}
+		if _, err := repo.FindByID(ctx, orderID); !errors.Is(err, biz.ErrOrderNotFound) {
+			t.Fatalf("order after rollback: %v, want ErrOrderNotFound", err)
+		}
+
+		err = publisher.PublishOrderEvent(ctx, &biz.OrderEvent{Type: biz.OrderEventPlaced, OrderID: orderID, OccurredAt: time.Now()})
+		if !errors.Is(err, errOrderEventOutsideTx) {
+			t.Fatalf("PublishOrderEvent(no transaction) = %v, want errOrderEventOutsideTx", err)
+		}
+	})
+}
+
+// TestOrderStatusChangeRollsBackWhenOutboxFails makes the outbox insert fail
+// with a SQLite trigger: the status change, its reservations and its stock
+// must roll back with it.
+func TestOrderStatusChangeRollsBackWhenOutboxFails(t *testing.T) {
+	ctx := t.Context()
+	d := newTestData(t)
+	s := newOrderStack(d)
+	sku := s.newSKU(t, 5, 1000)
+	order := s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 2})
+	if _, err := d.driver.DB().ExecContext(ctx, `
+		CREATE TRIGGER reject_outbox BEFORE INSERT ON outbox
+		BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.orders.Reserve(ctx, order.ID); err == nil {
+		t.Fatal("Reserve succeeded with a failed outbox insert")
+	}
+	stored, err := s.orders.Get(ctx, order.ID)
+	if err != nil || stored.Status != biz.OrderStatusPending || stored.Version != order.Version {
+		t.Fatalf("order after failed reserve = %+v, %v, want it unchanged", stored, err)
+	}
+	item, err := s.stock.Get(ctx, sku)
+	if err != nil || item.Reserved != 0 {
+		t.Fatalf("item after failed reserve = %+v, %v, want nothing reserved", item, err)
+	}
+	if reservations, err := NewInventoryRepo(d).ListReservations(ctx, order.ID); err != nil || len(reservations) != 0 {
+		t.Fatalf("reservations after failed reserve = %d, %v, want none", len(reservations), err)
+	}
+	if rows, _ := outboxEvents(t, d, order.ID); len(rows) != 1 {
+		t.Fatalf("outbox has %d events, want only PLACED", len(rows))
+	}
+}

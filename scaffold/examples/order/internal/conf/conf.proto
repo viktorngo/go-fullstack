@@ -29,8 +29,8 @@ message Server {
     repeated string brokers = 1;
     // Consumer group id. Every replica of the worker joins the same group.
     string group = 2;
-    // Topic carrying todo change events, consumed by TodoEventHandler.
-    string todo_events_topic = 3;
+    reserved 3;
+    reserved "todo_events_topic";
     // Upper bound of records handled per poll. Bounds the time rebalances
     // stay blocked while a batch is in flight.
     int32 max_poll_records = 4;
@@ -82,8 +82,8 @@ message Data {
   // Kafka configures the producer used by repos that publish events.
   message Kafka {
     repeated string brokers = 1;
-    // Topic receiving todo change events.
-    string todo_events_topic = 2;
+    reserved 2;
+    reserved "todo_events_topic";
     // Topic the order outbox relay delivers order.v1.OrderEvent records to,
     // keyed by order id.
     string order_events_topic = 3;
@@ -92,10 +92,10 @@ message Data {
   message Temporal {
     string host_port = 1;
     string namespace = 2;
-    // Task queue the todo workflows run on; must match server.temporal.
+    // Task queue the order workflows run on; must match server.temporal.
     string task_queue = 3;
-    // Delay before the reminder workflow checks an unfinished todo.
-    google.protobuf.Duration reminder_delay = 4;
+    reserved 4;
+    reserved "reminder_delay";
     // How long the fulfillment workflow of a reserved order waits for
     // payment before it cancels the order. Defaults to 15 minutes.
     google.protobuf.Duration payment_timeout = 5;

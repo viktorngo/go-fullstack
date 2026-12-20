@@ -22,7 +22,6 @@ type Data struct {
 
 	// producer is nil when no Kafka broker is configured.
 	producer         *kgo.Client
-	todoEventsTopic  string
 	orderEventsTopic string
 }
 
@@ -67,7 +66,6 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 		db:               db,
 		driver:           driver,
 		producer:         producer,
-		todoEventsTopic:  c.GetKafka().GetTodoEventsTopic(),
 		orderEventsTopic: c.GetKafka().GetOrderEventsTopic(),
 	}, cleanup, nil
 }

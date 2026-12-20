@@ -1,0 +1,231 @@
+package data
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	entsql "entgo.io/ent/dialect/sql"
+	"example.com/your-module/internal/biz"
+	"example.com/your-module/internal/data/ent"
+	"example.com/your-module/internal/data/ent/order"
+	"example.com/your-module/internal/data/ent/orderline"
+	"example.com/your-module/internal/data/ent/predicate"
+
+	"github.com/go-kratos/aip-go/ents"
+	"github.com/google/uuid"
+)
+
+type orderRepo struct {
+	data *Data
+	tx   biz.Transaction
+}
+
+// NewOrderRepo creates the ent-backed biz.OrderRepo. Every call joins the
+// transaction carried by ctx (see NewTransaction).
+func NewOrderRepo(d *Data) biz.OrderRepo {
+	return &orderRepo{data: d, tx: NewTransaction(d)}
+}
+
+// OrderReadiness reports whether the order schema is in place: the orders
+// table and the outbox every order change writes to. Each mode's health
+// check uses it, so a pod whose database misses a migration is never ready.
+func OrderReadiness(d *Data) func(context.Context) error {
+	return func(ctx context.Context) error {
+		empty := func(s *entsql.Selector) { s.Where(entsql.ExprP("1 = 0")) }
+		if _, err := d.db.Order.Query().Where(empty).All(ctx); err != nil {
+			return fmt.Errorf("order schema: %w", err)
+		}
+		if _, err := d.db.Outbox.Query().Where(empty).All(ctx); err != nil {
+			return fmt.Errorf("outbox schema: %w", err)
+		}
+		return nil
+	}
+}
+
+// newOrder copies the fields of a new order onto an ent create builder (DO →
+// PO). ID, timestamps and version take their schema defaults.
+func newOrder(create *ent.OrderCreate, o *biz.Order) *ent.OrderCreate {
+	return create.
+		SetCustomerID(o.CustomerID).
+		SetStatus(int32(o.Status)).
+		SetCancelReason(int32(o.CancelReason)).
+		SetTotal(o.Total)
+}
+
+// newOrderLine copies one line of an order onto an ent create builder.
+func newOrderLine(create *ent.OrderLineCreate, orderID uuid.UUID, line biz.OrderLine) *ent.OrderLineCreate {
+	return create.
+		SetOrderID(orderID).
+		SetSku(line.SKU).
+		SetQuantity(line.Quantity).
+		SetUnitPrice(line.UnitPrice)
+}
+
+// toBiz converts a stored order and its loaded lines into the DO (PO →
+// DO). status and cancel_reason hold the values of the biz enums.
+func toBiz(po *ent.Order) *biz.Order {
+	lines := make([]biz.OrderLine, 0, len(po.Edges.Lines))
+	for _, line := range po.Edges.Lines {
+		lines = append(lines, biz.OrderLine{SKU: line.Sku, Quantity: line.Quantity, UnitPrice: line.UnitPrice})
+	}
+	return &biz.Order{
+		ID:           po.ID,
+		CustomerID:   po.CustomerID,
+		Lines:        lines,
+		Total:        po.Total,
+		Status:       biz.OrderStatus(po.Status),
+		CancelReason: biz.CancelReason(po.CancelReason),
+		CreatedAt:    po.CreatedAt,
+		UpdatedAt:    po.UpdatedAt,
+		Version:      po.Version,
+	}
+}
+
+// withLines loads the lines of each order in sku order.
+func withLines(q *ent.OrderLineQuery) {
+	q.Order(orderline.BySku())
+}
+
+func (r *orderRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Order, error) {
+	po, err := r.data.client(ctx).Order.Query().
+		Where(order.ID(id)).
+		WithLines(withLines).
+		Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrOrderNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return toBiz(po), nil
+}
+
+func (r *orderRepo) ListOrders(ctx context.Context, customerID string, opts ...biz.ListOption) ([]*biz.Order, error) {
+	if customerID == "" {
+		// An empty customer would silently list every customer's orders.
+		return nil, biz.ErrOrderInvalidArgument
+	}
+	return r.list(ctx, order.CustomerID(customerID), opts)
+}
+
+func (r *orderRepo) ListAllOrders(ctx context.Context, opts ...biz.ListOption) ([]*biz.Order, error) {
+	return r.list(ctx, nil, opts)
+}
+
+// list lists the orders matching where (nil for every order).
+func (r *orderRepo) list(ctx context.Context, where predicate.Order, opts []biz.ListOption) ([]*biz.Order, error) {
+	options := biz.ListOptions{Limit: 20}
+	for _, opt := range opts {
+		opt(&options)
+	}
+	if options.Offset < 0 || options.Limit <= 0 {
+		return nil, biz.ErrOrderInvalidArgument
+	}
+	// Offset pagination needs a total order, so id is the last sort key;
+	// UUIDv7 ids are time-ordered, so id alone is the default order.
+	applyFilter := ents.ApplyFilter(options.Filter)
+	var filterErr error
+	query := r.data.client(ctx).Order.Query()
+	if where != nil {
+		query.Where(where)
+	}
+	pos, err := query.
+		Where(func(selector *entsql.Selector) {
+			applyFilter(selector)
+			filterErr = selector.Err()
+		}).
+		Order(ents.ApplyOrderBy(options.OrderBy), order.ByID()).
+		Offset(options.Offset).
+		Limit(options.Limit).
+		WithLines(withLines).
+		All(ctx)
+	if filterErr != nil {
+		return nil, biz.ErrOrderInvalidArgument.WithCause(filterErr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ordersToBiz(pos), nil
+}
+
+func (r *orderRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*biz.Order, error) {
+	if limit <= 0 {
+		return nil, biz.ErrOrderInvalidArgument
+	}
+	pos, err := r.data.client(ctx).Order.Query().
+		Where(order.Status(int32(biz.OrderStatusPending)), order.CreatedAtLT(before)).
+		Order(order.ByCreatedAt(), order.ByID()).
+		Limit(limit).
+		WithLines(withLines).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ordersToBiz(pos), nil
+}
+
+// CreateOrder inserts the order and its lines in one transaction, joining the
+// caller's when ctx carries one.
+func (r *orderRepo) CreateOrder(ctx context.Context, o *biz.Order) (*biz.Order, error) {
+	var created *biz.Order
+	err := r.tx.InTx(ctx, func(ctx context.Context) error {
+		client := r.data.client(ctx)
+		po, err := newOrder(client.Order.Create(), o).Save(ctx)
+		if err != nil {
+			return err
+		}
+		lines := make([]*ent.OrderLineCreate, 0, len(o.Lines))
+		for _, line := range o.Lines {
+			lines = append(lines, newOrderLine(client.OrderLine.Create(), po.ID, line))
+		}
+		if err := client.OrderLine.CreateBulk(lines...).Exec(ctx); err != nil {
+			if ent.IsConstraintError(err) {
+				// order_lines is unique on (order_id, sku).
+				return biz.ErrOrderInvalidArgument.WithCause(err)
+			}
+			return err
+		}
+		created, err = r.FindByID(ctx, po.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+// UpdateOrderStatus writes the status with an optimistic lock: the UPDATE
+// matches the version the caller read and increments it, so a concurrent
+// change makes it match no row.
+func (r *orderRepo) UpdateOrderStatus(ctx context.Context, o *biz.Order) (*biz.Order, error) {
+	client := r.data.client(ctx)
+	affected, err := client.Order.Update().
+		Where(order.ID(o.ID), order.Version(o.Version)).
+		SetStatus(int32(o.Status)).
+		SetCancelReason(int32(o.CancelReason)).
+		AddVersion(1).
+		Save(ctx)
+	if err != nil {
+		return nil, conflictError(err)
+	}
+	if affected == 0 {
+		exists, err := client.Order.Query().Where(order.ID(o.ID)).Exist(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, biz.ErrOrderNotFound
+		}
+		return nil, biz.ErrOrderVersionConflict
+	}
+	return r.FindByID(ctx, o.ID)
+}
+
+func ordersToBiz(pos []*ent.Order) []*biz.Order {
+	orders := make([]*biz.Order, 0, len(pos))
+	for _, po := range pos {
+		orders = append(orders, toBiz(po))
+	}
+	return orders
+}

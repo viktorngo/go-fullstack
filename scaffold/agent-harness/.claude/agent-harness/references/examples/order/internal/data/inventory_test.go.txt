@@ -1,0 +1,328 @@
+package data
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"example.com/your-module/internal/biz"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/google/uuid"
+	"go.einride.tech/aip/filtering"
+)
+
+func TestInventoryRepoItems(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewInventoryRepo(d)
+		sku := "sku-" + uuid.NewString()
+		created, err := repo.CreateItem(ctx, &biz.InventoryItem{SKU: sku, UnitPrice: 250, OnHand: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if created.SKU != sku || created.UnitPrice != 250 || created.OnHand != 4 || created.Reserved != 0 || created.Version != 1 {
+			t.Fatalf("created item = %+v", created)
+		}
+		if _, err := repo.CreateItem(ctx, &biz.InventoryItem{SKU: sku, OnHand: 1}); !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Fatalf("CreateItem(existing sku) = %v, want ErrOrderVersionConflict", err)
+		}
+		if _, err := repo.FindItem(ctx, "sku-"+uuid.NewString()); !errors.Is(err, biz.ErrInventoryNotFound) {
+			t.Fatalf("FindItem(unknown) = %v, want ErrInventoryNotFound", err)
+		}
+
+		first, stale := *created, *created
+		first.Reserved = 3
+		updated, err := repo.UpdateItem(ctx, &first)
+		if err != nil || updated.Reserved != 3 || updated.Version != 2 {
+			t.Fatalf("UpdateItem() = %+v, %v, want 3 reserved at version 2", updated, err)
+		}
+		stale.OnHand = 10
+		if _, err := repo.UpdateItem(ctx, &stale); !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Fatalf("UpdateItem(stale version) = %v, want ErrOrderVersionConflict", err)
+		}
+		oversold := *updated
+		oversold.Reserved = oversold.OnHand + 1
+		if _, err := repo.UpdateItem(ctx, &oversold); !errors.Is(err, biz.ErrOrderOutOfStock) {
+			t.Fatalf("UpdateItem(reserved > on hand) = %v, want ErrOrderOutOfStock", err)
+		}
+		if _, err := repo.UpdateItem(ctx, &biz.InventoryItem{SKU: "sku-" + uuid.NewString(), Version: 1}); !errors.Is(err, biz.ErrInventoryNotFound) {
+			t.Fatalf("UpdateItem(unknown) = %v, want ErrInventoryNotFound", err)
+		}
+
+		declarations, err := filtering.NewDeclarations(filtering.DeclareStandardFunctions(),
+			filtering.DeclareIdent("sku", filtering.TypeString))
+		if err != nil {
+			t.Fatal(err)
+		}
+		filter, err := filtering.ParseFilterString(`sku = "`+sku+`"`, declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, err := repo.ListItems(ctx, biz.ListFilter(filter))
+		if err != nil || len(items) != 1 || items[0].SKU != sku {
+			t.Fatalf("ListItems(sku filter) = %v, %v, want %s", items, err, sku)
+		}
+		bad, err := filtering.ParseFilterString("1 = 2", declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.ListItems(ctx, biz.ListFilter(bad)); !errors.Is(err, biz.ErrInventoryInvalidArgument) {
+			t.Fatalf("ListItems(untranslatable filter) = %v, want ErrInventoryInvalidArgument", err)
+		}
+	})
+}
+
+func TestInventoryRepoReservations(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewInventoryRepo(d)
+		orderID := uuid.Must(uuid.NewV7())
+		reservation := &biz.StockReservation{OrderID: orderID, SKU: "b", Quantity: 2, CreatedAt: time.Now().Truncate(time.Second)}
+		if err := repo.CreateReservation(ctx, reservation); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.CreateReservation(ctx, &biz.StockReservation{OrderID: orderID, SKU: "a", Quantity: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.CreateReservation(ctx, reservation); !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Fatalf("CreateReservation(same order and sku) = %v, want ErrOrderVersionConflict", err)
+		}
+		got, err := repo.ListReservations(ctx, orderID)
+		if err != nil || len(got) != 2 || got[0].SKU != "a" || got[1].SKU != "b" || got[1].Quantity != 2 ||
+			!got[1].CreatedAt.Equal(reservation.CreatedAt) || got[1].ReleasedAt != nil {
+			t.Fatalf("ListReservations() = %+v, %v", got, err)
+		}
+
+		if err := repo.ReleaseReservation(ctx, reservation); !errors.Is(err, biz.ErrInventoryInvalidArgument) {
+			t.Fatalf("ReleaseReservation(no release time) = %v, want ErrInventoryInvalidArgument", err)
+		}
+		releasedAt := time.Now().Truncate(time.Second)
+		reservation.ReleasedAt = &releasedAt
+		if err := repo.ReleaseReservation(ctx, reservation); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.ReleaseReservation(ctx, reservation); !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Fatalf("ReleaseReservation(twice) = %v, want ErrOrderVersionConflict", err)
+		}
+		got, err = repo.ListReservations(ctx, orderID)
+		if err != nil || got[1].ReleasedAt == nil || !got[1].ReleasedAt.Equal(releasedAt) || got[0].ReleasedAt != nil {
+			t.Fatalf("reservations after release = %+v, %v", got, err)
+		}
+	})
+}
+
+func TestInventoryReserveAndReleaseAreIdempotent(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		s := newOrderStack(d)
+		shirt, hat := s.newSKU(t, 5, 1000), s.newSKU(t, 3, 500)
+		orderID := uuid.Must(uuid.NewV7())
+		lines := []biz.OrderLine{{SKU: shirt, Quantity: 2}, {SKU: hat, Quantity: 1}}
+		assertReserved := func(step string, wantShirt, wantHat int32) {
+			t.Helper()
+			for sku, want := range map[string]int32{shirt: wantShirt, hat: wantHat} {
+				item, err := s.stock.Get(ctx, sku)
+				if err != nil || item.Reserved != want {
+					t.Fatalf("%s: %s = %+v, %v, want %d reserved", step, sku, item, err, want)
+				}
+			}
+		}
+		for range 2 {
+			if err := s.stock.Reserve(ctx, orderID, lines); err != nil {
+				t.Fatal(err)
+			}
+		}
+		assertReserved("reserve twice", 2, 1)
+		for range 2 {
+			if err := s.stock.Release(ctx, orderID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		assertReserved("release twice", 0, 0)
+		if err := s.stock.Reserve(ctx, orderID, lines); err != nil {
+			t.Fatal(err)
+		}
+		assertReserved("reserve after release", 0, 0)
+
+		// An order short on one line holds nothing.
+		short := uuid.Must(uuid.NewV7())
+		err := s.stock.Reserve(ctx, short, []biz.OrderLine{{SKU: shirt, Quantity: 1}, {SKU: hat, Quantity: 4}})
+		if !errors.Is(err, biz.ErrOrderOutOfStock) {
+			t.Fatalf("Reserve(short) = %v, want ErrOrderOutOfStock", err)
+		}
+		assertReserved("short reserve", 0, 0)
+		if reservations, err := NewInventoryRepo(d).ListReservations(ctx, short); err != nil || len(reservations) != 0 {
+			t.Fatalf("short order reservations = %d, %v, want none", len(reservations), err)
+		}
+	})
+}
+
+// TestFulfillConsumesOnlyTheOrdersReservation fulfills one of two orders on
+// the same sku: only its own reservation leaves on hand and reserved.
+func TestFulfillConsumesOnlyTheOrdersReservation(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		s := newOrderStack(d)
+		sku := s.newSKU(t, 10, 1000)
+		fulfilled := s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 3})
+		other := s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 4})
+		for _, id := range []uuid.UUID{fulfilled.ID, other.ID} {
+			if _, err := s.orders.Reserve(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.orders.Pay(ctx, fulfilled.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.orders.Fulfill(ctx, fulfilled.ID); err != nil {
+			t.Fatal(err)
+		}
+		item, err := s.stock.Get(ctx, sku)
+		if err != nil || item.OnHand != 7 || item.Reserved != 4 {
+			t.Fatalf("item after fulfillment = %+v, %v, want 7 on hand and 4 reserved", item, err)
+		}
+		repo := NewInventoryRepo(d)
+		if reservations, err := repo.ListReservations(ctx, fulfilled.ID); err != nil || len(reservations) != 1 || reservations[0].ReleasedAt == nil {
+			t.Fatalf("fulfilled order reservations = %+v, %v, want one consumed", reservations, err)
+		}
+		if reservations, err := repo.ListReservations(ctx, other.ID); err != nil || len(reservations) != 1 || reservations[0].ReleasedAt != nil {
+			t.Fatalf("other order reservations = %+v, %v, want one held", reservations, err)
+		}
+		// Releasing the fulfilled order returns nothing: its stock left.
+		if err := s.stock.Release(ctx, fulfilled.ID); err != nil {
+			t.Fatal(err)
+		}
+		if item, err := s.stock.Get(ctx, sku); err != nil || item.OnHand != 7 || item.Reserved != 4 {
+			t.Fatalf("item after releasing the fulfilled order = %+v, %v", item, err)
+		}
+	})
+}
+
+// maxConflictRetries bounds how often a racer retries a version conflict, so
+// a conflict that never clears fails the test instead of hanging it.
+const maxConflictRetries = 50
+
+// race runs op in racers goroutines released together by one barrier. Each
+// goroutine retries op while it returns biz.ErrOrderVersionConflict, at most
+// maxConflictRetries times, and the results are op's final errors.
+func race(racers int, op func(i int) error) []error {
+	results := make([]error, racers)
+	var start, wg sync.WaitGroup
+	start.Add(1)
+	for i := range racers {
+		wg.Go(func() {
+			start.Wait()
+			for range maxConflictRetries {
+				results[i] = op(i)
+				if !errors.Is(results[i], biz.ErrOrderVersionConflict) {
+					return
+				}
+			}
+		})
+	}
+	start.Done()
+	wg.Wait()
+	return results
+}
+
+// TestConcurrentReservationsDoNotOversell races goroutines for the last units
+// of a sku on MySQL: each reservation commits whole or not at all, and the
+// sku never holds more than it has on hand.
+func TestConcurrentReservationsDoNotOversell(t *testing.T) {
+	d := newMySQLTestData(t)
+	ctx := t.Context()
+	s := newOrderStack(d)
+	sku := s.newSKU(t, 3, 1000)
+	const racers = 2
+	orders := make([]uuid.UUID, racers)
+	for i := range orders {
+		orders[i] = uuid.Must(uuid.NewV7())
+	}
+
+	// Each racer reserves 2 of 3 units, so at most one can succeed; a racer
+	// that loses the optimistic lock retries until it sees the stock.
+	results := race(racers, func(i int) error {
+		return s.stock.Reserve(ctx, orders[i], []biz.OrderLine{{SKU: sku, Quantity: 2}})
+	})
+	succeeded := 0
+	for i, err := range results {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, biz.ErrOrderOutOfStock):
+		default:
+			t.Fatalf("racer %d: %v", i, err)
+		}
+	}
+	item, err := s.stock.Get(ctx, sku)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if succeeded != 1 || item.Reserved != 2 || item.OnHand != 3 {
+		t.Fatalf("%d reservations succeeded, item = %+v, want one holding 2 of 3", succeeded, item)
+	}
+
+	// The same order raced against itself reserves its line once.
+	twice := uuid.Must(uuid.NewV7())
+	other := s.newSKU(t, 5, 100)
+	for i, err := range race(racers, func(int) error {
+		return s.stock.Reserve(ctx, twice, []biz.OrderLine{{SKU: other, Quantity: 2}})
+	}) {
+		if err != nil {
+			t.Fatalf("same-order racer %d: %v", i, err)
+		}
+	}
+	if item, err := s.stock.Get(ctx, other); err != nil || item.Reserved != 2 {
+		t.Fatalf("item after reserving one order twice concurrently = %+v, %v, want 2 reserved", item, err)
+	}
+
+	// Concurrent releases of the order return its stock once.
+	for i, err := range race(racers, func(int) error { return s.stock.Release(ctx, twice) }) {
+		if err != nil {
+			t.Fatalf("release racer %d: %v", i, err)
+		}
+	}
+	if item, err := s.stock.Get(ctx, other); err != nil || item.Reserved != 0 || item.OnHand != 5 {
+		t.Fatalf("item after releasing concurrently = %+v, %v, want 0 reserved of 5", item, err)
+	}
+}
+
+// TestConflictErrorMapping covers the driver errors the repos translate.
+func TestConflictErrorMapping(t *testing.T) {
+	if err := conflictError(nil); err != nil {
+		t.Fatalf("conflictError(nil) = %v", err)
+	}
+	other := errors.New("disk full")
+	if err := conflictError(other); err != other {
+		t.Fatalf("conflictError(other) = %v, want it unchanged", err)
+	}
+	if err := stockError(other); err != other {
+		t.Fatalf("stockError(other) = %v, want it unchanged", err)
+	}
+
+	d := newTestData(t)
+	ctx := context.Background()
+	err := d.db.InventoryItem.Create().SetID("x").SetUnitPrice(1).SetOnHand(1).SetReserved(2).Exec(ctx)
+	if mapped := stockError(err); !errors.Is(mapped, biz.ErrOrderOutOfStock) || !errors.Is(mapped, err) {
+		t.Fatalf("stockError(check violation) = %v, want ErrOrderOutOfStock wrapping %v", mapped, err)
+	}
+	if err := d.db.InventoryItem.Create().SetID("y").SetUnitPrice(1).SetOnHand(1).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	err = d.db.InventoryItem.Create().SetID("y").SetUnitPrice(1).SetOnHand(1).Exec(ctx)
+	if mapped := conflictError(err); !errors.Is(mapped, biz.ErrOrderVersionConflict) || !errors.Is(mapped, err) {
+		t.Fatalf("conflictError(unique violation) = %v, want ErrOrderVersionConflict wrapping %v", mapped, err)
+	}
+	deadlock := fmt.Errorf("update: %w", &mysql.MySQLError{Number: mysqlDeadlock, Message: "Deadlock found"})
+	if mapped := conflictError(deadlock); !errors.Is(mapped, biz.ErrOrderVersionConflict) {
+		t.Fatalf("conflictError(deadlock) = %v, want ErrOrderVersionConflict", mapped)
+	}
+	lockWait := &mysql.MySQLError{Number: 1205, Message: "Lock wait timeout exceeded"}
+	if mapped := conflictError(lockWait); mapped != error(lockWait) {
+		t.Fatalf("conflictError(lock wait timeout) = %v, want it unchanged", mapped)
+	}
+}

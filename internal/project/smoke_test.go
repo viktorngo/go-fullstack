@@ -36,10 +36,11 @@ import (
 )
 
 const (
-	smokeTopic  = "todo.events"
-	smokeDLQ    = "todo.events.dlq"
+	smokeTopic  = "order.events"
+	smokeDLQ    = "order.events.dlq"
 	smokeGroup  = "boilerplate-smoke"
-	smokeModule = "example.com/boilerplate-smoke/todo"
+	smokeModule = "example.com/boilerplate-smoke/order"
+	smokeSKU    = "SMOKE-DELIVERY"
 )
 
 func TestSmokeBoilerplate(t *testing.T) {
@@ -61,7 +62,7 @@ func TestSmokeBoilerplate(t *testing.T) {
 	}
 }
 
-// TestSmokeSkeleton builds and tests the default project, which has no Todo
+// TestSmokeSkeleton builds and tests the default project, which has no Order
 // example. It needs network for Go modules but no Docker.
 func TestSmokeSkeleton(t *testing.T) {
 	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
@@ -82,15 +83,18 @@ func TestSmokeSkeleton(t *testing.T) {
 	if state.Example != exampleNone {
 		t.Fatalf("default project example = %q, want %q", state.Example, exampleNone)
 	}
-	for _, name := range []string{"internal/biz/todo.go", "internal/data/todo.go", "internal/service/todo.go", "api/todo"} {
+	for _, name := range []string{"internal/biz/order.go", "internal/data/order.go", "internal/service/order.go", "api/order"} {
 		if _, err := root.Stat(name); err == nil {
-			t.Fatalf("default project contains Todo path %s", name)
+			t.Fatalf("default project contains Order path %s", name)
 		}
 	}
 	buildSmokeCommand(t, ctx, project, "go", "build", "./...")
 	buildSmokeCommand(t, ctx, project, "go", "test", "./...")
 }
 
+// testSmokeDelivery follows one order from REST through the outbox, Kafka and
+// the consumer to its Temporal fulfillment workflow, on a REST-only project
+// that later gains the consumer and worker with go-fullstack add.
 func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	t.Helper()
 	temp := t.TempDir()
@@ -103,7 +107,8 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	ports := smokeAddresses(t, 5)
 	kafkaAddr, apiAddr, apiHealth, consumerHealth, workerHealth := ports[0], ports[1], ports[2], ports[3], ports[4]
 	mysqlAddr, temporalAddr := startSmokeStack(t, ctx, project, kafkaAddr)
-	dsn := "todo:smoke-todo@tcp(" + mysqlAddr + ")/todo?parseTime=true&timeout=5s"
+	// The fixture's MySQL is a disposable container whose root has no password.
+	dsn := "root@tcp(" + mysqlAddr + ")/order_smoke?parseTime=true&timeout=5s"
 	db, err := sql.Open("mysql", dsn)
 	smokeOK(t, err, "open test MySQL")
 	t.Cleanup(func() { db.Close() })
@@ -129,12 +134,20 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 		"KRATOS_DATABASE_SOURCE=" + dsn, "KRATOS_HTTP_ADDR=" + apiAddr,
 		"KRATOS_KAFKA_BROKERS=" + kafkaAddr, "KRATOS_KAFKA_GROUP=" + smokeGroup,
 		"KRATOS_TEMPORAL_HOST_PORT=" + temporalAddr, "KRATOS_TEMPORAL_TASK_QUEUE=" + smokeGroup,
-		"KRATOS_TODO_REMINDER_DELAY=1s",
 	}
 	stopREST := startSmokeServer(t, ctx, project, server, "rest", apiHealth, filepath.Join(temp, "rest-before.log"), config)
-	before := createSmokeTodo(t, ctx, apiAddr, "REST before add", "application/json", "")
-	checkSmokeSQL(t, ctx, db, before, 0)
-	t.Logf("REST-only Todo %s saved to MySQL with an empty outbox", before.ID)
+	var item struct {
+		SKU       string `json:"sku"`
+		Available int32  `json:"available"`
+	}
+	postSmokeFrontend(t, ctx, apiAddr, "/v1/inventory-items/"+smokeSKU+"/adjust", `{"sku":"`+smokeSKU+`","onHand":10,"unitPrice":"250"}`, &item)
+	if item.SKU != smokeSKU || item.Available != 10 {
+		t.Fatalf("AdjustStock returned %+v, want 10 available", item)
+	}
+	before := createSmokeOrder(t, ctx, apiAddr, "")
+	// Without the consumer nothing relays the outbox: the PLACED event waits.
+	checkSmokeSQL(t, ctx, db, before, 1)
+	t.Logf("REST-only order %s saved to MySQL with its PLACED event in the outbox", before.ID)
 	stopREST()
 
 	buildSmokeCommand(t, ctx, project, cli, "add", "consumer", "worker")
@@ -148,34 +161,32 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	startSmokeServer(t, ctx, project, server, "rest", apiHealth, filepath.Join(temp, "rest-after.log"), config)
 
 	traceID := strings.ReplaceAll(uuid.NewString(), "-", "")
-	todo := createSmokeTodo(t, ctx, apiAddr, "REST through Kafka to Temporal", "application/json", traceID)
-	checkSmokeSQL(t, ctx, db, todo, 1)
+	order := createSmokeOrder(t, ctx, apiAddr, traceID)
+	checkSmokeSQL(t, ctx, db, order, 2)
 	var eventID, eventType, traceparent string
-	err = db.QueryRowContext(ctx, "SELECT event_id, event_type, JSON_UNQUOTE(JSON_EXTRACT(trace_headers, '$.traceparent')) FROM todo_outbox WHERE todo_id = ?", todo.ID).
+	err = db.QueryRowContext(ctx, "SELECT event_id, event_type, JSON_UNQUOTE(JSON_EXTRACT(trace_headers, '$.traceparent')) FROM outbox WHERE aggregate_id = ?", order.ID).
 		Scan(&eventID, &eventType, &traceparent)
 	smokeOK(t, err, "read pending outbox event")
-	if eventID == "" || eventType != "todo.created" || !strings.HasPrefix(traceparent, "00-"+traceID+"-") {
+	if eventID == "" || eventType != "order.placed" || !strings.HasPrefix(traceparent, "00-"+traceID+"-") {
 		t.Fatalf("wrong outbox event: id=%q type=%q traceparent=%q", eventID, eventType, traceparent)
 	}
-	t.Logf("REST saved Todo %s and outbox event %s before the consumer started", todo.ID, eventID)
+	t.Logf("REST saved order %s and outbox event %s before the consumer started", order.ID, eventID)
 
-	workerLog := filepath.Join(temp, "worker.log")
-	startSmokeServer(t, ctx, project, server, "worker", workerHealth, workerLog, config)
+	startSmokeServer(t, ctx, project, server, "worker", workerHealth, filepath.Join(temp, "worker.log"), config)
 	startSmokeServer(t, ctx, project, server, "consumer", consumerHealth, filepath.Join(temp, "consumer.log"), config)
-	verifyCtx, finishVerify := context.WithTimeout(ctx, time.Minute)
+	verifyCtx, finishVerify := context.WithTimeout(ctx, 2*time.Minute)
 	defer finishVerify()
-	checkSmokeKafka(t, verifyCtx, kafka, admin, todo, eventID, traceID)
-	checkSmokeWorkflow(t, verifyCtx, temporalAddr, todo.ID)
-	checkSmokeSQL(t, verifyCtx, db, todo, 0)
-	logs, err := os.ReadFile(workerLog)
-	smokeOK(t, err, "read worker log")
-	if !slices.ContainsFunc(strings.Split(string(logs), "\n"), func(line string) bool {
-		return strings.Contains(line, `msg="todo reminder"`) && strings.Contains(line, "todo_id="+todo.ID) &&
-			strings.Contains(line, "trace_id="+traceID)
-	}) {
-		t.Fatalf("worker log has no reminder for Todo %s with trace %s", todo.ID, traceID)
+	waitSmokeOrderStatus(t, verifyCtx, apiAddr, order.ID, "ORDER_STATUS_RESERVED")
+	var paid smokeOrder
+	postSmokeFrontend(t, verifyCtx, apiAddr, "/v1/orders/"+order.ID+"/pay", `{}`, &paid)
+	if paid.Status != "ORDER_STATUS_PAID" {
+		t.Fatalf("PayOrder returned %+v, want ORDER_STATUS_PAID", paid)
 	}
-	t.Logf("outbox drained and reminder logged with the original REST trace %s", traceID)
+	checkSmokeWorkflow(t, verifyCtx, temporalAddr, order.ID)
+	waitSmokeOrderStatus(t, verifyCtx, apiAddr, order.ID, "ORDER_STATUS_FULFILLED")
+	checkSmokeKafka(t, verifyCtx, kafka, admin, order, eventID, traceID)
+	waitSmokeOutboxDrained(t, verifyCtx, db)
+	t.Logf("order %s fulfilled; outbox drained and the reservation carried the original REST trace %s", order.ID, traceID)
 }
 
 func checkSmokeComponents(t *testing.T, project string, want []string) {
@@ -331,86 +342,136 @@ func startSmokeServer(t *testing.T, ctx context.Context, project, binary, mode, 
 	}
 }
 
-type smokeTodo struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-}
-
 var smokeHTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
 
-func createSmokeTodo(t *testing.T, ctx context.Context, address, title, mediaType, traceID string) smokeTodo {
+// createSmokeOrder places an order for two units of smokeSKU, continuing
+// traceID when it is set.
+func createSmokeOrder(t *testing.T, ctx context.Context, address, traceID string) smokeOrder {
 	t.Helper()
-	body, err := json.Marshal(smokeTodo{Title: title})
-	smokeOK(t, err, "encode CreateTodo request")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+address+"/v1/todos/create", bytes.NewReader(body))
-	smokeOK(t, err, "build CreateTodo request")
-	req.Header.Set("Content-Type", mediaType)
-	req.Header.Set("Accept", mediaType)
+	body := `{"lines":[{"sku":"` + smokeSKU + `","quantity":2}]}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+address+"/v1/orders/create", strings.NewReader(body))
+	smokeOK(t, err, "build CreateOrder request")
+	req.Header.Set("Content-Type", smokeProtoJSON)
+	req.Header.Set("Accept", smokeProtoJSON)
 	if traceID != "" {
 		req.Header.Set("traceparent", "00-"+traceID+"-0123456789abcdef-01")
 	}
 	resp, err := smokeHTTP.Do(req)
-	smokeOK(t, err, "call CreateTodo")
+	smokeOK(t, err, "call CreateOrder")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(resp.Body)
-		t.Fatalf("CreateTodo returned %s: %s", resp.Status, detail)
+		t.Fatalf("CreateOrder returned %s: %s", resp.Status, detail)
 	}
-	var todo smokeTodo
-	smokeOK(t, json.NewDecoder(resp.Body).Decode(&todo), "decode CreateTodo response")
-	if _, err := uuid.Parse(todo.ID); err != nil || todo.Title != title {
-		t.Fatalf("unexpected CreateTodo response: %+v", todo)
+	var order smokeOrder
+	smokeOK(t, json.NewDecoder(resp.Body).Decode(&order), "decode CreateOrder response")
+	if _, err := uuid.Parse(order.ID); err != nil || order.Status != "ORDER_STATUS_PENDING" || order.Total != "500" {
+		t.Fatalf("unexpected CreateOrder response: %+v", order)
 	}
-	return todo
+	return order
 }
 
-func checkSmokeSQL(t *testing.T, ctx context.Context, db *sql.DB, todo smokeTodo, pending int) {
+// waitSmokeOrderStatus polls GetOrder until the order reaches status.
+func waitSmokeOrderStatus(t *testing.T, ctx context.Context, address, id, status string) {
 	t.Helper()
-	var title string
-	smokeOK(t, db.QueryRowContext(ctx, "SELECT title FROM todos WHERE id = ?", todo.ID).Scan(&title), "read saved Todo")
+	var last smokeOrder
+	for {
+		_, body := getSmokeFrontend(t, ctx, address, "/v1/orders/"+id, smokeProtoJSON)
+		smokeOK(t, json.Unmarshal(body, &last), "decode GetOrder response")
+		if last.Status == status {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("order %s did not reach %s: %v (last: %+v)", id, status, ctx.Err(), last)
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// checkSmokeSQL checks that MySQL holds order and that the outbox has pending
+// rows waiting for the relay.
+func checkSmokeSQL(t *testing.T, ctx context.Context, db *sql.DB, order smokeOrder, pending int) {
+	t.Helper()
+	var total int64
+	smokeOK(t, db.QueryRowContext(ctx, "SELECT total FROM orders WHERE id = ?", order.ID).Scan(&total), "read saved order")
 	var count int
-	smokeOK(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM todo_outbox").Scan(&count), "count outbox rows")
-	if title != todo.Title || count != pending {
-		t.Fatalf("MySQL title %q, outbox rows %d; want %q and %d", title, count, todo.Title, pending)
+	smokeOK(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM outbox").Scan(&count), "count outbox rows")
+	if fmt.Sprint(total) != order.Total || count != pending {
+		t.Fatalf("MySQL total %d, outbox rows %d; want %s and %d", total, count, order.Total, pending)
 	}
 }
 
-func checkSmokeKafka(t *testing.T, ctx context.Context, kafka *kgo.Client, admin *kadm.Client, todo smokeTodo, eventID, traceID string) {
+// waitSmokeOutboxDrained waits until the relay has delivered every outbox row.
+func waitSmokeOutboxDrained(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	fetches := kafka.PollRecords(ctx, 1)
-	smokeOK(t, fetches.Err(), "read Kafka event")
-	records := fetches.Records()
-	if len(records) != 1 {
-		t.Fatalf("Kafka event count %d, want 1", len(records))
+	for {
+		var count int
+		smokeOK(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM outbox").Scan(&count), "count outbox rows")
+		if count == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("outbox still holds %d rows: %v", count, ctx.Err())
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
-	record := records[0]
-	event := dynamicpb.NewMessage(smokeTodoEventDescriptor(t))
-	smokeOK(t, proto.Unmarshal(record.Value, event), "decode Kafka TodoEvent")
-	fields := event.Descriptor().Fields()
-	item := event.Get(fields.ByName("todo")).Message()
-	itemFields := item.Descriptor().Fields()
-	if string(record.Key) != todo.ID || item.Get(itemFields.ByName("id")).String() != todo.ID ||
-		item.Get(itemFields.ByName("title")).String() != todo.Title || event.Get(fields.ByName("action")).String() != "created" {
-		t.Fatalf("unexpected Kafka message: key=%q event=%v", record.Key, event)
-	}
-	headers := make(map[string]string)
-	for _, header := range record.Headers {
-		headers[header.Key] = string(header.Value)
-	}
-	if headers["event-id"] != eventID || headers["event-type"] != "todo.created" || headers["content-type"] != "application/x-protobuf" ||
-		!strings.HasPrefix(headers["traceparent"], "00-"+traceID+"-") {
-		t.Fatalf("unexpected Kafka headers: %v", headers)
+}
+
+// checkSmokeKafka reads order.events until it has seen the order's PLACED and
+// RESERVED events. Both carry the REST trace: PLACED through the outbox row,
+// RESERVED through the consumer, the workflow and its ReserveStock activity.
+// The consumer must have committed past PLACED and the DLQ must stay empty.
+func checkSmokeKafka(t *testing.T, ctx context.Context, kafka *kgo.Client, admin *kadm.Client, order smokeOrder, eventID, traceID string) {
+	t.Helper()
+	descriptor := smokeOrderEventDescriptor(t)
+	var placed *kgo.Record
+	seen := map[string]bool{}
+	for !seen["order.placed"] || !seen["order.reserved"] {
+		fetches := kafka.PollFetches(ctx)
+		smokeOK(t, fetches.Err(), "read Kafka events")
+		for _, record := range fetches.Records() {
+			if string(record.Key) != order.ID {
+				continue
+			}
+			event := dynamicpb.NewMessage(descriptor)
+			smokeOK(t, proto.Unmarshal(record.Value, event), "decode Kafka OrderEvent")
+			if got := event.Get(descriptor.Fields().ByName("order_id")).String(); got != order.ID {
+				t.Fatalf("Kafka record keyed %s carries order %s", record.Key, got)
+			}
+			headers := make(map[string]string)
+			for _, header := range record.Headers {
+				headers[header.Key] = string(header.Value)
+			}
+			if headers["content-type"] != "application/x-protobuf" {
+				t.Fatalf("unexpected Kafka headers: %v", headers)
+			}
+			typ := headers["event-type"]
+			if typ == "order.placed" || typ == "order.reserved" {
+				if !strings.HasPrefix(headers["traceparent"], "00-"+traceID+"-") {
+					t.Fatalf("%s record does not continue trace %s: %v", typ, traceID, headers)
+				}
+			}
+			if typ == "order.placed" {
+				if headers["event-id"] != eventID {
+					t.Fatalf("PLACED record event-id %q, want %q", headers["event-id"], eventID)
+				}
+				placed = record
+			}
+			seen[typ] = true
+		}
 	}
 	for {
 		offsets, err := admin.FetchOffsets(ctx, smokeGroup)
-		response, exists := offsets.Lookup(smokeTopic, record.Partition)
-		if err == nil && exists && response.Err == nil && response.At == record.Offset+1 {
-			t.Logf("Kafka partition %d carried event %s at offset %d; consumer committed %d", record.Partition, eventID, record.Offset, response.At)
+		response, exists := offsets.Lookup(smokeTopic, placed.Partition)
+		if err == nil && exists && response.Err == nil && response.At > placed.Offset {
+			t.Logf("Kafka partition %d carried PLACED event %s at offset %d; consumer committed %d", placed.Partition, eventID, placed.Offset, response.At)
 			break
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("consumer did not commit Kafka offset %d: %v (last response: %+v, error: %v)", record.Offset+1, ctx.Err(), response, err)
+			t.Fatalf("consumer did not commit past Kafka offset %d: %v (last response: %+v, error: %v)", placed.Offset, ctx.Err(), response, err)
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
@@ -427,30 +488,34 @@ func checkSmokeKafka(t *testing.T, ctx context.Context, kafka *kgo.Client, admin
 	})
 }
 
-func checkSmokeWorkflow(t *testing.T, ctx context.Context, address, todoID string) {
+// checkSmokeWorkflow waits for the order's fulfillment workflow, whose id is
+// the order id, and checks that it reserved the stock and fulfilled the order.
+func checkSmokeWorkflow(t *testing.T, ctx context.Context, address, orderID string) {
 	t.Helper()
 	temporal, err := client.DialContext(ctx, client.Options{HostPort: address})
 	smokeOK(t, err, "dial Temporal")
 	defer temporal.Close()
-	workflowID := "todo-reminder-" + todoID
-	workflow := temporal.GetWorkflow(ctx, workflowID, "")
-	smokeOK(t, workflow.Get(ctx, nil), fmt.Sprintf("wait for Temporal workflow %s", workflowID))
-	history := temporal.GetWorkflowHistory(ctx, workflowID, workflow.GetRunID(), false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
-	var activityName string
-	var activityDone, workflowDone bool
+	workflow := temporal.GetWorkflow(ctx, orderID, "")
+	smokeOK(t, workflow.Get(ctx, nil), fmt.Sprintf("wait for Temporal workflow %s", orderID))
+	history := temporal.GetWorkflowHistory(ctx, orderID, workflow.GetRunID(), false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	var activities []string
+	var completed int
+	var workflowDone bool
 	for history.HasNext() {
 		event, err := history.Next()
 		smokeOK(t, err, "read Temporal history")
 		if attrs := event.GetActivityTaskScheduledEventAttributes(); attrs != nil {
-			activityName = attrs.GetActivityType().GetName()
+			activities = append(activities, attrs.GetActivityType().GetName())
 		}
-		activityDone = activityDone || event.GetActivityTaskCompletedEventAttributes() != nil
+		if event.GetActivityTaskCompletedEventAttributes() != nil {
+			completed++
+		}
 		workflowDone = workflowDone || event.GetWorkflowExecutionCompletedEventAttributes() != nil
 	}
-	if activityName != "SendTodoReminder" || !activityDone || !workflowDone {
-		t.Fatalf("Temporal workflow %s: activity %q completed=%t, workflow completed=%t", workflowID, activityName, activityDone, workflowDone)
+	if !slices.Contains(activities, "ReserveStock") || !slices.Contains(activities, "FulfillOrder") || completed != len(activities) || !workflowDone {
+		t.Fatalf("Temporal workflow %s: activities %v (%d completed), workflow completed=%t", orderID, activities, completed, workflowDone)
 	}
-	t.Logf("Temporal workflow %s and activity %s completed", workflowID, activityName)
+	t.Logf("Temporal workflow %s completed activities %v", orderID, activities)
 }
 
 func smokeOK(t *testing.T, err error, operation string) {
@@ -460,29 +525,24 @@ func smokeOK(t *testing.T, err error, operation string) {
 	}
 }
 
-// smokeTodoEventDescriptor describes the fields of todo.v1.TodoEvent the smoke
-// test reads. scaffold/base has no Todo API package, so the generated project's
-// wire format is decoded against this subset; other fields stay unknown.
-func smokeTodoEventDescriptor(t *testing.T) protoreflect.MessageDescriptor {
+// smokeOrderEventDescriptor describes the fields of order.v1.OrderEvent the
+// smoke test reads. scaffold/base has no Order API package, so the generated
+// project's wire format is decoded against this subset; other fields stay
+// unknown.
+func smokeOrderEventDescriptor(t *testing.T) protoreflect.MessageDescriptor {
 	t.Helper()
 	str := descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()
-	msg := descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum()
 	optional := descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum()
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name:    proto.String("smoke/todo_event.proto"),
-		Package: proto.String("todo.v1"),
+		Name:    proto.String("smoke/order_event.proto"),
+		Package: proto.String("order.v1"),
 		Syntax:  proto.String("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{
-			{Name: proto.String("Todo"), Field: []*descriptorpb.FieldDescriptorProto{
-				{Name: proto.String("id"), JsonName: proto.String("id"), Number: proto.Int32(1), Type: str, Label: optional},
-				{Name: proto.String("title"), JsonName: proto.String("title"), Number: proto.Int32(2), Type: str, Label: optional},
-			}},
-			{Name: proto.String("TodoEvent"), Field: []*descriptorpb.FieldDescriptorProto{
-				{Name: proto.String("action"), JsonName: proto.String("action"), Number: proto.Int32(1), Type: str, Label: optional},
-				{Name: proto.String("todo"), JsonName: proto.String("todo"), Number: proto.Int32(2), Type: msg, Label: optional, TypeName: proto.String(".todo.v1.Todo")},
+			{Name: proto.String("OrderEvent"), Field: []*descriptorpb.FieldDescriptorProto{
+				{Name: proto.String("order_id"), JsonName: proto.String("orderId"), Number: proto.Int32(2), Type: str, Label: optional},
 			}},
 		},
 	}, nil)
-	smokeOK(t, err, "build the TodoEvent descriptor")
-	return file.Messages().ByName("TodoEvent")
+	smokeOK(t, err, "build the OrderEvent descriptor")
+	return file.Messages().ByName("OrderEvent")
 }

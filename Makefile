@@ -50,7 +50,7 @@ skeleton-generated:
 		printf '\nCopied the generated files back from %s; review git diff scaffold/base.\n' "$$dir"
 
 .PHONY: harness-examples
-# Regenerate the Todo reference examples shipped in the agent harness
+# Regenerate the Order reference examples shipped in the agent harness
 harness-examples:
 	go run ./scripts harness_examples
 
@@ -63,14 +63,14 @@ example-order:
 		printf '\nExample project: %s\nEdit it there. Copy back into scaffold/examples/order only files that exist there\nor are new and example-only (Go files as .go.tmpl); make shared-file changes in scaffold/base.\n' "$$dir"
 
 .PHONY: smoke-boilerplate
-# Smoke-test the default skeleton build, generated Todo delivery, and React and Vue Compose stacks
+# Smoke-test the default skeleton build, generated Order delivery, and React and Vue Compose stacks
 smoke-boilerplate:
 	go test -tags boilerplate_e2e -run '^TestSmoke(Skeleton|Boilerplate)$$' -count=1 -timeout=15m -v ./internal/project
 
 .PHONY: smoke-observability
-# Dormant: the observability smoke suite runs in no project yet
+# Dormant: the observability demo has no smoke suite since the Todo example was removed
 smoke-observability:
-	@echo 'smoke-observability is dormant: its tests live in scaffold/examples/order/internal/observability/compose_*_test.go.tmpl and no project renders them yet. See README.md, "Dormant demo entry points".' >&2
+	@echo 'smoke-observability is dormant: its Todo-era suite was removed with the Todo example, and the observability demo has not caught up with the Order API. See README.md, "Dormant demo entry points".' >&2
 	@exit 1
 
 # show help

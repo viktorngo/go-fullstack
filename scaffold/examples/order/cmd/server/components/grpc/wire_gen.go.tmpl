@@ -24,9 +24,6 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	if err != nil {
 		return nil, nil, err
 	}
-	todoRepo := data.NewConfiguredTodoRepo(dataData)
-	todoUsecase := biz.NewTodoUsecase(todoRepo)
-	todoService := service.NewTodoService(todoUsecase)
 	orderRepo := data.NewOrderRepo(dataData)
 	inventoryRepo := data.NewInventoryRepo(dataData)
 	transaction := data.NewTransaction(dataData)
@@ -47,7 +44,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 		cleanup()
 		return nil, nil, err
 	}
-	grpcServer := server.NewGRPCServer(confServer, todoService, orderService, inventoryService, oAuth2Authorizer)
+	grpcServer := server.NewGRPCServer(confServer, orderService, inventoryService, oAuth2Authorizer)
 	app := newGRPCApp(confServer, logger, appFactory, dataData, grpcServer)
 	return app, func() {
 		cleanup3()

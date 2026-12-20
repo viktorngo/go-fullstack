@@ -269,7 +269,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		withMigrations = bytes.Contains(mainSource, []byte("var migrationCommand "))
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
-				return slices.Contains(todoMigrationFiles, name)
+				return slices.Contains(exampleMigrationFiles, name)
 			})
 		}
 	}
@@ -303,8 +303,8 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	if config := files["configs/todo.yaml"]; config != nil && !withMigrations {
-		files["configs/todo.yaml"] = bytes.Replace(config, []byte("auto_migrate: false"), []byte("auto_migrate: true"), 1)
+	if config := files["configs/order.yaml"]; config != nil && !withMigrations {
+		files["configs/order.yaml"] = bytes.Replace(config, []byte("auto_migrate: false"), []byte("auto_migrate: true"), 1)
 	}
 
 	var updates []rewrite
