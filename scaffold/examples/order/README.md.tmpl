@@ -22,11 +22,11 @@ Once the service is ready, open the URL for an installed component.
 | Component | URL | Port override |
 | --- | --- | --- |
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `ORDER_HTTP_PORT` |
-| `frontend-react` | [React Todo app](http://127.0.0.1:3000) | `ORDER_FRONTEND_REACT_PORT` |
-| `frontend-vue` | [Vue Todo app](http://127.0.0.1:3001) | `ORDER_FRONTEND_VUE_PORT` |
-| `frontend` | [TypeScript Todo app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
+| `frontend-react` | [React Order app](http://127.0.0.1:3000) | `ORDER_FRONTEND_REACT_PORT` |
+| `frontend-vue` | [Vue Order app](http://127.0.0.1:3001) | `ORDER_FRONTEND_VUE_PORT` |
+| `frontend` | [TypeScript Order app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
 
-Try adding a Todo in the app and reloading the page to see it saved. With
+Try placing an order in the app and watching its status change. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
 For a frontend-only project, set `FRONTEND_ORDER_API` to a reachable REST API
 before starting Compose, or run the REST API on the host at port `8000`.
@@ -221,12 +221,12 @@ go run ./cmd/server frontend-react
 ```
 
 Use `frontend` or `frontend-vue` in both commands for the other variants.
-Go serves `web/<mode>/dist/`. The browser renders the app and calls the Todo
+Go serves `web/<mode>/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
 alongside the frontend or set `FRONTEND_ORDER_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
-Run `make lint-frontend` to check that API calls go through `web/todos.ts` and
+Run `make lint-frontend` to check that API calls go through `web/orders.ts` and
 the generated SDK. The Frontend contract workflow runs lint on pushes and pull
 requests. With `rest` installed, it runs `make client-ts` and fails if the OpenAPI
 or SDK differs from the committed version. SPA builds use the committed SDK.

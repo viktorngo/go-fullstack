@@ -110,15 +110,15 @@ func frontendAppFiles(name string) []string {
 	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
 }
 
-// frontendCore is installed with every SPA; frontendTodo only adds the Todo
-// example: its adapter, styles, generated SDK and contract workflow.
+// frontendCore is installed with every SPA; frontendTodo only adds the Order
+// example: its adapter, view logic, styles, generated SDK and contract workflow.
 var frontendCore = []string{
 	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/tsconfig.json",
 	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
 }
 
 var frontendTodo = []string{
-	"web/todo.css", "web/todos.ts", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
+	"web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
 	"web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml",
 }
 

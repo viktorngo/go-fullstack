@@ -202,8 +202,8 @@ Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_ORDER_API`
 to point to another REST backend, or `FRONTEND_DIST` to point Go to the
 deployed directory containing `index.html`. The deployed frontend needs
 the Go process and the build directory.
-Run `make lint-frontend` to check API usage across the SPAs. Route Todo API
-calls through `web/todos.ts`, which uses the generated SDK. SPA builds use the
+Run `make lint-frontend` to check API usage across the SPAs. Route Order API
+calls through `web/orders.ts`, which uses the generated SDK. SPA builds use the
 committed SDK. After changing the REST contract, run `make client-ts` and commit
 the generated OpenAPI and SDK changes. The Frontend contract CI job checks that
 both outputs match a fresh generation. The CLI includes this workflow when

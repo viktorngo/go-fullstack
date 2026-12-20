@@ -64,31 +64,50 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 		t.Fatalf("started services %v, want %v", services, wantServices)
 	}
 	address := runSmokeCompose(t, ctx, compose, "port", frontend, "3000")
-	_, page := getSmokeFrontend(t, ctx, address, "/todos/today", "text/html")
+	// A deep link to an order page serves the SPA, which routes on the path.
+	_, page := getSmokeFrontend(t, ctx, address, "/orders/0193a1b2-0000-7000-8000-000000000000", "text/html")
 	bundle := smokeBundle.FindSubmatch(page)
 	if bundle == nil {
 		t.Fatalf("frontend HTML has no built JavaScript bundle: %s", page)
 	}
 	contentType, javascript := getSmokeFrontend(t, ctx, address, string(bundle[1]), "application/javascript")
-	if !strings.Contains(contentType, "javascript") || !bytes.Contains(javascript, []byte("/v1/todos/create")) ||
-		!bytes.Contains(javascript, []byte("/v1/todos/list")) {
-		t.Fatalf("frontend bundle %s with content type %q is missing the Todo REST client", bundle[1], contentType)
+	for _, path := range []string{"/v1/orders/create", "/v1/orders/list", "/v1/orders/{id}/pay", "/v1/inventory-items/list"} {
+		if !strings.Contains(contentType, "javascript") || !bytes.Contains(javascript, []byte(path)) {
+			t.Fatalf("frontend bundle %s with content type %q is missing the Order REST client path %s", bundle[1], contentType, path)
+		}
 	}
 
-	todo := createSmokeTodo(t, ctx, address, "Compose "+framework+" Todo", smokeProtoJSON, "")
-	_, body := getSmokeFrontend(t, ctx, address, "/v1/todos/list", smokeProtoJSON)
+	// The SPA's calls go through its /v1/ proxy: stock a SKU, place an order
+	// for it and read the order back, as the pages do.
+	sku := "SMOKE-" + strings.ToUpper(framework)
+	var item struct {
+		SKU       string `json:"sku"`
+		Available int32  `json:"available"`
+		UnitPrice string `json:"unitPrice"`
+	}
+	postSmokeFrontend(t, ctx, address, "/v1/inventory-items/"+sku+"/adjust",
+		`{"sku":"`+sku+`","onHand":5,"unitPrice":"1234567"}`, &item)
+	if item.SKU != sku || item.Available != 5 || item.UnitPrice != "1234567" {
+		t.Fatalf("AdjustStock returned %+v, want 5 available at 1234567", item)
+	}
+	var order smokeOrder
+	postSmokeFrontend(t, ctx, address, "/v1/orders/create", `{"lines":[{"sku":"`+sku+`","quantity":2}]}`, &order)
+	if order.ID == "" || order.Total != "2469134" {
+		t.Fatalf("CreateOrder returned %+v, want an id and total 2469134 as an int64 string", order)
+	}
+	_, body := getSmokeFrontend(t, ctx, address, "/v1/orders/list", smokeProtoJSON)
 	var result struct {
-		Todos []smokeTodo `json:"todos"`
+		Orders []smokeOrder `json:"orders"`
 	}
-	smokeOK(t, json.Unmarshal(body, &result), "decode ListTodos response")
-	if !slices.Contains(result.Todos, todo) {
-		t.Fatalf("ListTodos returned %v, want saved Todo %+v", result.Todos, todo)
+	smokeOK(t, json.Unmarshal(body, &result), "decode ListOrders response")
+	if !slices.ContainsFunc(result.Orders, func(o smokeOrder) bool { return o.ID == order.ID }) {
+		t.Fatalf("ListOrders returned %v, want placed order %s", result.Orders, order.ID)
 	}
-	t.Logf("%s served its SPA and created and read Todo %s through internal REST", frontend, todo.ID)
+	t.Logf("%s served its SPA and placed and read order %s through internal REST", frontend, order.ID)
 }
 
 // testSmokeSkeletonFrontend serves the default intro page through Compose. The
-// default project has no Todo API, so the bundle must not call one.
+// default project has no Order API, so the bundle must not call one.
 func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
 	t.Helper()
 	temp := t.TempDir()
@@ -113,10 +132,33 @@ func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
 		t.Fatalf("frontend HTML has no built JavaScript bundle: %s", page)
 	}
 	_, javascript := getSmokeFrontend(t, ctx, address, string(bundle[1]), "application/javascript")
-	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || bytes.Contains(bytes.ToLower(javascript), []byte("/v1/todos")) {
-		t.Fatalf("frontend bundle %s is not the Todo-free intro page", bundle[1])
+	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || (bytes.Contains(bytes.ToLower(javascript), []byte("/v1/todos")) || bytes.Contains(javascript, []byte("/v1/orders"))) {
+		t.Fatalf("frontend bundle %s is not the example-free intro page", bundle[1])
 	}
 	t.Logf("%s served the default intro page", frontend)
+}
+
+type smokeOrder struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Total  string `json:"total"`
+}
+
+func postSmokeFrontend(t *testing.T, ctx context.Context, address, path, body string, reply any) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+address+path, strings.NewReader(body))
+	smokeOK(t, err, "build frontend POST request")
+	req.Header.Set("Content-Type", smokeProtoJSON)
+	req.Header.Set("Accept", smokeProtoJSON)
+	resp, err := smokeHTTP.Do(req)
+	smokeOK(t, err, "POST "+path)
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	smokeOK(t, err, "read POST "+path+" response")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST %s returned %s: %s", path, resp.Status, data)
+	}
+	smokeOK(t, json.Unmarshal(data, reply), "decode POST "+path+" response")
 }
 
 func runSmokeCompose(t *testing.T, ctx context.Context, compose smokeCompose, args ...string) string {

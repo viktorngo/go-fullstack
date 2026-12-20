@@ -17,7 +17,7 @@ ENTRYPOINT ["./server"]
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
 COPY clients/typescript/ ./clients/typescript/
-COPY web/todo.css web/todos.ts web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/
+COPY web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/
 
 FROM spa-source AS vanilla-build
 WORKDIR /src/web/frontend

@@ -42,7 +42,7 @@ export default [
     languageOptions: { parser: vueParser, parserOptions: { parser: typescriptParser } },
   },
   {
-    files: ['web/orders.ts', 'web/todos.ts'],
+    files: ['web/orders.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [httpImport, {

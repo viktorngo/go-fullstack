@@ -349,7 +349,7 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 		t.Error("compose.boilerplate.yaml does not name variables after the module")
 	}
 	dockerfile, _ := os.ReadFile(filepath.Join(dir, "Dockerfile"))
-	for _, missing := range []string{"atlas.hcl", "deploy/migrations", "web/todo.css"} {
+	for _, missing := range []string{"atlas.hcl", "deploy/migrations", "web/order.css"} {
 		if strings.Contains(string(dockerfile), missing) {
 			t.Errorf("Dockerfile references %s, which the skeleton does not have", missing)
 		}
@@ -475,7 +475,7 @@ func TestFrontendSkeleton(t *testing.T) {
 			if !strings.Contains(readFile(t, dir, "web/"+name+"/index.html"), "skeleton") {
 				t.Error("index.html does not show the project name")
 			}
-			for _, missing := range []string{"web/todos.ts", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/todo.css", "web/order.css", "clients/typescript/generated", ".github/workflows/frontend-contract.yml", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs"} {
+			for _, missing := range []string{"web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/order.css", "clients/typescript/generated", ".github/workflows/frontend-contract.yml", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs"} {
 				if _, err := os.Stat(filepath.Join(dir, missing)); err == nil {
 					t.Errorf("%s must not exist in a none project", missing)
 				}
