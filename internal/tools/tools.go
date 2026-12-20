@@ -79,6 +79,7 @@ import (
 	_ "go.temporal.io/sdk/interceptor"
 	_ "go.temporal.io/sdk/log"
 	_ "go.temporal.io/sdk/temporal"
+	_ "go.temporal.io/sdk/testsuite"
 	_ "go.temporal.io/sdk/worker"
 	_ "go.temporal.io/sdk/workflow"
 	_ "go.uber.org/automaxprocs"

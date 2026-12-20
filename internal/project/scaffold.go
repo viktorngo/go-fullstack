@@ -70,7 +70,8 @@ var catalog = []component{
 		"internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
-		"configs/worker.yaml", "internal/service/todo_workflow.go", "internal/server/temporal.go", "internal/transport/temporal",
+		"configs/worker.yaml", "internal/service/todo_workflow.go", "internal/service/order_workflow.go",
+		"internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
 	{"cronjob", "One-shot scheduled job", []string{"internal/biz/maintenance.go"}},
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},

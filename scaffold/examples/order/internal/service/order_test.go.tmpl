@@ -34,6 +34,7 @@ type orderFixture struct {
 	svc       *OrderService
 	inventory *InventoryService
 	orders    *biz.OrderUsecase
+	stock     *biz.InventoryUsecase
 	repo      *fakeOrderRepo
 	signals   *fakeSignaler
 }
@@ -45,7 +46,7 @@ func newOrderFixture(t *testing.T) *orderFixture {
 	signals := &fakeSignaler{}
 	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals, slog.New(slog.DiscardHandler))
 	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(time.Millisecond)}}
-	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, repo: repo, signals: signals}
+	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, stock: stock, repo: repo, signals: signals}
 	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
 		t.Fatal(err)
 	}
@@ -390,8 +391,24 @@ func (r *fakeOrderRepo) list(customerID string, opts []biz.ListOption) ([]*biz.O
 	return out, nil
 }
 
-func (r *fakeOrderRepo) ListPendingOrdersBefore(context.Context, time.Time, int) ([]*biz.Order, error) {
-	return nil, nil
+func (r *fakeOrderRepo) ListPendingOrdersBefore(_ context.Context, before time.Time, limit int) ([]*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*biz.Order
+	for _, id := range r.created {
+		if order := r.orders[id]; order.Status == biz.OrderStatusPending && order.CreatedAt.Before(before) && len(out) < limit {
+			clone := *order
+			out = append(out, &clone)
+		}
+	}
+	return out, nil
+}
+
+// age moves the creation time of a stored order back by d.
+func (r *fakeOrderRepo) age(id uuid.UUID, d time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.orders[id].CreatedAt = r.orders[id].CreatedAt.Add(-d)
 }
 
 func (r *fakeOrderRepo) CreateOrder(_ context.Context, order *biz.Order) (*biz.Order, error) {
@@ -421,6 +438,18 @@ func (r *fakeOrderRepo) UpdateOrderStatus(_ context.Context, order *biz.Order) (
 	stored.UpdatedAt = time.Now()
 	clone := *stored
 	return &clone, nil
+}
+
+// traceRecordingRepo records the context of every FindByID, so tests
+// can check a trace reaches the repo.
+type traceRecordingRepo struct {
+	*fakeOrderRepo
+	ctxs []context.Context
+}
+
+func (r *traceRecordingRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Order, error) {
+	r.ctxs = append(r.ctxs, ctx)
+	return r.fakeOrderRepo.FindByID(ctx, id)
 }
 
 type fakeInventoryRepo struct {

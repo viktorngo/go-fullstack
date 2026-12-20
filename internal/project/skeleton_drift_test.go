@@ -55,7 +55,7 @@ var skeletonDrift = map[string]driftRule{
 	},
 	"cmd/server/components/worker/wire.go": {
 		// Todo lists its constructors; the skeleton uses the layer sets.
-		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewTodoActivities,"}},
+		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewOrderActivities,"}},
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
 	"cmd/server/components/consumer/wire.go": {
@@ -167,13 +167,13 @@ var skeletonDrift = map[string]driftRule{
 		replace: [][2]string{
 			{"// NewTemporalServer creates the workflow worker. It registers no workflow or", "// NewTemporalServer creates the workflow worker and registers workflows and"},
 			{"// activity yet.", "// activities."},
-			{"NewTemporalServer(c *conf.Server, tc client.Client)", "NewTemporalServer(c *conf.Server, tc client.Client, todoActivities *service.TodoActivities)"},
+			{"NewTemporalServer(c *conf.Server, tc client.Client)", "NewTemporalServer(c *conf.Server, tc client.Client, todoActivities *service.TodoActivities, orderActivities *service.OrderActivities)"},
 		},
 		realOnly: []hunk{
 			{first: `"github.com/viktorngo/go-fullstack/internal/biz"`},
 			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
 			{first: `"go.temporal.io/sdk/workflow"`},
-			{first: "srv.RegisterWorkflowWithOptions(service.TodoReminderWorkflow, workflow.RegisterOptions{", last: "srv.RegisterActivity(todoActivities)"},
+			{first: "srv.RegisterWorkflowWithOptions(service.TodoReminderWorkflow, workflow.RegisterOptions{", last: "srv.RegisterActivity(orderActivities)"},
 		},
 		skeletonOnly: []hunk{{first: "// Register workflows and activities here: srv.RegisterWorkflowWithOptions(...), srv.RegisterActivity(...)."}},
 	},

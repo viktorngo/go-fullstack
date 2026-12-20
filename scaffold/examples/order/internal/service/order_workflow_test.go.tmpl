@@ -1,0 +1,320 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
+	tlog "go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
+)
+
+const testPaymentTimeout = 15 * time.Minute
+
+// scriptedOrderActivities stands in for OrderActivities in the workflow
+// tests: it has the same method names, so the workflow calls it under the
+// same activity names. Each GetOrderStatus call returns the next status of
+// the script (the last one repeats), and every call is recorded.
+type scriptedOrderActivities struct {
+	mu        sync.Mutex
+	statuses  []biz.OrderStatus
+	reserve   error
+	cancelErr error
+	calls     []string
+}
+
+func (a *scriptedOrderActivities) record(call string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls = append(a.calls, call)
+}
+
+func (a *scriptedOrderActivities) GetOrderStatus(_ context.Context, _ string) (biz.OrderStatus, error) {
+	a.record("GetOrderStatus")
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	status := a.statuses[0]
+	if len(a.statuses) > 1 {
+		a.statuses = a.statuses[1:]
+	}
+	return status, nil
+}
+
+func (a *scriptedOrderActivities) ReserveStock(context.Context, string) error {
+	a.record("ReserveStock")
+	return a.reserve
+}
+
+func (a *scriptedOrderActivities) FulfillOrder(context.Context, string) error {
+	a.record("FulfillOrder")
+	return nil
+}
+
+func (a *scriptedOrderActivities) CancelOrder(_ context.Context, _ string, reason biz.CancelReason) error {
+	a.record(fmt.Sprintf("CancelOrder(%s)", v1.CancelReason(reason)))
+	return a.cancelErr
+}
+
+func (a *scriptedOrderActivities) ReleaseStock(context.Context, string) error {
+	a.record("ReleaseStock")
+	return nil
+}
+
+// runFulfillment runs the workflow against activities, sending signal (if
+// any) one minute in, and returns the calls and the elapsed workflow time.
+func runFulfillment(t *testing.T, activities *scriptedOrderActivities, signal string) ([]string, time.Duration) {
+	t.Helper()
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(OrderFulfillmentWorkflow, workflow.RegisterOptions{Name: biz.OrderFulfillmentWorkflowName})
+	env.RegisterActivity(activities)
+	if signal != "" {
+		env.RegisterDelayedCallback(func() { env.SignalWorkflow(signal, nil) }, time.Minute)
+	}
+	start := env.Now()
+	env.ExecuteWorkflow(biz.OrderFulfillmentWorkflowName, uuid.Must(uuid.NewV7()).String(), testPaymentTimeout)
+	if !env.IsWorkflowCompleted() {
+		t.Fatal("workflow did not complete")
+	}
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatalf("workflow error: %v", err)
+	}
+	return activities.calls, env.Now().Sub(start)
+}
+
+func TestOrderFulfillmentWorkflow(t *testing.T) {
+	const (
+		pending   = biz.OrderStatusPending
+		reserved  = biz.OrderStatusReserved
+		paid      = biz.OrderStatusPaid
+		fulfilled = biz.OrderStatusFulfilled
+		cancelled = biz.OrderStatusCancelled
+	)
+	for _, tc := range []struct {
+		name       string
+		activities *scriptedOrderActivities
+		signal     string
+		want       []string
+		timedOut   bool // the payment timer fired
+	}{
+		{
+			name:       "paid and fulfilled",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, paid}},
+			signal:     biz.OrderPaymentReceivedSignal,
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name:       "out of stock",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending}, reserve: activityError(biz.ErrOrderOutOfStock)},
+			want:       []string{"GetOrderStatus", "ReserveStock", "CancelOrder(CANCEL_REASON_OUT_OF_STOCK)", "ReleaseStock"},
+		},
+		{
+			name:       "payment timeout cancels and releases",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, reserved}},
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "ReleaseStock"},
+			timedOut:   true,
+		},
+		{
+			name:       "customer cancel releases",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, cancelled}},
+			signal:     biz.OrderCancelledSignal,
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "ReleaseStock"},
+		},
+		{
+			name:       "lost payment signal: timer reads PAID and fulfills",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, paid}},
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+			timedOut:   true,
+		},
+		{
+			name:       "lost cancel signal: timer reads CANCELLED and releases",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, cancelled}},
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "ReleaseStock"},
+			timedOut:   true,
+		},
+		{
+			name: "timeout cancel refused because PAID: fulfills, never releases",
+			activities: &scriptedOrderActivities{
+				statuses:  []biz.OrderStatus{pending, reserved, paid},
+				cancelErr: activityError(biz.ErrOrderInvalidTransition),
+			},
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "GetOrderStatus", "FulfillOrder"},
+			timedOut: true,
+		},
+		{
+			name:       "paid before the workflow ran",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{paid}},
+			want:       []string{"GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name:       "cancelled before the workflow ran",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{cancelled}},
+			want:       []string{"GetOrderStatus", "ReleaseStock"},
+		},
+		{
+			name:       "fulfilled before the workflow ran",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{fulfilled}},
+			want:       []string{"GetOrderStatus"},
+		},
+		{
+			name:       "reserved before the workflow ran waits for payment",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{reserved, paid}},
+			signal:     biz.OrderPaymentReceivedSignal,
+			want:       []string{"GetOrderStatus", "GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name: "customer cancelled during reservation",
+			activities: &scriptedOrderActivities{
+				statuses: []biz.OrderStatus{pending, cancelled},
+				reserve:  activityError(biz.ErrOrderInvalidTransition),
+			},
+			want: []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "ReleaseStock"},
+		},
+		{
+			name:       "payment signal before the status shows PAID keeps waiting",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, reserved, reserved}},
+			signal:     biz.OrderPaymentReceivedSignal,
+			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "ReleaseStock"},
+			timedOut:   true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, elapsed := runFulfillment(t, tc.activities, tc.signal)
+			if !slices.Equal(calls, tc.want) {
+				t.Fatalf("activities = %v\nwant         %v", calls, tc.want)
+			}
+			if timedOut := elapsed >= testPaymentTimeout; timedOut != tc.timedOut {
+				t.Fatalf("workflow ran %v; payment timer fired = %v, want %v", elapsed, timedOut, tc.timedOut)
+			}
+		})
+	}
+}
+
+func TestOrderActivitiesCallUsecases(t *testing.T) {
+	f := newOrderFixture(t)
+	a := NewOrderActivities(f.orders, f.stock)
+	ctx := context.Background()
+	order := f.place(t, customerA)
+
+	if err := a.ReserveStock(ctx, order.GetId()); err != nil {
+		t.Fatalf("ReserveStock() = %v", err)
+	}
+	// A retried activity meets the order already RESERVED.
+	if err := a.ReserveStock(ctx, order.GetId()); err != nil {
+		t.Fatalf("ReserveStock() again = %v", err)
+	}
+	assertStatus(t, a, order.GetId(), biz.OrderStatusReserved)
+	if _, err := f.orders.Pay(ctx, uuid.MustParse(order.GetId())); err != nil {
+		t.Fatal(err)
+	}
+	// The payment timer lost the race: cancelling a PAID order is refused
+	// with a non-retryable error the workflow branches on.
+	assertActivityError(t, a.CancelOrder(ctx, order.GetId(), biz.CancelReasonPaymentTimeout), orderInvalidTransitionError)
+	if err := a.FulfillOrder(ctx, order.GetId()); err != nil {
+		t.Fatalf("FulfillOrder() = %v", err)
+	}
+	assertStatus(t, a, order.GetId(), biz.OrderStatusFulfilled)
+	item, err := f.inventory.GetInventoryItem(staff, &v1.GetInventoryItemRequest{Sku: "SHIRT"})
+	if err != nil || item.GetOnHand() != 9 || item.GetReserved() != 0 {
+		t.Fatalf("SHIRT after fulfillment = %v, %v; want 9 on hand, 0 reserved", item, err)
+	}
+}
+
+func TestOrderActivitiesCancelAndRelease(t *testing.T) {
+	f := newOrderFixture(t)
+	a := NewOrderActivities(f.orders, f.stock)
+	ctx := context.Background()
+	order := f.place(t, customerA)
+	if err := a.ReserveStock(ctx, order.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CancelOrder(ctx, order.GetId(), biz.CancelReasonPaymentTimeout); err != nil {
+		t.Fatalf("CancelOrder() = %v", err)
+	}
+	for range 2 { // Release is idempotent: a retry returns nothing twice.
+		if err := a.ReleaseStock(ctx, order.GetId()); err != nil {
+			t.Fatalf("ReleaseStock() = %v", err)
+		}
+	}
+	assertStatus(t, a, order.GetId(), biz.OrderStatusCancelled)
+	item, err := f.inventory.GetInventoryItem(staff, &v1.GetInventoryItemRequest{Sku: "SHIRT"})
+	if err != nil || item.GetOnHand() != 10 || item.GetReserved() != 0 {
+		t.Fatalf("SHIRT after release = %v, %v; want 10 on hand, 0 reserved", item, err)
+	}
+}
+
+func TestOrderActivitiesBusinessErrorsAreNotRetried(t *testing.T) {
+	f := newOrderFixture(t)
+	a := NewOrderActivities(f.orders, f.stock)
+	ctx := context.Background()
+	big, err := f.svc.CreateOrder(customerA, &v1.CreateOrderRequest{Order: &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT", Quantity: 11}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertActivityError(t, a.ReserveStock(ctx, big.GetId()), orderOutOfStockError)
+	assertActivityError(t, a.ReserveStock(ctx, "not-a-uuid"), orderInvalidArgumentError)
+	assertActivityError(t, a.FulfillOrder(ctx, uuid.Must(uuid.NewV7()).String()), orderNotFoundError)
+	if _, err := a.GetOrderStatus(ctx, ""); !isActivityError(err, orderInvalidArgumentError) {
+		t.Fatalf("GetOrderStatus(\"\") = %v, want %s", err, orderInvalidArgumentError)
+	}
+}
+
+func assertStatus(t *testing.T, a *OrderActivities, id string, want biz.OrderStatus) {
+	t.Helper()
+	status, err := a.GetOrderStatus(context.Background(), id)
+	if err != nil || status != want {
+		t.Fatalf("GetOrderStatus() = %v, %v; want %v", status, err, want)
+	}
+}
+
+func assertActivityError(t *testing.T, err error, typ string) {
+	t.Helper()
+	var appErr *temporal.ApplicationError
+	if !isActivityError(err, typ) || !errors.As(err, &appErr) || !appErr.NonRetryable() {
+		t.Fatalf("error = %v, want a non-retryable %s application error", err, typ)
+	}
+}
+
+func TestOrderActivitiesPropagateTrace(t *testing.T) {
+	f := newOrderFixture(t)
+	order := f.place(t, customerA)
+	repo := &traceRecordingRepo{fakeOrderRepo: f.repo}
+	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, slog.New(slog.DiscardHandler))
+	a := NewOrderActivities(orders, f.stock)
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: trace.TraceID{7}, SpanID: trace.SpanID{8}, TraceFlags: trace.FlagsSampled, Remote: true,
+	})
+	// The Temporal tracing interceptor hands each activity the workflow's
+	// trace in ctx; the activity must pass that ctx down.
+	ctx := trace.ContextWithSpanContext(context.Background(), spanContext)
+	if _, err := a.GetOrderStatus(ctx, order.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReserveStock(ctx, order.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CancelOrder(ctx, order.GetId(), biz.CancelReasonPaymentTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.ctxs) < 3 {
+		t.Fatalf("repo saw %d calls, want one per activity", len(repo.ctxs))
+	}
+	for i, got := range repo.ctxs {
+		if !trace.SpanContextFromContext(got).Equal(spanContext) {
+			t.Fatalf("repo call %d lost the activity's trace context", i)
+		}
+	}
+}
