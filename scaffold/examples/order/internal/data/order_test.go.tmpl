@@ -124,7 +124,7 @@ func newOrderStack(d *Data) *orderStack {
 	signals := &recordingSignaler{}
 	return &orderStack{
 		data:    d,
-		orders:  biz.NewOrderUsecase(NewOrderRepo(d), stock, tx, NewOrderEventPublisher(), signals),
+		orders:  biz.NewOrderUsecase(NewOrderRepo(d), stock, tx, NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler)),
 		stock:   stock,
 		signals: signals,
 	}

@@ -108,7 +108,8 @@ func (s *OrderService) ListOrders(ctx context.Context, req *v1.ListOrdersRequest
 
 // CancelOrder cancels an order of the caller with CANCEL_REASON_CUSTOMER,
 // which also tells its fulfillment workflow to release the stock.
-// orders.admin cancels any order the same way.
+// orders.admin cancels any order the same way, so an admin cancellation is
+// also recorded as CANCEL_REASON_CUSTOMER: the API has no reason for it.
 func (s *OrderService) CancelOrder(ctx context.Context, req *v1.CancelOrderRequest) (*v1.Order, error) {
 	order, err := s.visibleOrder(ctx, req.GetId(), true)
 	if err != nil {

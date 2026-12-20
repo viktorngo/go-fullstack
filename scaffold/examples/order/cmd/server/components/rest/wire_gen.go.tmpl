@@ -38,7 +38,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 		return nil, nil, err
 	}
 	orderWorkflowSignaler := data.NewOrderWorkflowSignaler(client)
-	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler)
+	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, logger)
 	orderService := service.NewOrderService(orderUsecase, confServer)
 	inventoryService := service.NewInventoryService(inventoryUsecase)
 	oAuth2Authorizer, cleanup3, err := server.NewOAuth2Authorizer()

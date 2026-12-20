@@ -1,11 +1,14 @@
 package biz
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,16 +199,20 @@ func (s *memStore) putOrder(status OrderStatus, createdAt time.Time, lines ...Or
 	return id
 }
 
-type fakeSignaler struct{ paid, cancelled []uuid.UUID }
+// fakeSignaler records each signal and returns err.
+type fakeSignaler struct {
+	paid, cancelled []uuid.UUID
+	err             error
+}
 
 func (f *fakeSignaler) SignalPaymentReceived(_ context.Context, id uuid.UUID) error {
 	f.paid = append(f.paid, id)
-	return nil
+	return f.err
 }
 
 func (f *fakeSignaler) SignalOrderCancelled(_ context.Context, id uuid.UUID) error {
 	f.cancelled = append(f.cancelled, id)
-	return nil
+	return f.err
 }
 
 type fakeStarter struct{ started []uuid.UUID }
@@ -217,7 +224,7 @@ func (f *fakeStarter) StartOrderFulfillment(_ context.Context, id uuid.UUID) err
 
 func newOrderUsecase(s *memStore) (*OrderUsecase, *fakeSignaler) {
 	signaler := &fakeSignaler{}
-	return NewOrderUsecase(s, NewInventoryUsecase(s, s), s, s, signaler), signaler
+	return NewOrderUsecase(s, NewInventoryUsecase(s, s), s, s, signaler, slog.New(slog.DiscardHandler)), signaler
 }
 
 func eventTypes(s *memStore) []OrderEventType {
@@ -539,7 +546,7 @@ func TestOrderInventoryVersionConflictRollsBack(t *testing.T) {
 	if err := NewInventoryUsecase(store, store).Reserve(t.Context(), paid, []OrderLine{line}); err != nil {
 		t.Fatal(err)
 	}
-	uc := NewOrderUsecase(store, NewInventoryUsecase(conflictingItems{store}, store), store, store, &fakeSignaler{})
+	uc := NewOrderUsecase(store, NewInventoryUsecase(conflictingItems{store}, store), store, store, &fakeSignaler{}, slog.New(slog.DiscardHandler))
 
 	if _, err := uc.Reserve(t.Context(), pending); !errors.Is(err, ErrOrderVersionConflict) {
 		t.Fatalf("Reserve = %v, want ErrOrderVersionConflict", err)
@@ -588,6 +595,41 @@ func TestOrderCustomerCancel(t *testing.T) {
 		if again, err := uc.Cancel(t.Context(), id, CancelReasonCustomer); err != nil || again.Version != got.Version || len(store.events) != 1 {
 			t.Errorf("second Cancel(%v) = %+v, %v", tc.from, again, err)
 		}
+	}
+}
+
+// TestOrderSignalFailureKeepsCommittedChange: Pay and Cancel commit the
+// status change before they signal the workflow, so a failed signal is
+// logged with the order id and the call still returns the changed order.
+func TestOrderSignalFailureKeepsCommittedChange(t *testing.T) {
+	signalErr := fmt.Errorf("dial tcp temporal:7233: connection refused")
+	for _, tc := range []struct {
+		name   string
+		status OrderStatus
+		call   func(*OrderUsecase, uuid.UUID) (*Order, error)
+	}{
+		{"pay", OrderStatusPaid, func(uc *OrderUsecase, id uuid.UUID) (*Order, error) { return uc.Pay(context.Background(), id) }},
+		{"cancel", OrderStatusCancelled, func(uc *OrderUsecase, id uuid.UUID) (*Order, error) {
+			return uc.Cancel(context.Background(), id, CancelReasonCustomer)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newMemStore()
+			signaler := &fakeSignaler{err: signalErr}
+			var logs bytes.Buffer
+			uc := NewOrderUsecase(store, NewInventoryUsecase(store, store), store, store, signaler, slog.New(slog.NewTextHandler(&logs, nil)))
+			id := store.putOrder(OrderStatusReserved, time.Now())
+			got, err := tc.call(uc, id)
+			if err != nil || got == nil || got.Status != tc.status || store.orders[id].Status != tc.status {
+				t.Fatalf("%s = %+v, %v; want the %v order and no error", tc.name, got, err, tc.status)
+			}
+			if len(signaler.paid)+len(signaler.cancelled) != 1 {
+				t.Fatalf("signals: paid %v, cancelled %v", signaler.paid, signaler.cancelled)
+			}
+			if line := logs.String(); !strings.Contains(line, "level=WARN") || !strings.Contains(line, id.String()) || !strings.Contains(line, signalErr.Error()) {
+				t.Fatalf("log = %q; want a warning with the order id and the error", line)
+			}
+		})
 	}
 }
 

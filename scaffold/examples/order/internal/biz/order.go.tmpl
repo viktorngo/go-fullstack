@@ -2,6 +2,7 @@ package biz
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -186,12 +187,13 @@ type OrderUsecase struct {
 	tx       Transaction
 	events   OrderEventPublisher
 	signaler OrderWorkflowSignaler
+	log      *slog.Logger
 	now      func() time.Time
 }
 
 // NewOrderUsecase creates an OrderUsecase.
-func NewOrderUsecase(repo OrderRepo, stock *InventoryUsecase, tx Transaction, events OrderEventPublisher, signaler OrderWorkflowSignaler) *OrderUsecase {
-	return &OrderUsecase{repo: repo, stock: stock, tx: tx, events: events, signaler: signaler, now: time.Now}
+func NewOrderUsecase(repo OrderRepo, stock *InventoryUsecase, tx Transaction, events OrderEventPublisher, signaler OrderWorkflowSignaler, logger *slog.Logger) *OrderUsecase {
+	return &OrderUsecase{repo: repo, stock: stock, tx: tx, events: events, signaler: signaler, log: logger, now: time.Now}
 }
 
 // Get returns an order by ID.
@@ -268,7 +270,11 @@ func (uc *OrderUsecase) Reserve(ctx context.Context, id uuid.UUID) (*Order, erro
 
 // Pay moves the order from RESERVED to PAID, then signals payment-received
 // to its fulfillment workflow. Paying a PAID order again only re-sends the
-// signal, so a caller can retry after a failed signal.
+// signal.
+//
+// The signal is best effort (see signalled): the order is PAID once the
+// change commits, so a failed signal is logged and Pay still returns the
+// paid order.
 func (uc *OrderUsecase) Pay(ctx context.Context, id uuid.UUID) (*Order, error) {
 	order, err := uc.change(ctx, id, OrderStatusPaid, func(_ context.Context, order *Order) error {
 		return order.Pay()
@@ -276,9 +282,7 @@ func (uc *OrderUsecase) Pay(ctx context.Context, id uuid.UUID) (*Order, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := uc.signaler.SignalPaymentReceived(ctx, order.ID); err != nil {
-		return nil, err
-	}
+	uc.signalled(ctx, OrderPaymentReceivedSignal, order.ID, uc.signaler.SignalPaymentReceived(ctx, order.ID))
 	return order, nil
 }
 
@@ -299,7 +303,9 @@ func (uc *OrderUsecase) Fulfill(ctx context.Context, id uuid.UUID) (*Order, erro
 // status returns ErrOrderInvalidTransition. An order already CANCELLED is
 // returned unchanged. A customer cancellation is signalled to the
 // fulfillment workflow, which releases the reserved stock; the workflow
-// releases it itself on a payment timeout or when stock runs out.
+// releases it itself on a payment timeout or when stock runs out. Like Pay's,
+// the signal is best effort: a failed signal is logged and Cancel still
+// returns the cancelled order.
 func (uc *OrderUsecase) Cancel(ctx context.Context, id uuid.UUID, reason CancelReason) (*Order, error) {
 	if reason == CancelReasonUnspecified {
 		return nil, ErrOrderInvalidArgument
@@ -311,11 +317,24 @@ func (uc *OrderUsecase) Cancel(ctx context.Context, id uuid.UUID, reason CancelR
 		return nil, err
 	}
 	if reason == CancelReasonCustomer {
-		if err := uc.signaler.SignalOrderCancelled(ctx, order.ID); err != nil {
-			return nil, err
-		}
+		uc.signalled(ctx, OrderCancelledSignal, order.ID, uc.signaler.SignalOrderCancelled(ctx, order.ID))
 	}
 	return order, nil
+}
+
+// signalled logs a failed workflow signal. Pay and Cancel signal after the
+// status change has committed, so failing the call would report an error
+// for a change that happened, and a retry would only meet
+// ErrOrderInvalidTransition. The signal is therefore best effort: the
+// error, which may name Temporal's address, goes to the log with the order
+// id and never to the caller, and the fulfillment workflow reads the order
+// again when its payment timer fires, so a lost signal does not leave the
+// order stuck.
+func (uc *OrderUsecase) signalled(ctx context.Context, signal string, orderID uuid.UUID, err error) {
+	if err != nil {
+		uc.log.WarnContext(ctx, "signal order fulfillment workflow",
+			"signal", signal, "order_id", orderID, "error", err)
+	}
 }
 
 // ExpireStale cancels, with CancelReasonExpired, every PENDING order created

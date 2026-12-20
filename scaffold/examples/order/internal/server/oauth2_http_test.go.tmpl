@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -281,6 +284,100 @@ func TestHTTPOrderScopes(t *testing.T) {
 				t.Errorf("%s %s with %s = %d, want %d", tc.method, tc.path, check.name, code, check.code)
 			}
 		}
+	}
+}
+
+// TestHTTPOrderListFilter lists through the SQLite repo: the status filter
+// the service rewrites, order_by and page tokens select within the caller's
+// orders only.
+func TestHTTPOrderListFilter(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	s := newOrderHTTP(t, auth)
+	alice := signTestAccessToken(t, key, customerScopes, withSubject("alice"))
+	bob := signTestAccessToken(t, key, customerScopes, withSubject("bob"))
+	reserved := []string{s.place(t, alice), s.place(t, alice)}
+	var pending struct{ ID string }
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/create", alice, `{"lines":[{"sku":"SHIRT","quantity":1}]}`, &pending); code != http.StatusOK {
+		t.Fatalf("create = %d %s", code, reason)
+	}
+	reserved = append(reserved, s.place(t, alice))
+	bobReserved := s.place(t, bob)
+
+	type page struct {
+		Orders []struct {
+			ID     string
+			Status orderv1.OrderStatus
+		}
+		NextPageToken string `json:"next_page_token"`
+	}
+	list := func(token, query string) page {
+		t.Helper()
+		var got page
+		if code, reason := s.call(t, http.MethodGet, "/v1/orders/list?"+query, token, "", &got); code != http.StatusOK {
+			t.Fatalf("list %s = %d %s", query, code, reason)
+		}
+		return got
+	}
+	filter := url.Values{"filter": {"status = ORDER_STATUS_RESERVED"}, "order_by": {"created_at desc"}, "page_size": {"1"}}
+	var got []string
+	for p := list(alice, filter.Encode()); ; {
+		for _, order := range p.Orders {
+			if order.Status != orderv1.OrderStatus_ORDER_STATUS_RESERVED {
+				t.Fatalf("filtered list returned %s in %v", order.ID, order.Status)
+			}
+			got = append(got, order.ID)
+		}
+		if len(p.Orders) > 1 {
+			t.Fatalf("page_size=1 returned %d orders", len(p.Orders))
+		}
+		if p.NextPageToken == "" {
+			break
+		}
+		next := maps.Clone(filter)
+		next.Set("page_token", p.NextPageToken)
+		// The same token in bob's request pages bob's orders, never alice's.
+		if theirs := list(bob, next.Encode()); len(theirs.Orders) != 0 {
+			t.Fatalf("bob with alice's page token got %v", theirs.Orders)
+		}
+		p = list(alice, next.Encode())
+	}
+	if want := []string{reserved[2], reserved[1], reserved[0]}; !slices.Equal(got, want) {
+		t.Fatalf("alice's reserved orders newest first = %v, want %v", got, want)
+	}
+	pendingOnly := list(alice, url.Values{"filter": {"status = ORDER_STATUS_PENDING"}}.Encode())
+	if len(pendingOnly.Orders) != 1 || pendingOnly.Orders[0].ID != pending.ID {
+		t.Fatalf("pending orders = %v, want [%s]", pendingOnly.Orders, pending.ID)
+	}
+	if theirs := list(bob, filter.Encode()); len(theirs.Orders) != 1 || theirs.Orders[0].ID != bobReserved {
+		t.Fatalf("bob's reserved orders = %v, want [%s]", theirs.Orders, bobReserved)
+	}
+}
+
+// TestHTTPOrderSignalFailure: a failed workflow signal neither fails Pay or
+// Cancel, whose change has committed, nor reaches the response.
+func TestHTTPOrderSignalFailure(t *testing.T) {
+	s := newOrderHTTP(t, nil)
+	s.signals.err = errors.New("dial tcp 10.0.0.7:7233: connection refused")
+	paid, cancelled := s.place(t, ""), s.place(t, "")
+	for _, tc := range []struct {
+		path string
+		want orderv1.OrderStatus
+	}{
+		{"/v1/orders/" + paid + "/pay", orderv1.OrderStatus_ORDER_STATUS_PAID},
+		{"/v1/orders/" + cancelled + "/cancel", orderv1.OrderStatus_ORDER_STATUS_CANCELLED},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		s.srv.ServeHTTP(rec, req)
+		var order struct{ Status orderv1.OrderStatus }
+		_ = json.Unmarshal(rec.Body.Bytes(), &order)
+		if rec.Code != http.StatusOK || order.Status != tc.want || strings.Contains(rec.Body.String(), "7233") {
+			t.Fatalf("POST %s = %d %s; want 200 and %v", tc.path, rec.Code, rec.Body, tc.want)
+		}
+	}
+	if got := len(s.signals.calls()); got != 2 {
+		t.Fatalf("signals sent = %d, want 2", got)
 	}
 }
 

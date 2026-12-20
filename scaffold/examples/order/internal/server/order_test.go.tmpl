@@ -57,7 +57,7 @@ func newOrderAPI(t *testing.T) *orderAPI {
 	tx := data.NewTransaction(d)
 	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
 	signals := &recordingSignaler{}
-	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals)
+	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler))
 	if _, err := stock.Adjust(t.Context(), "SHIRT", 10, 150000); err != nil {
 		t.Fatal(err)
 	}
@@ -98,10 +98,12 @@ func allScopesBut(scope string) string {
 	return strings.Join(others, " ")
 }
 
-// recordingSignaler records each signal as "<name> <order id>".
+// recordingSignaler records each signal as "<name> <order id>" and returns
+// err, which a test sets before the calls it fails.
 type recordingSignaler struct {
 	mu   sync.Mutex
 	sent []string
+	err  error
 }
 
 func (s *recordingSignaler) SignalPaymentReceived(_ context.Context, id uuid.UUID) error {
@@ -116,7 +118,7 @@ func (s *recordingSignaler) record(name string, id uuid.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sent = append(s.sent, name+" "+id.String())
-	return nil
+	return s.err
 }
 
 func (s *recordingSignaler) calls() []string {

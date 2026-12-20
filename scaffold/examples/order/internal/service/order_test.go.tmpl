@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -42,7 +43,7 @@ func newOrderFixture(t *testing.T) *orderFixture {
 	repo := &fakeOrderRepo{orders: map[uuid.UUID]*biz.Order{}}
 	stock := biz.NewInventoryUsecase(&fakeInventoryRepo{items: map[string]*biz.InventoryItem{}}, fakeTx{})
 	signals := &fakeSignaler{}
-	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals)
+	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals, slog.New(slog.DiscardHandler))
 	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(time.Millisecond)}}
 	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, repo: repo, signals: signals}
 	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
@@ -551,4 +552,39 @@ func (s *fakeSignaler) calls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.sent)
+}
+
+// TestOrderEnumsMatchAPI pins the numbers convertOrderReply and the status
+// filter rely on: each biz enum value converts to the API value of the same
+// name, so the casts between them stay valid.
+func TestOrderEnumsMatchAPI(t *testing.T) {
+	for status, name := range map[biz.OrderStatus]string{
+		biz.OrderStatusUnspecified: "ORDER_STATUS_UNSPECIFIED",
+		biz.OrderStatusPending:     "ORDER_STATUS_PENDING",
+		biz.OrderStatusReserved:    "ORDER_STATUS_RESERVED",
+		biz.OrderStatusPaid:        "ORDER_STATUS_PAID",
+		biz.OrderStatusFulfilled:   "ORDER_STATUS_FULFILLED",
+		biz.OrderStatusCancelled:   "ORDER_STATUS_CANCELLED",
+	} {
+		if got := v1.OrderStatus(status).String(); got != name {
+			t.Errorf("biz status %d is %s in the API, want %s", status, got, name)
+		}
+	}
+	if len(v1.OrderStatus_name) != 6 {
+		t.Errorf("the API has %d order statuses; map the new ones in biz", len(v1.OrderStatus_name))
+	}
+	for reason, name := range map[biz.CancelReason]string{
+		biz.CancelReasonUnspecified:    "CANCEL_REASON_UNSPECIFIED",
+		biz.CancelReasonOutOfStock:     "CANCEL_REASON_OUT_OF_STOCK",
+		biz.CancelReasonPaymentTimeout: "CANCEL_REASON_PAYMENT_TIMEOUT",
+		biz.CancelReasonExpired:        "CANCEL_REASON_EXPIRED",
+		biz.CancelReasonCustomer:       "CANCEL_REASON_CUSTOMER",
+	} {
+		if got := v1.CancelReason(reason).String(); got != name {
+			t.Errorf("biz cancel reason %d is %s in the API, want %s", reason, got, name)
+		}
+	}
+	if len(v1.CancelReason_name) != 5 {
+		t.Errorf("the API has %d cancel reasons; map the new ones in biz", len(v1.CancelReason_name))
+	}
 }
