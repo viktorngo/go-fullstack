@@ -1,5 +1,7 @@
 # Checklist bàn giao DevOps — Todo Service staging
 
+> Tạm ngưng: checklist này vẫn mô tả ví dụ Todo đã bị gỡ và chưa được cập nhật theo API Order. Smoke test `SyncTodos` và gRPC probe của `verify-rollout.sh` đã bị xóa cùng mã Todo, nên script dừng kèm thông báo. Xem [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
+
 **Mục tiêu:** Dựng staging, nghiệm thu `SyncTodos` qua Ingress thật, diễn tập rollback và xác nhận alert đến đúng người trực trước khi mở production canary.
 
 ## 1. DevOps — Dựng staging
@@ -13,7 +15,7 @@
 
 - [ ] Bàn giao commit, hai image digest có lệnh `migrate`, cùng kết quả test của bản candidate. Xác nhận image nền vẫn đọc được schema sau migration và xử lý được event, workflow đang tồn tại sau khi candidate chạy.
 - [ ] Chốt cùng DevOps chính sách truy cập HTTP/gRPC và điểm thực thi xác thực. Nếu Kafka yêu cầu SASL/TLS hoặc Temporal yêu cầu mTLS/API key, team app bổ sung cấu hình client tương ứng trước khi nghiệm thu.
-- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../../scaffold/examples/order/internal/observability/compose_stream_test.go.tmpl)
+- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. (smoke test `SyncTodos` đã bị xóa cùng ví dụ Todo)
 
 ## 3. DevOps + team app — Nghiệm thu `SyncTodos` và rollback
 

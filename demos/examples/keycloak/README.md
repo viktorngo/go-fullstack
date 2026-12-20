@@ -2,9 +2,12 @@
 
 Run this from the repository root with Docker, Go, Bash, curl, and OpenSSL.
 
-> Dormant: the Go test this script runs now lives in the Todo overlay
-> (`scaffold/examples/order/cmd/server/keycloak_e2e_test.go.tmpl`), so the
-> script exits with a message. See
+> Dormant: this demo still describes the removed Todo example and has not
+> caught up with the Order API. Its Go test (`TestKeycloakOAuth2`) was removed
+> with the Todo code, so the script exits with a message, and the realm still
+> defines `todo.*` scopes and the `todo-api` audience. The Order example uses
+> `orders.read`, `orders.write`, `inventory.read`, `inventory.write` and the
+> `order-api` audience; its README lists them. See
 > [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
 
 ```sh

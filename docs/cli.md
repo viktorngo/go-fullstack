@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng CLI của go-fullstack
 
-`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng và cấu hình chạy. Mặc định project là một khung rỗng, chưa có resource nghiệp vụ nào. Thêm `--example order` nếu muốn có resource Todo làm mã mẫu.
+`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng và cấu hình chạy. Mặc định project là một khung rỗng, chưa có resource nghiệp vụ nào. Thêm `--example order` nếu muốn có ví dụ Order (đơn hàng, tồn kho, outbox, consumer Kafka và workflow Temporal) làm mã mẫu.
 
 ## 1. Cài CLI
 
@@ -19,7 +19,7 @@ Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN
 
 Để build CLI từ mã nguồn đã clone, chạy `make cli` trong repo rồi dùng `./bin/go-fullstack`.
 
-Mã Go của CLI nằm ở `main.go` (gốc repo) và `internal/`: `internal/cli` phân tích lệnh, `internal/project` sinh và cập nhật project. Khung rỗng mà CLI sinh ra khi không có `--example` nằm trong `scaffold/base/`; file Go ở đó mang đuôi `.go.tmpl` nên chỉ được build và test trong project sinh ra. Sau khi sửa khung, chạy `make test-skeleton` để sinh một project `none` đủ component rồi chạy `go vet ./...` và `go test ./...` trong đó. Nếu thay đổi ảnh hưởng tới mã sinh tự động (`conf.proto`, injector hoặc provider set của Wire), chạy `make skeleton-generated` để sinh lại `conf.pb.go.tmpl` và `wire_gen.go.tmpl`. Mã mẫu Todo nằm riêng trong `scaffold/examples/order/` và chỉ được áp lên khi chạy với `--example order`. Nếu muốn sửa mẫu Todo, chạy `make example-order` để sinh một project Todo đầy đủ. Sửa và kiểm thử trong project đó. Chỉ chép về `scaffold/examples/order/` những file đã có sẵn trong overlay hoặc file mới chỉ dành cho Todo, đặt đúng logical path; riêng file Go cần thêm đuôi `.tmpl`. Thay đổi ở file dùng chung thì sửa thẳng trong `scaffold/base/`, không chép vào overlay. Xem [Work on the template](../README.md#work-on-the-template).
+Mã Go của CLI nằm ở `main.go` (gốc repo) và `internal/`: `internal/cli` phân tích lệnh, `internal/project` sinh và cập nhật project. Khung rỗng mà CLI sinh ra khi không có `--example` nằm trong `scaffold/base/`; file Go ở đó mang đuôi `.go.tmpl` nên chỉ được build và test trong project sinh ra. Sau khi sửa khung, chạy `make test-skeleton` để sinh một project `none` đủ component rồi chạy `go vet ./...` và `go test ./...` trong đó. Nếu thay đổi ảnh hưởng tới mã sinh tự động (`conf.proto`, injector hoặc provider set của Wire), chạy `make skeleton-generated` để sinh lại `conf.pb.go.tmpl` và `wire_gen.go.tmpl`. Mã mẫu Order nằm riêng trong `scaffold/examples/order/` và chỉ được áp lên khi chạy với `--example order`. Nếu muốn sửa mẫu Order, chạy `make example-order` để sinh một project Order đầy đủ. Sửa và kiểm thử trong project đó. Chỉ chép về `scaffold/examples/order/` những file đã có sẵn trong overlay hoặc file mới chỉ dành cho Order, đặt đúng logical path; riêng file Go cần thêm đuôi `.tmpl`. Thay đổi ở file dùng chung thì sửa thẳng trong `scaffold/base/`, không chép vào overlay. Xem [Work on the template](../README.md#work-on-the-template).
 
 ## 2. Tạo và chạy project đầu tiên
 
@@ -31,14 +31,14 @@ go-fullstack new my-service --module example.com/my-service
 
 Dùng ↑/↓ để di chuyển, Space để chọn component và Enter để xác nhận. Chọn ít nhất một component chạy được. Sau đó, dùng Docker Compose để chạy các component đã chọn.
 
-### Chọn khung rỗng hay mẫu Todo
+### Chọn khung rỗng hay mẫu Order
 
-Khi không có `--example`, CLI sinh khung rỗng: `api/` chưa có proto, `ProviderSet` của `biz`, `data` và `service` còn rỗng, REST chỉ phục vụ health probe và một tài liệu OpenAPI rỗng, `consumer` và `worker` chưa đăng ký handler hay workflow nào, còn các SPA hiển thị trang giới thiệu tĩnh. README của project giải thích layering contract và các bước thêm resource đầu tiên. `make lint-arch` và `internal/archtest` kiểm tra luật import giữa các lớp. Nếu cài Agent Harness Kit, mã Todo nằm trong `references/examples/` của harness để agent tham khảo, không được biên dịch.
+Khi không có `--example`, CLI sinh khung rỗng: `api/` chưa có proto, `ProviderSet` của `biz`, `data` và `service` còn rỗng, REST chỉ phục vụ health probe và một tài liệu OpenAPI rỗng, `consumer` và `worker` chưa đăng ký handler hay workflow nào, còn các SPA hiển thị trang giới thiệu tĩnh. README của project giải thích layering contract và các bước thêm resource đầu tiên. `make lint-arch` và `internal/archtest` kiểm tra luật import giữa các lớp. Nếu cài Agent Harness Kit, mã Order nằm trong `references/examples/order/` của harness để agent tham khảo và không được biên dịch, còn `references/pattern-map.md` chỉ ra file mẫu cần chép cho từng loại yêu cầu.
 
-Thêm `--example order` để sinh bản đầy đủ có resource mẫu (nội dung overlay hiện vẫn là mã Todo và đang được thay dần bằng Order): proto, schema Ent và migration, outbox, consumer Kafka, workflow Temporal và các SPA Todo.
+Thêm `--example order` để sinh bản đầy đủ có ví dụ Order: proto cho đơn hàng và tồn kho, schema Ent và migration, outbox, consumer Kafka, workflow Temporal `OrderFulfillment`, cronjob hủy các đơn `PENDING` quá hạn và các SPA Order.
 
 ```sh
-go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example order
+go-fullstack new order-demo --module example.com/order-demo --components rest,frontend-react --example order
 ```
 
 Cờ chỉ nhận giá trị `order` và cần ít nhất một trong các component `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. CLI ghi lựa chọn vào khóa `example` của `.boilerplate.json`, và `go-fullstack add` về sau làm theo khóa này. Khóa `example` là bắt buộc: `.boilerplate.json` thiếu khóa này, hoặc ghi giá trị đã bị bỏ như `todo`, bị từ chối và CLI liệt kê các giá trị hợp lệ (`none`, `order`).
@@ -54,7 +54,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example order`, dùng **Try it out** và **Execute** để gọi `GET /v1/todos/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
+Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example order`, dùng **Try it out** và **Execute** để gọi `GET /v1/orders/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
 
 Swagger mặc định tắt. Khi chạy production, giữ `server.http.swagger_enabled: false` trong cấu hình REST và bỏ biến `<PREFIX>_SWAGGER_ENABLED` của Compose hoặc đặt biến này thành `false`.
 

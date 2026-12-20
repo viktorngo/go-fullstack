@@ -21,14 +21,16 @@ scaffold/embed.go        Package scaffold: embeds base, examples/order and
 scaffold/base/           The project skeleton: the files `go-fullstack new`
                          renders without `--example`, at their path in a
                          generated project. Go files end in `.go.tmpl`.
-scaffold/examples/order/ Example overlay for `--example order`. Its
-                         content is still Todo while the Order example
-                         replaces it.
+scaffold/examples/order/ Example overlay for `--example order`: the Order
+                         example (orders, inventory, outbox, consumer,
+                         workflow, cronjob, SPAs).
 scaffold/agent-harness/  Agent Harness Kit sources (Claude Code, Codex).
 scripts/                 Template tools: harness_examples, example_order.
                          Never rendered into a project.
-demos/                   Dormant Todo operations demos (Kubernetes,
-                         observability, Keycloak). See README.md.
+demos/                   Dormant operations demos (Kubernetes,
+                         observability, Keycloak). They still describe the
+                         removed Todo example and have not caught up with
+                         the Order API. See README.md.
 evals/                   Agent Harness Kit evals.
 docs/                    CLI guide, specs and plans.
 ```
@@ -55,35 +57,36 @@ it builds and tests only inside a generated project.
    copies `internal/conf/conf.pb.go` and
    `cmd/server/components/*/wire_gen.go` back as `.go.tmpl`. Never edit
    those files by hand.
-4. Some base files are Todo-free copies of an overlay file (for example
+4. Some base files are example-free copies of an overlay file (for example
    `cmd/server/components/rest/wire.go`).
    `internal/project/skeleton_drift_test.go` fails
    while the two differ outside the differences its rules list, so change
    both sides together or update the rule.
 
 `TestRootTreeHasNoOrder` and `TestRootTreeHasNoTodo` scan the tracked files
-of `scaffold/base`; only `scaffold/base/compose.yaml`, the Compose template
-`renderComposeFor` rewrites, may mention todo.
+of `scaffold/base`: no base file may mention the Order domain, and only the
+files in `rootTodoExempt` (`scaffold/base/compose.yaml`, the Compose template
+`renderComposeFor` rewrites) may mention todo.
 
-### Change the Todo example (`scaffold/examples/order`)
+### Change the Order example (`scaffold/examples/order`)
 
-The Todo example is an overlay: a file there replaces or adds the
+The Order example is an overlay: a file there replaces or adds the
 `scaffold/base` file at the same logical path when the CLI runs with
 `--example order`. Go files carry a `.tmpl` suffix (`x.go.tmpl`) like the
 base. Conventions are in `scaffold/examples/order/README.md`.
 
 1. `make example-order` (or `make example-order DIR=<new dir>`) materializes
-   the full Todo project with every runtime component (`rest`, `grpc`,
+   the full Order project with every runtime component (`rest`, `grpc`,
    `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react`,
    `frontend-vue`) and the template module.
 2. Edit, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that generated project.
-3. Copy back only Todo files: a changed file that already exists in the
-   overlay, or a new Todo-only file, goes to its logical path in the overlay,
+3. Copy back only example files: a changed file that already exists in the
+   overlay, or a new Order-only file, goes to its logical path in the overlay,
    adding `.tmpl` to Go files. A change to a shared file (one that exists
    only in `scaffold/base`) is made in `scaffold/base` itself, never copied
    into the overlay: an overlay copy would shadow the base file for every
-   Todo project. If a file listed in `scripts/harness_examples.go` changed,
+   Order project. If a file listed in `scripts/harness_examples.go` changed,
    run `make harness-examples`.
 
 CI job `example-order` materializes the same project and runs vet, tests
@@ -204,8 +207,8 @@ design rather than add the import.
 
 ### Messaging & workflows
 
-- _Events_: the schema of a topic is a proto message under `api/` (todo
-  events in the overlay reuse `todo.v1.TodoEvent`), encoded as binary proto and keyed by
+- _Events_: the schema of a topic is a proto message under `api/` (order
+  events in the overlay use `order.v1.OrderEvent`), encoded as binary proto and keyed by
   resource id so one resource's events stay ordered. For a topic, that message
   is the persistent shape: the `data` publisher is the one place in `data`
   allowed to import it, and only to build the record.
@@ -274,11 +277,11 @@ CLI rewrites the module path as text and then gofmt-formats every rendered
 `.go` file (`formatGo` in `internal/project/scaffold.go`), so a generated project with any
 module (for example `example.com/...`) also gets wire's import order and
 `make generate` rewrites no `wire_gen.go`. The CI Wire drift check on the
-materialized Todo project compares bytes.
+materialized Order project compares bytes.
 
 ## Naming & error reasons
 
-- Resource: `<Resource>` (e.g., `Todo`); collection RPC:
+- Resource: `<Resource>` (e.g., `Order`); collection RPC:
   `List<Resources>`.
 - Types: repo `<Resource>Repo`, usecase `<Resource>Usecase`, service
   `<Resource>Service`. PO types live inside `internal/data/`; pick a

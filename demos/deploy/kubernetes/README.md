@@ -1,5 +1,11 @@
 # Kubernetes deployment
 
+> Dormant: this guide and its manifests still describe the removed Todo
+> example (`todo-api`, `todo-worker`, `todo.events`, the Todo schema) and have
+> not caught up with the Order API. Read them as a pattern, not as a deployment
+> of the Order example. See
+> [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
+
 The API Service exposes HTTP on 8000 and gRPC on 9000. Both Deployments
 start with two replicas and roll one extra pod at a time while keeping the
 desired number available. Kubelet probes use the separate health port 8081.
@@ -68,8 +74,7 @@ the test namespace's gRPC Ingress hostname, with an optional port (default
 The probe uses the caller's system trust store. If the route requires bearer
 authentication, supply `ROLLOUT_GRPC_BEARER_TOKEN` in the environment.
 
-> Dormant: the gRPC probe lives in the Todo overlay
-> (`scaffold/examples/order/deploy/kubernetes/rollout_grpc.go.tmpl`), so the
+> Dormant: the Todo-era gRPC probe was removed with the Todo example, so the
 > script exits with a message. See
 > [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
 
