@@ -18,10 +18,11 @@ export function formatMoney(value: string | number | undefined): string {
   return `${amount < 0n ? '-' : ''}${digits} VNĐ`;
 }
 
-/** lineAmount is quantity * unit_price, computed exactly in BigInt. */
+/** lineAmount is quantity * unit_price, computed exactly in BigInt; '' (shown as —) when either is invalid. */
 export function lineAmount(line: OrderLine): string {
   const price = toBigInt(line.unitPrice ?? '0');
-  return price === undefined ? '' : (price * BigInt(line.quantity ?? 0)).toString();
+  const quantity = toBigInt(line.quantity ?? 0);
+  return price === undefined || quantity === undefined ? '' : (price * quantity).toString();
 }
 
 /** latestOrder keeps the order with the higher version, so a slow poll cannot undo a newer reply. */
@@ -55,6 +56,31 @@ const cancelReasons: Record<string, string> = {
 export function orderSummary(order: Order): string {
   const reason = order.status === 'ORDER_STATUS_CANCELLED' && cancelReasons[order.cancelReason ?? ''];
   return reason ? `Cancelled: ${reason}` : statusLabel(order.status);
+}
+
+/** maxQuantity is the largest quantity the API accepts: quantity is an int32. */
+export const maxQuantity = 2147483647;
+
+/**
+ * checkLines finds what the API would reject in a new order before it is
+ * sent, so the form can say which line is wrong. It returns '' when the
+ * lines look valid.
+ */
+export function checkLines(lines: { sku: string; quantity: number }[]): string {
+  if (lines.length === 0) return 'Add at least one line.';
+  for (const [i, { sku, quantity }] of lines.entries()) {
+    const line = `Line ${i + 1}`;
+    if (!sku.trim()) return `${line}: enter a SKU.`;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity) {
+      return `${line}: the quantity must be a whole number from 1 to ${maxQuantity}.`;
+    }
+  }
+  return '';
+}
+
+/** emptyOrdersText is the empty-list text: a filter can hide orders that exist. */
+export function emptyOrdersText(status: OrderStatus | '' | undefined): string {
+  return status ? 'No orders match this filter.' : 'No orders yet.';
 }
 
 export function isTerminal(status: OrderStatus | undefined): boolean {
@@ -92,6 +118,7 @@ const reasons: Record<string, string> = {
   INVALID_TOKEN: 'The access token is not valid. Sign in again.',
   CALLER_REQUIRED: 'The API requires sign-in, and this page sends no access token.',
   INSUFFICIENT_SCOPE: 'Your access token does not allow this action.',
+  CODEC: 'The API could not read the request. Check that every quantity is a whole number.',
 };
 
 type ApiError = { code?: number; reason?: string; message?: string };
@@ -148,6 +175,33 @@ export function watchOrder(
   return () => {
     stopped = true;
     clearTimeout(timer);
+  };
+}
+
+/** PageEvents is the part of window that keepWatching listens on. */
+export type PageEvents = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
+
+/**
+ * keepWatching runs start (for example a watchOrder call) while the page is
+ * shown. It stops on pagehide and starts again when the browser restores the
+ * page from the back/forward cache, so a restored page polls again instead of
+ * showing a stale status. The returned function stops it for good.
+ */
+export function keepWatching(page: PageEvents, start: () => () => void): () => void {
+  let stop: (() => void) | undefined = start();
+  const hide = () => {
+    stop?.();
+    stop = undefined;
+  };
+  const show = (event: Event) => {
+    if ('persisted' in event && event.persisted && !stop) stop = start();
+  };
+  page.addEventListener('pagehide', hide);
+  page.addEventListener('pageshow', show);
+  return () => {
+    hide();
+    page.removeEventListener('pagehide', hide);
+    page.removeEventListener('pageshow', show);
   };
 }
 

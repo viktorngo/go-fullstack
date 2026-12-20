@@ -49,6 +49,11 @@ describe('int64 strings', () => {
     assert.equal(view.lineAmount({ sku: 'A', quantity: 3, unitPrice: '150000' }), '450000');
     assert.equal(view.lineAmount({ sku: 'A', quantity: 2, unitPrice: '9007199254740993' }), '18014398509481986');
     assert.equal(view.lineAmount({ sku: 'A', quantity: 2 }), '0');
+    // An invalid quantity or price shows — instead of throwing while rendering.
+    assert.equal(view.lineAmount({ sku: 'A', quantity: 1.5, unitPrice: '100' }), '');
+    assert.equal(view.lineAmount({ sku: 'A', quantity: Number.NaN, unitPrice: '100' }), '');
+    assert.equal(view.lineAmount({ sku: 'A', quantity: 2, unitPrice: '1e3' }), '');
+    assert.equal(view.formatMoney(view.lineAmount({ sku: 'A', quantity: 1.5, unitPrice: '100' })), '—');
   });
 
   test('the higher version wins, compared as integers', () => {
@@ -94,6 +99,21 @@ describe('status rules', () => {
     assert.equal(view.orderSummary({ status: 'ORDER_STATUS_CANCELLED' }), 'Cancelled');
   });
 
+  test('the new-order form rejects lines the API would reject', () => {
+    assert.equal(view.checkLines([{ sku: 'SHIRT', quantity: 1 }, { sku: 'SOCKS', quantity: 2147483647 }]), '');
+    assert.equal(view.checkLines([]), 'Add at least one line.');
+    assert.equal(view.checkLines([{ sku: ' ', quantity: 1 }]), 'Line 1: enter a SKU.');
+    for (const quantity of [0, -1, 1.5, Number.NaN, 2147483648]) {
+      assert.match(view.checkLines([{ sku: 'SHIRT', quantity: 1 }, { sku: 'SOCKS', quantity }]), /^Line 2: the quantity must be a whole number from 1 to 2147483647\.$/, String(quantity));
+    }
+  });
+
+  test('the empty orders text depends on the filter', () => {
+    assert.equal(view.emptyOrdersText(''), 'No orders yet.');
+    assert.equal(view.emptyOrdersText(undefined), 'No orders yet.');
+    assert.equal(view.emptyOrdersText('ORDER_STATUS_PAID'), 'No orders match this filter.');
+  });
+
   test('routes', () => {
     assert.deepEqual(view.parseRoute('/'), { page: 'orders' });
     assert.deepEqual(view.parseRoute('/orders/0193a1b2-c3d4'), { page: 'order', id: '0193a1b2-c3d4' });
@@ -114,6 +134,7 @@ describe('API errors', () => {
     assert.match(message('ORDER_VERSION_CONFLICT', 409), /Try again/);
     assert.match(message('TOKEN_REQUIRED', 401), /requires sign-in/);
     assert.match(message('INSUFFICIENT_SCOPE', 403), /does not allow/);
+    assert.match(message('CODEC'), /could not read the request/);
     assert.equal(message('SOMETHING_NEW', 500), 'The API refused the request (500 SOMETHING_NEW).');
     assert.match(view.errorMessage(new TypeError('fetch failed')), /Could not reach the REST API/);
     assert.match(view.errorMessage('Bad Gateway'), /Could not reach the REST API/);
@@ -254,5 +275,68 @@ describe('polling', () => {
     assert.equal(errors.length, 2);
     assert.match(errors[1], /does not exist/);
     assert.equal(orders.calls(), 3);
+  });
+});
+
+describe('back/forward cache', () => {
+  const pageshow = (persisted) => Object.assign(new Event('pageshow'), { persisted });
+
+  test('keepWatching stops on pagehide and starts again on a restored page', () => {
+    const page = new EventTarget();
+    const runs = [];
+    const stop = view.keepWatching(page, () => {
+      const run = { stopped: 0 };
+      runs.push(run);
+      return () => { run.stopped++; };
+    });
+    assert.equal(runs.length, 1);
+    page.dispatchEvent(new Event('pagehide'));
+    assert.deepEqual(runs.map(({ stopped }) => stopped), [1]);
+    page.dispatchEvent(pageshow(false));
+    assert.equal(runs.length, 1, 'a fresh load is not a restore');
+    page.dispatchEvent(pageshow(true));
+    assert.equal(runs.length, 2);
+    page.dispatchEvent(pageshow(true));
+    assert.equal(runs.length, 2, 'a running watch is not started twice');
+    stop();
+    assert.deepEqual(runs.map(({ stopped }) => stopped), [1, 1]);
+    page.dispatchEvent(pageshow(true));
+    page.dispatchEvent(new Event('pagehide'));
+    assert.equal(runs.length, 2, 'stop removes the listeners');
+    assert.deepEqual(runs.map(({ stopped }) => stopped), [1, 1]);
+  });
+
+  test('a restored order page polls again and shows the new status', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+    const page = new EventTarget();
+    let status = 'ORDER_STATUS_PENDING';
+    let calls = 0;
+    const seen = [];
+    const get = async () => {
+      calls++;
+      return { id: 'o1', status };
+    };
+    const stop = view.keepWatching(page, () => view.watchOrder(get, (order) => seen.push(order.status), assert.fail, 2000));
+    await flush();
+    assert.equal(calls, 1);
+    // The user leaves the page: no polling while it sits in the cache.
+    page.dispatchEvent(new Event('pagehide'));
+    status = 'ORDER_STATUS_RESERVED';
+    t.mock.timers.tick(10000);
+    await flush();
+    assert.equal(calls, 1);
+    // Back restores the page: it polls at once and keeps polling.
+    page.dispatchEvent(pageshow(true));
+    await flush();
+    assert.deepEqual(seen, ['ORDER_STATUS_PENDING', 'ORDER_STATUS_RESERVED']);
+    status = 'ORDER_STATUS_CANCELLED';
+    t.mock.timers.tick(2000);
+    await flush();
+    t.mock.timers.tick(10000);
+    await flush();
+    assert.deepEqual(seen, ['ORDER_STATUS_PENDING', 'ORDER_STATUS_RESERVED', 'ORDER_STATUS_CANCELLED']);
+    assert.equal(calls, 3);
+    stop();
   });
 });

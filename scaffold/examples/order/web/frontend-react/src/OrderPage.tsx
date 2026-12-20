@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { cancelOrder, getOrder, payOrder, type Order } from '../../orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, shortId, watchOrder,
 } from '../../order-view.js';
 
 export function OrderPage({ id }: { id: string }) {
@@ -11,15 +11,15 @@ export function OrderPage({ id }: { id: string }) {
   const [alert, setAlert] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Poll until the order is final; the cleanup stops polling on unmount.
-  useEffect(() => watchOrder(
+  // Poll while the page is shown until the order is final; the cleanup stops polling on unmount.
+  useEffect(() => keepWatching(window, () => watchOrder(
     () => getOrder(id),
     (next) => {
       setOrder((current) => latestOrder(current, next));
       setStatus('');
     },
     (error) => setStatus(`Could not load the order. ${errorMessage(error)}`),
-  ), [id]);
+  )), [id]);
 
   async function act(action: (id: string) => Promise<Order>) {
     if (busy) return;
@@ -44,7 +44,7 @@ export function OrderPage({ id }: { id: string }) {
       <p role="alert" className="error">{alert}</p>
       {order && (
         <>
-          <p>Status: <strong className={order.status === 'ORDER_STATUS_CANCELLED' ? 'cancelled' : ''}>{orderSummary(order)}</strong></p>
+          <p aria-live="polite" aria-atomic="true">Status: <strong className={order.status === 'ORDER_STATUS_CANCELLED' ? 'cancelled' : ''}>{orderSummary(order)}</strong></p>
           <ol className="lifecycle" aria-label="Order progress">
             {lifecycle(order.status).map(({ label, state }) => (
               <li key={label} className={state === 'done' ? 'done' : undefined} aria-current={state === 'current' ? 'step' : undefined}>{label}</li>

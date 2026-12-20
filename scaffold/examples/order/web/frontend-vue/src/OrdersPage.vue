@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue';
 import { createOrder, listInventory, listOrders, type InventoryItem, type Order, type OrderStatus } from '../../orders.js';
 import { readPage } from '../../list-page.js';
-import { errorMessage, formatMoney, formatTime, orderPath, orderSummary, shortId, statuses } from '../../order-view.js';
+import {
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+} from '../../order-view.js';
 
 const orders = ref<Order[]>([]);
 const ordersToken = ref<string>();
@@ -31,7 +33,7 @@ async function loadOrders(pageToken?: string) {
     if (request !== ordersRequest) return;
     orders.value = pageToken ? [...orders.value, ...page.items] : page.items;
     ordersToken.value = page.nextPageToken;
-    ordersStatus.value = orders.value.length ? '' : 'No orders yet.';
+    ordersStatus.value = orders.value.length ? '' : emptyOrdersText(status);
   } catch (error) {
     if (request === ordersRequest) ordersStatus.value = `Could not load orders. ${errorMessage(error)}`;
   } finally {
@@ -68,10 +70,13 @@ function removeLine(key: number) {
 
 async function submit() {
   if (placing.value) return;
+  const order = lines.value.map(({ sku, quantity }) => ({ sku: sku.trim(), quantity: Number(quantity) }));
+  const problem = checkLines(order);
+  formError.value = problem;
+  if (problem) return;
   placing.value = true;
-  formError.value = '';
   try {
-    const created = await createOrder(lines.value.map(({ sku, quantity }) => ({ sku: sku.trim(), quantity: Number(quantity) })));
+    const created = await createOrder(order);
     location.assign(orderPath(created.id ?? ''));
   } catch (error) {
     formError.value = `Could not place the order. ${errorMessage(error)}`;
@@ -88,7 +93,7 @@ async function submit() {
       <form @submit.prevent="submit">
         <div v-for="(line, i) in lines" :key="line.key" class="field">
           <label>SKU <input v-model="line.sku" name="sku" list="skus" required autocomplete="off"></label>
-          <label>Quantity <input v-model.number="line.quantity" name="quantity" type="number" min="1" step="1" required></label>
+          <label>Quantity <input v-model.number="line.quantity" name="quantity" type="number" min="1" :max="maxQuantity" step="1" required></label>
           <button type="button" class="secondary" :aria-label="`Remove line ${i + 1}`" :disabled="lines.length === 1" @click="removeLine(line.key)">Remove</button>
         </div>
         <datalist id="skus">

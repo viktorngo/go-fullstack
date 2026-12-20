@@ -1,11 +1,11 @@
 import { cancelOrder, getOrder, payOrder, type Order } from '../../orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, shortId, watchOrder,
 } from '../../order-view.js';
 import { cell } from './cell.js';
 
-/** renderOrder shows one order and polls it until it is final; it returns the stop function. */
+/** renderOrder shows one order and polls it while the page is shown until it is final; it returns the stop function. */
 export function renderOrder(app: HTMLElement, id: string): () => void {
   app.innerHTML = `
   <main>
@@ -14,7 +14,7 @@ export function renderOrder(app: HTMLElement, id: string): () => void {
     <p role="status" id="detail-status">Loading order…</p>
     <p role="alert" class="error" id="detail-error"></p>
     <div id="detail" hidden>
-      <p>Status: <strong id="summary"></strong></p>
+      <p aria-live="polite" aria-atomic="true">Status: <strong id="summary"></strong></p>
       <ol class="lifecycle" aria-label="Order progress"></ol>
       <table>
         <thead><tr><th scope="col">SKU</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Unit price</th><th scope="col" class="num">Amount</th></tr></thead>
@@ -44,7 +44,9 @@ export function renderOrder(app: HTMLElement, id: string): () => void {
   function show(next: Order) {
     order = latestOrder(order, next);
     detail.hidden = false;
-    summary.textContent = orderSummary(order);
+    // Rewriting the same text would make screen readers announce it on every poll.
+    const text = orderSummary(order);
+    if (summary.textContent !== text) summary.textContent = text;
     summary.className = order.status === 'ORDER_STATUS_CANCELLED' ? 'cancelled' : '';
     steps.replaceChildren(...lifecycle(order.status).map(({ label, state }) => {
       const step = document.createElement('li');
@@ -84,7 +86,7 @@ export function renderOrder(app: HTMLElement, id: string): () => void {
   pay.addEventListener('click', () => void act(payOrder));
   cancel.addEventListener('click', () => void act(cancelOrder));
 
-  return watchOrder(() => getOrder(id), show, (error) => {
+  return keepWatching(window, () => watchOrder(() => getOrder(id), show, (error) => {
     status.textContent = `Could not load the order. ${errorMessage(error)}`;
-  });
+  }));
 }

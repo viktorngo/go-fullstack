@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref } from 'vue';
 import { cancelOrder, getOrder, payOrder, type Order } from '../../orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, shortId, watchOrder,
 } from '../../order-view.js';
 
 const props = defineProps<{ id: string }>();
@@ -12,15 +12,15 @@ const status = ref('Loading order…');
 const alert = ref('');
 const busy = ref(false);
 
-// Poll until the order is final; stop polling on unmount.
-const stop = watchOrder(
+// Poll while the page is shown until the order is final; stop polling on unmount.
+const stop = keepWatching(window, () => watchOrder(
   () => getOrder(props.id),
   (next) => {
     order.value = latestOrder(order.value, next);
     status.value = '';
   },
   (error) => { status.value = `Could not load the order. ${errorMessage(error)}`; },
-);
+));
 onUnmounted(stop);
 
 const progress = computed(() => order.value && (isTerminal(order.value.status) ? 'This is the final status.' : 'Checking for updates every few seconds…'));
@@ -46,7 +46,7 @@ async function act(action: (id: string) => Promise<Order>) {
     <p role="status">{{ status || progress }}</p>
     <p role="alert" class="error">{{ alert }}</p>
     <template v-if="order">
-      <p>Status: <strong :class="{ cancelled: order.status === 'ORDER_STATUS_CANCELLED' }">{{ orderSummary(order) }}</strong></p>
+      <p aria-live="polite" aria-atomic="true">Status: <strong :class="{ cancelled: order.status === 'ORDER_STATUS_CANCELLED' }">{{ orderSummary(order) }}</strong></p>
       <ol class="lifecycle" aria-label="Order progress">
         <li v-for="step in lifecycle(order.status)" :key="step.label" :class="{ done: step.state === 'done' }" :aria-current="step.state === 'current' ? 'step' : undefined">{{ step.label }}</li>
       </ol>

@@ -3,7 +3,9 @@ import {
   createOrder, listInventory, listOrders, type InventoryItem, type Order, type OrderStatus,
 } from '../../orders.js';
 import { readPage } from '../../list-page.js';
-import { errorMessage, formatMoney, formatTime, orderPath, orderSummary, shortId, statuses } from '../../order-view.js';
+import {
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+} from '../../order-view.js';
 
 type Line = { key: number; sku: string; quantity: string };
 
@@ -34,7 +36,7 @@ export function OrdersPage() {
       if (request !== ordersRequest.current) return;
       setOrders((current) => pageToken ? [...current, ...page.items] : page.items);
       setOrdersToken(page.nextPageToken);
-      setOrdersStatus(pageToken || page.items.length ? '' : 'No orders yet.');
+      setOrdersStatus(pageToken || page.items.length ? '' : emptyOrdersText(status));
     } catch (error) {
       if (request === ordersRequest.current) setOrdersStatus(`Could not load orders. ${errorMessage(error)}`);
     } finally {
@@ -73,10 +75,13 @@ export function OrdersPage() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (placing) return;
+    const order = lines.map(({ sku, quantity }) => ({ sku: sku.trim(), quantity: Number(quantity) }));
+    const problem = checkLines(order);
+    setFormError(problem);
+    if (problem) return;
     setPlacing(true);
-    setFormError('');
     try {
-      const created = await createOrder(lines.map(({ sku, quantity }) => ({ sku: sku.trim(), quantity: Number(quantity) })));
+      const created = await createOrder(order);
       location.assign(orderPath(created.id ?? ''));
     } catch (error) {
       setFormError(`Could not place the order. ${errorMessage(error)}`);
@@ -94,7 +99,7 @@ export function OrdersPage() {
             <div className="field" key={line.key}>
               <label>SKU <input name="sku" list="skus" required autoComplete="off" value={line.sku}
                 onChange={(event) => updateLine(line.key, { sku: event.target.value })} /></label>
-              <label>Quantity <input name="quantity" type="number" min={1} step={1} required value={line.quantity}
+              <label>Quantity <input name="quantity" type="number" min={1} max={maxQuantity} step={1} required value={line.quantity}
                 onChange={(event) => updateLine(line.key, { quantity: event.target.value })} /></label>
               <button type="button" className="secondary" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
                 onClick={() => setLines((current) => current.filter(({ key }) => key !== line.key))}>Remove</button>

@@ -1,6 +1,8 @@
 import { createOrder, listInventory, listOrders, type InventoryItem, type OrderStatus } from '../../orders.js';
 import { readPage } from '../../list-page.js';
-import { errorMessage, formatMoney, formatTime, orderPath, orderSummary, shortId, statuses } from '../../order-view.js';
+import {
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+} from '../../order-view.js';
 import { cell } from './cell.js';
 
 export function renderOrders(app: HTMLElement) {
@@ -60,22 +62,29 @@ export function renderOrders(app: HTMLElement) {
   let ordersToken: string | undefined;
   let itemsToken: string | undefined;
   let ordersRequest = 0;
-  let lineCount = 0;
+
+  // Number the Remove buttons by position and keep the last line.
+  function updateRemoveButtons() {
+    const buttons = [...lines.querySelectorAll<HTMLButtonElement>('button')];
+    buttons.forEach((button, i) => {
+      button.setAttribute('aria-label', `Remove line ${i + 1}`);
+      button.disabled = buttons.length === 1;
+    });
+  }
 
   function addLine() {
-    lineCount++;
     const row = document.createElement('div');
     row.className = 'field';
     row.innerHTML = `
       <label>SKU <input name="sku" list="skus" required autocomplete="off"></label>
-      <label>Quantity <input name="quantity" type="number" min="1" step="1" value="1" required></label>
+      <label>Quantity <input name="quantity" type="number" min="1" max="${maxQuantity}" step="1" value="1" required></label>
       <button type="button" class="secondary">Remove</button>`;
-    const remove = row.querySelector('button')!;
-    remove.setAttribute('aria-label', `Remove line ${lineCount}`);
-    remove.addEventListener('click', () => {
+    row.querySelector('button')!.addEventListener('click', () => {
       if (lines.children.length > 1) row.remove();
+      updateRemoveButtons();
     });
     lines.append(row);
+    updateRemoveButtons();
   }
 
   async function loadOrders(pageToken?: string) {
@@ -102,7 +111,7 @@ export function renderOrders(app: HTMLElement) {
       ordersToken = page.nextPageToken;
       moreOrders.hidden = !ordersToken;
       ordersTable.hidden = body.children.length === 0;
-      ordersStatus.textContent = body.children.length ? '' : 'No orders yet.';
+      ordersStatus.textContent = body.children.length ? '' : emptyOrdersText(status);
     } catch (error) {
       if (request === ordersRequest) ordersStatus.textContent = `Could not load orders. ${errorMessage(error)}`;
     } finally {
@@ -154,8 +163,10 @@ export function renderOrders(app: HTMLElement) {
       sku: row.querySelector<HTMLInputElement>('[name="sku"]')!.value.trim(),
       quantity: Number(row.querySelector<HTMLInputElement>('[name="quantity"]')!.value),
     }));
+    const problem = checkLines(order);
+    formError.textContent = problem;
+    if (problem) return;
     place.disabled = true;
-    formError.textContent = '';
     try {
       const created = await createOrder(order);
       location.assign(orderPath(created.id ?? ''));

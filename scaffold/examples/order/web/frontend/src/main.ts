@@ -6,8 +6,7 @@ import '../../order.css';
 const app = document.querySelector<HTMLElement>('#app')!;
 const route = parseRoute(location.pathname);
 if (route.page === 'order') {
-  const stop = renderOrder(app, route.id);
-  addEventListener('pagehide', stop);
+  renderOrder(app, route.id);
 } else {
   renderOrders(app);
 }
