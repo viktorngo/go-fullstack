@@ -113,12 +113,12 @@ type InventoryRepo interface {
 	// CreateReservation inserts a reservation.
 	CreateReservation(context.Context, *StockReservation) error
 	// ReleaseReservation sets ReleasedAt on the reservation of
-	// (OrderID, SKU); Release and Consume both use it.
+	// (OrderID, SKU); Release and consume both use it.
 	ReleaseReservation(context.Context, *StockReservation) error
 }
 
-// InventoryUsecase is an Inventory usecase. Reserve, Release and Consume
-// are the only places that change Reserved.
+// InventoryUsecase is an Inventory usecase. Reserve, Release and consume
+// (called by OrderUsecase.Fulfill) are the only places that change Reserved.
 type InventoryUsecase struct {
 	repo InventoryRepo
 	tx   Transaction
@@ -249,14 +249,16 @@ func (uc *InventoryUsecase) Release(ctx context.Context, orderID uuid.UUID) erro
 	})
 }
 
-// Consume takes the stock of every line out of the inventory when the order
-// is fulfilled: on hand and reserved both drop by the line quantity, and the
-// order's reservations are marked released so a later Release returns
-// nothing. It runs in one transaction and returns ErrOrderOutOfStock, with
-// nothing consumed, when a line would make on hand or reserved negative. It
-// is not idempotent on its own: OrderUsecase.Fulfill calls it once, in the
-// transaction that moves the order to FULFILLED.
-func (uc *InventoryUsecase) Consume(ctx context.Context, orderID uuid.UUID, lines []OrderLine) error {
+// consume takes the stock held for an order out of the inventory when the
+// order is fulfilled. Each line must have exactly one unreleased reservation
+// of the order with the same quantity; consume subtracts that reservation's
+// quantity from on hand and reserved and marks the reservation released, so
+// a later Release returns nothing. A missing or mismatched reservation, or a
+// count that would go negative, returns ErrOrderOutOfStock and nothing is
+// consumed: stock held by other orders is never touched. It runs in one
+// transaction and is not idempotent on its own; OrderUsecase.Fulfill calls it
+// once, in the transaction that moves the order to FULFILLED.
+func (uc *InventoryUsecase) consume(ctx context.Context, orderID uuid.UUID, lines []OrderLine) error {
 	if orderID == uuid.Nil || len(lines) == 0 {
 		return ErrInventoryInvalidArgument
 	}
@@ -268,25 +270,27 @@ func (uc *InventoryUsecase) Consume(ctx context.Context, orderID uuid.UUID, line
 			return err
 		}
 		for _, line := range lines {
+			held := slices.DeleteFunc(slices.Clone(reservations), func(r *StockReservation) bool {
+				return r.SKU != line.SKU || r.ReleasedAt != nil
+			})
+			if len(held) != 1 || held[0].Quantity != line.Quantity {
+				return ErrOrderOutOfStock
+			}
+			reservation := held[0]
 			item, err := uc.repo.FindItem(ctx, line.SKU)
 			if err != nil {
 				return err
 			}
-			if err := item.Consume(line.Quantity); err != nil {
+			if err := item.Consume(reservation.Quantity); err != nil {
 				return err
 			}
 			if _, err := uc.repo.UpdateItem(ctx, item); err != nil {
 				return err
 			}
-			for _, reservation := range reservations {
-				if reservation.SKU != line.SKU || reservation.ReleasedAt != nil {
-					continue
-				}
-				consumedAt := uc.now()
-				reservation.ReleasedAt = &consumedAt
-				if err := uc.repo.ReleaseReservation(ctx, reservation); err != nil {
-					return err
-				}
+			consumedAt := uc.now()
+			reservation.ReleasedAt = &consumedAt
+			if err := uc.repo.ReleaseReservation(ctx, reservation); err != nil {
+				return err
 			}
 		}
 		return nil

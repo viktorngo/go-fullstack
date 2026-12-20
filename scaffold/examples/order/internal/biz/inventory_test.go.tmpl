@@ -66,21 +66,50 @@ func TestInventoryConsumeIsAllOrNothing(t *testing.T) {
 	if err := uc.Reserve(t.Context(), order, []OrderLine{{SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	// "shirt" asks for more than it reserved: nothing is consumed.
-	err := uc.Consume(t.Context(), order, []OrderLine{{SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 2}})
+	// "shirt" asks for more than its reservation holds: nothing is consumed.
+	err := uc.consume(t.Context(), order, []OrderLine{{SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 2}})
 	if !errors.Is(err, ErrOrderOutOfStock) {
 		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
 	}
-	if store.items["hat"].OnHand != 5 || store.items["hat"].Reserved != 1 {
+	if store.items["hat"].OnHand != 5 || store.items["hat"].Reserved != 1 || store.items["shirt"].Reserved != 1 {
 		t.Fatalf("partial consumption left behind: %+v", store.items)
 	}
 	for _, r := range store.reservations {
 		if r.ReleasedAt != nil {
-			t.Fatalf("reservation %+v marked released by a failed Consume", r)
+			t.Fatalf("reservation %+v marked released by a failed consume", r)
 		}
 	}
-	if err := uc.Consume(t.Context(), uuid.Nil, []OrderLine{{SKU: "hat", Quantity: 1}}); !errors.Is(err, ErrInventoryInvalidArgument) {
-		t.Fatalf("Consume(nil order) = %v", err)
+	if err := uc.consume(t.Context(), uuid.Nil, []OrderLine{{SKU: "hat", Quantity: 1}}); !errors.Is(err, ErrInventoryInvalidArgument) {
+		t.Fatalf("consume(nil order) = %v", err)
+	}
+}
+
+// TestInventoryConsumeNeedsOwnReservation: another order's hold, or this
+// order's released one, never satisfies consume.
+func TestInventoryConsumeNeedsOwnReservation(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10})
+	uc := NewInventoryUsecase(store, store)
+	lines := []OrderLine{{SKU: "shirt", Quantity: 2}}
+	other, order := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	if err := uc.Reserve(t.Context(), other, lines); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.consume(t.Context(), order, lines); !errors.Is(err, ErrOrderOutOfStock) || store.items["shirt"].Reserved != 2 || store.items["shirt"].OnHand != 10 {
+		t.Fatalf("consume without a reservation = %v, item %+v", err, store.items["shirt"])
+	}
+	// Release then consume: the released reservation holds nothing.
+	if err := uc.Reserve(t.Context(), order, lines); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.Release(t.Context(), order); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.consume(t.Context(), order, lines); !errors.Is(err, ErrOrderOutOfStock) || store.items["shirt"].Reserved != 2 || store.items["shirt"].OnHand != 10 {
+		t.Fatalf("consume after Release = %v, item %+v", err, store.items["shirt"])
+	}
+	// The other order's own reservation is consumed exactly.
+	if err := uc.consume(t.Context(), other, lines); err != nil || store.items["shirt"].Reserved != 0 || store.items["shirt"].OnHand != 8 {
+		t.Fatalf("consume(other) = %v, item %+v", err, store.items["shirt"])
 	}
 }
 

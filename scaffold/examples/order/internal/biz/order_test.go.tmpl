@@ -62,7 +62,18 @@ func (s *memStore) FindByID(_ context.Context, id uuid.UUID) (*Order, error) {
 	return copyOrder(o), nil
 }
 
-func (s *memStore) ListOrders(_ context.Context, customerID string, _ ...ListOption) ([]*Order, error) {
+func (s *memStore) ListAllOrders(ctx context.Context, opts ...ListOption) ([]*Order, error) {
+	return s.listOrders("", opts...)
+}
+
+func (s *memStore) ListOrders(_ context.Context, customerID string, opts ...ListOption) ([]*Order, error) {
+	if customerID == "" {
+		panic("ListOrders called with an empty customer")
+	}
+	return s.listOrders(customerID, opts...)
+}
+
+func (s *memStore) listOrders(customerID string, _ ...ListOption) ([]*Order, error) {
 	var out []*Order
 	for _, o := range s.orders {
 		if customerID == "" || o.CustomerID == customerID {
@@ -444,17 +455,103 @@ func TestOrderFulfillConsumesStock(t *testing.T) {
 	}
 }
 
+// TestOrderFulfillShortStockRollsBack: the order reserved "hat" but holds no
+// reservation for "shirt", so Fulfill fails and nothing changes.
 func TestOrderFulfillShortStockRollsBack(t *testing.T) {
-	// "shirt" holds no reservation, so consuming it would make reserved
-	// negative.
-	store := newMemStore(InventoryItem{SKU: "hat", OnHand: 3, Reserved: 1}, InventoryItem{SKU: "shirt", OnHand: 10})
+	store := newMemStore(InventoryItem{SKU: "hat", OnHand: 3}, InventoryItem{SKU: "shirt", OnHand: 10})
 	uc, _ := newOrderUsecase(store)
-	paid := store.putOrder(OrderStatusPaid, time.Now(), OrderLine{SKU: "hat", Quantity: 1}, OrderLine{SKU: "shirt", Quantity: 2})
+	hat, shirt := OrderLine{SKU: "hat", Quantity: 1}, OrderLine{SKU: "shirt", Quantity: 2}
+	paid := store.putOrder(OrderStatusPaid, time.Now(), hat, shirt)
+	if err := uc.stock.Reserve(t.Context(), paid, []OrderLine{hat}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := uc.Fulfill(t.Context(), paid); !errors.Is(err, ErrOrderOutOfStock) {
 		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
 	}
-	if store.orders[paid].Status != OrderStatusPaid || store.items["hat"].OnHand != 3 || store.items["hat"].Reserved != 1 || len(store.events) != 0 {
+	if store.orders[paid].Status != OrderStatusPaid || store.items["hat"].OnHand != 3 || store.items["hat"].Reserved != 1 || store.items["shirt"].OnHand != 10 || len(store.events) != 0 {
 		t.Fatalf("failed Fulfill left a change: %v %+v %d events", store.orders[paid].Status, store.items, len(store.events))
+	}
+	if store.reservations[0].ReleasedAt != nil {
+		t.Fatal("failed Fulfill marked the hat reservation released")
+	}
+}
+
+// TestOrderFulfillNeverTakesAnotherOrdersHold: the global reserved count
+// covers this order's lines only because another order holds them; Fulfill
+// must fail instead of eating that hold.
+func TestOrderFulfillNeverTakesAnotherOrdersHold(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10})
+	uc, _ := newOrderUsecase(store)
+	line := OrderLine{SKU: "shirt", Quantity: 2}
+	other := store.putOrder(OrderStatusReserved, time.Now(), line)
+	if err := uc.stock.Reserve(t.Context(), other, []OrderLine{line}); err != nil {
+		t.Fatal(err)
+	}
+	paid := store.putOrder(OrderStatusPaid, time.Now(), line)
+	if _, err := uc.Fulfill(t.Context(), paid); !errors.Is(err, ErrOrderOutOfStock) {
+		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
+	}
+	if item := store.items["shirt"]; item.OnHand != 10 || item.Reserved != 2 || store.orders[paid].Status != OrderStatusPaid {
+		t.Fatalf("Fulfill took another order's hold: %+v, status %v", item, store.orders[paid].Status)
+	}
+}
+
+// TestOrderFulfillAfterReleaseFails: the payment-timeout path released the
+// order's stock before Pay won the race; Fulfill must not consume another
+// order's hold in its place.
+func TestOrderFulfillAfterReleaseFails(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10})
+	uc, _ := newOrderUsecase(store)
+	line := OrderLine{SKU: "shirt", Quantity: 2}
+	paid := store.putOrder(OrderStatusPaid, time.Now(), line)
+	other := store.putOrder(OrderStatusReserved, time.Now(), line)
+	for _, id := range []uuid.UUID{paid, other} {
+		if err := uc.stock.Reserve(t.Context(), id, []OrderLine{line}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := uc.stock.Release(t.Context(), paid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Fulfill(t.Context(), paid); !errors.Is(err, ErrOrderOutOfStock) {
+		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
+	}
+	if item := store.items["shirt"]; item.OnHand != 10 || item.Reserved != 2 {
+		t.Fatalf("Fulfill after Release changed stock: %+v", item)
+	}
+}
+
+// conflictingItems makes every inventory item update lose an optimistic-lock
+// race.
+type conflictingItems struct{ *memStore }
+
+func (conflictingItems) UpdateItem(context.Context, *InventoryItem) (*InventoryItem, error) {
+	return nil, ErrOrderVersionConflict
+}
+
+// TestOrderInventoryVersionConflictRollsBack: a concurrent change of an item
+// fails Reserve and Fulfill whole: no status change, reservation or event.
+func TestOrderInventoryVersionConflictRollsBack(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10})
+	line := OrderLine{SKU: "shirt", Quantity: 2}
+	pending := store.putOrder(OrderStatusPending, time.Now(), line)
+	paid := store.putOrder(OrderStatusPaid, time.Now(), line)
+	if err := NewInventoryUsecase(store, store).Reserve(t.Context(), paid, []OrderLine{line}); err != nil {
+		t.Fatal(err)
+	}
+	uc := NewOrderUsecase(store, NewInventoryUsecase(conflictingItems{store}, store), store, store, &fakeSignaler{})
+
+	if _, err := uc.Reserve(t.Context(), pending); !errors.Is(err, ErrOrderVersionConflict) {
+		t.Fatalf("Reserve = %v, want ErrOrderVersionConflict", err)
+	}
+	if _, err := uc.Fulfill(t.Context(), paid); !errors.Is(err, ErrOrderVersionConflict) {
+		t.Fatalf("Fulfill = %v, want ErrOrderVersionConflict", err)
+	}
+	if store.orders[pending].Status != OrderStatusPending || store.orders[paid].Status != OrderStatusPaid || len(store.events) != 0 {
+		t.Fatalf("conflict left a change: %v %v, %d events", store.orders[pending].Status, store.orders[paid].Status, len(store.events))
+	}
+	if len(store.reservations) != 1 || store.reservations[0].ReleasedAt != nil || store.items["shirt"].Reserved != 2 || store.items["shirt"].OnHand != 10 {
+		t.Fatalf("conflict left stock changes: %+v %+v", store.items, store.reservations)
 	}
 }
 
@@ -572,11 +669,25 @@ func TestOrderGetAndList(t *testing.T) {
 		t.Fatalf("Get(missing) = %v", err)
 	}
 	store.putOrder(OrderStatusPending, time.Now())
-	if orders, err := uc.List(t.Context(), "bob"); err != nil || len(orders) != 0 {
-		t.Fatalf("List(bob) = %v, %v", orders, err)
+	bobs := store.putOrder(OrderStatusPending, time.Now())
+	o := store.orders[bobs]
+	o.CustomerID = "bob"
+	store.orders[bobs] = o
+	if orders, err := uc.List(t.Context(), "carol"); err != nil || len(orders) != 0 {
+		t.Fatalf("List(carol) = %v, %v", orders, err)
 	}
-	if orders, err := uc.List(t.Context(), "alice"); err != nil || len(orders) != 1 {
+	if orders, err := uc.List(t.Context(), "alice"); err != nil || len(orders) != 1 || orders[0].CustomerID != "alice" {
 		t.Fatalf("List(alice) = %v, %v", orders, err)
+	}
+	// An empty customer (no token subject) is rejected, never "everyone".
+	for _, customer := range []string{"", " "} {
+		if _, err := uc.List(t.Context(), customer); !errors.Is(err, ErrOrderInvalidArgument) || errors.Reason(err) != ReasonInvalidArgument {
+			t.Fatalf("List(%q) = %v, want ErrOrderInvalidArgument", customer, err)
+		}
+	}
+	// The admin path is explicit.
+	if orders, err := uc.ListAll(t.Context()); err != nil || len(orders) != 2 {
+		t.Fatalf("ListAll = %v, %v", orders, err)
 	}
 }
 

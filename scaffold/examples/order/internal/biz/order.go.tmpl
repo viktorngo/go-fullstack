@@ -157,9 +157,11 @@ type Transaction interface {
 type OrderRepo interface {
 	// FindByID returns the order with its lines, or ErrOrderNotFound.
 	FindByID(context.Context, uuid.UUID) (*Order, error)
-	// ListOrders lists orders. A non-empty customerID keeps only that
-	// customer's orders; an empty one lists every customer's.
+	// ListOrders lists the orders of one customer. customerID is never
+	// empty.
 	ListOrders(ctx context.Context, customerID string, opts ...ListOption) ([]*Order, error)
+	// ListAllOrders lists the orders of every customer.
+	ListAllOrders(context.Context, ...ListOption) ([]*Order, error)
 	// ListPendingOrdersBefore returns up to limit PENDING orders created
 	// before the given time, oldest first.
 	ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*Order, error)
@@ -200,10 +202,19 @@ func (uc *OrderUsecase) Get(ctx context.Context, id uuid.UUID) (*Order, error) {
 	return uc.repo.FindByID(ctx, id)
 }
 
-// List lists orders. A non-empty customerID keeps only that customer's
-// orders; pass an empty one only for a caller allowed to see every order.
+// List lists the orders of one customer. An empty customerID returns
+// ErrOrderInvalidArgument, never every customer's orders.
 func (uc *OrderUsecase) List(ctx context.Context, customerID string, opts ...ListOption) ([]*Order, error) {
+	if strings.TrimSpace(customerID) == "" {
+		return nil, ErrOrderInvalidArgument
+	}
 	return uc.repo.ListOrders(ctx, customerID, opts...)
+}
+
+// ListAll lists the orders of every customer. Only a caller allowed to see
+// every order (the orders.admin scope) may reach it.
+func (uc *OrderUsecase) ListAll(ctx context.Context, opts ...ListOption) ([]*Order, error) {
+	return uc.repo.ListAllOrders(ctx, opts...)
 }
 
 // Create places an order for order.CustomerID from the sku and quantity of
@@ -280,7 +291,7 @@ func (uc *OrderUsecase) Fulfill(ctx context.Context, id uuid.UUID) (*Order, erro
 		if err := order.Fulfill(); err != nil {
 			return err
 		}
-		return uc.stock.Consume(ctx, order.ID, order.Lines)
+		return uc.stock.consume(ctx, order.ID, order.Lines)
 	})
 }
 
