@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bytes"
@@ -91,7 +91,7 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 		// Older projects recorded both integrations as a single component.
 		want++
 	}
-	names, err := parseNames(state.Components)
+	names, err := ParseNames(state.Components)
 	if err != nil || len(names) != want || validateComponentDependencies(names) != nil {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
 	}
@@ -136,7 +136,7 @@ func requireAbsent(name string) error {
 	return fmt.Errorf("%s already exists", name)
 }
 
-func newProject(directory, module string, names []string, example string) error {
+func newProject(pins Pins, directory, module string, names []string, example string) error {
 	if example == "" {
 		example = defaultExample
 	}
@@ -150,7 +150,7 @@ func newProject(directory, module string, names []string, example string) error 
 	if defaultMode < 0 {
 		return errors.New("select at least one runtime component")
 	}
-	pinned, sums, err := pinnedMod(slices.Contains(names, oauth2Component))
+	pinned, sums, err := pinnedMod(pins, slices.Contains(names, oauth2Component))
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func populateProject(directory string, files map[string][]byte, state []byte) (e
 	return applyAdd(root, files, []rewrite{{name: manifestName, next: state}})
 }
 
-func addComponents(root *os.Root, requested []string) ([]string, error) {
+func addComponents(pins Pins, root *os.Root, requested []string) ([]string, error) {
 	lock, err := lockProject(root)
 	if err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 	if len(added) == 0 {
 		return nil, nil
 	}
-	names, err := parseNames(append(state.Components, added...))
+	names, err := ParseNames(append(state.Components, added...))
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +320,7 @@ func addComponents(root *os.Root, requested []string) ([]string, error) {
 		if !addsRuntime {
 			selectedModules = minimumPins
 		}
-		depUpdates, err := dependencies(root, mod, oldMod, withOAuth2, minimumPins, selectedModules...)
+		depUpdates, err := dependencies(pins, root, mod, oldMod, withOAuth2, minimumPins, selectedModules...)
 		if err != nil {
 			return nil, err
 		}
@@ -377,14 +377,14 @@ func readProjectMod(root *os.Root) (*modfile.File, []byte, error) {
 	if mod.Module == nil {
 		return nil, nil, errors.New("go.mod has no module declaration")
 	}
-	if err := validateModule(mod.Module.Mod.Path); err != nil {
+	if err := ValidateModule(mod.Module.Mod.Path); err != nil {
 		return nil, nil, err
 	}
 	return mod, old, nil
 }
 
-func dependencies(root *os.Root, mod *modfile.File, oldMod []byte, withOAuth2 bool, minimumPins []string, modules ...string) ([]rewrite, error) {
-	template, templateSums, err := pinnedMod(withOAuth2)
+func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, withOAuth2 bool, minimumPins []string, modules ...string) ([]rewrite, error) {
+	template, templateSums, err := pinnedMod(pins, withOAuth2)
 	if err != nil {
 		return nil, err
 	}

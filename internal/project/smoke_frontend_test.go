@@ -1,6 +1,6 @@
 //go:build boilerplate_e2e
 
-package main
+package project
 
 import (
 	"bytes"

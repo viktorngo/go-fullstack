@@ -1,6 +1,6 @@
 //go:build boilerplate_e2e
 
-package main
+package project
 
 import (
 	"bytes"
@@ -47,7 +47,7 @@ func TestSmokeBoilerplate(t *testing.T) {
 	defer cancel()
 	t.Setenv("GOWORK", "off")
 	cli := filepath.Join(t.TempDir(), "go-fullstack")
-	buildSmokeCommand(t, ctx, ".", "go", "build", "-o", cli, ".")
+	buildSmokeCommand(t, ctx, repoRoot, "go", "build", "-o", cli, ".")
 	t.Run("delivery", func(t *testing.T) {
 		testSmokeDelivery(t, ctx, cli)
 	})
@@ -69,7 +69,7 @@ func TestSmokeSkeleton(t *testing.T) {
 	t.Setenv("GOWORK", "off")
 	temp := t.TempDir()
 	cli := filepath.Join(temp, "go-fullstack")
-	buildSmokeCommand(t, ctx, ".", "go", "build", "-o", cli, ".")
+	buildSmokeCommand(t, ctx, repoRoot, "go", "build", "-o", cli, ".")
 	project := filepath.Join(temp, "skeleton")
 	components := []string{"rest", "grpc", "consumer", "worker"}
 	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))

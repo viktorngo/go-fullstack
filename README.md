@@ -240,7 +240,7 @@ and Buf on your PATH. The suite builds the CLI and generates five projects.
 - The skeleton case generates the default project with `rest`, `grpc`,
   `consumer`, and `worker`, checks that it has no Todo files, and runs
   `go build ./...` and `go test ./...` in it. It needs no Docker; run it alone
-  with `go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' .`.
+  with `go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' ./internal/project`.
 - The skeleton React case starts the default `rest` and `frontend-react`
   project with Compose and checks that the bundle is the intro page.
 - The delivery case uses `--example todo`, writes a Todo with REST, adds `consumer` and `worker`,
@@ -257,12 +257,16 @@ A failure prints the process and container logs.
 
 ## Work on the template
 
-This repository is the CLI. Its root holds the Go code of `go-fullstack`
+This repository is the CLI. Its Go code lives in `main.go` and `internal/`,
 and nothing it renders; the templates are under `scaffold/` and are
 embedded into the binary.
 
 ```text
-*.go go.mod go.sum tools.go   The CLI; go.mod/go.sum pin every generated project
+main.go go.mod go.sum         CLI entrypoint; go.mod/go.sum pin every generated project
+internal/cli/                 Command-line parsing and prompts
+internal/project/             The generator (render, add, update) and its tests
+internal/tools/               tools.go: keeps go.mod pinning what the templates import
+scaffold/embed.go             Embeds base, examples/todo and agent-harness
 scaffold/base/                Project skeleton: what `new` renders without --example
 scaffold/examples/todo/       Todo overlay, applied only by --example todo
 scaffold/agent-harness/       Agent Harness Kit sources
@@ -312,7 +316,7 @@ git diff scaffold/base
 ```
 
 Some base files are Todo-free copies of an overlay file;
-`skeleton_drift_test.go` fails until both sides agree or its rules list the
+`internal/project/skeleton_drift_test.go` fails until both sides agree or its rules list the
 difference. CI job `skeleton` runs `make test-skeleton` on every push and
 pull request.
 

@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob
 func newSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(dir, "example.com/skeleton", skeletonComponents, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none"); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -60,7 +60,7 @@ func newFrontendSkeleton(t *testing.T, names ...string) string {
 		names = frontendNames
 	}
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(dir, "example.com/skeleton", append([]string{"rest"}, names...), "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", append([]string{"rest"}, names...), "none"); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -149,6 +149,7 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 	cmd := exec.Command(git, append([]string{"ls-files", "-z", "--"}, rootTreeDirs...)...)
+	cmd.Dir = repoRoot
 	out, err := cmd.Output()
 	if err != nil {
 		t.Skipf("not a git checkout: %v", err)
@@ -158,7 +159,7 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 		if name == "" {
 			continue
 		}
-		content, err := os.ReadFile(filepath.FromSlash(name))
+		content, err := os.ReadFile(repoPath(name))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // deleted in the working tree, not yet staged
 		}
@@ -235,7 +236,7 @@ func TestTodoExemptionIsLimitedToHarnessExamples(t *testing.T) {
 func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
 	components := append([]string{"agent-harness-claude-code", "agent-harness-codex"}, skeletonComponents...)
-	if err := newProject(dir, "example.com/skeleton", components, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", components, "none"); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
@@ -590,7 +591,7 @@ func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "proj")
-			if err := newProject(dir, "example.com/proj", tc.names, tc.example); err != nil {
+			if err := newProject(testPins, dir, "example.com/proj", tc.names, tc.example); err != nil {
 				t.Fatal(err)
 			}
 			if output, err := archLintCheck(t, dir); err != nil || !strings.Contains(output, "OK - No warnings found") {

@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bytes"
@@ -539,12 +539,16 @@ func writeStage(dir string, files map[string][]byte) error {
 	return nil
 }
 
-func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
-	content, err := templateFiles.ReadFile("go.mod")
-	if err != nil {
-		return nil, nil, err
-	}
-	mod, err := modfile.Parse("template/go.mod", content, nil)
+// Pins are the go.mod and go.sum every generated project's dependencies start
+// from: the CLI module's own, embedded by the root main.go (go:embed cannot
+// reach the module root from here). internal/tools/tools.go keeps them
+// complete for the code under scaffold/.
+type Pins struct {
+	GoMod, GoSum []byte
+}
+
+func pinnedMod(pins Pins, withOAuth2 bool) (*modfile.File, []byte, error) {
+	mod, err := modfile.Parse("template/go.mod", pins.GoMod, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -566,8 +570,8 @@ func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
 	}
 	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
-	sum, err := templateFiles.ReadFile("go.sum")
-	if err == nil && !withOAuth2 {
+	sum := pins.GoSum
+	if !withOAuth2 {
 		var filtered bytes.Buffer
 		for line := range bytes.SplitAfterSeq(sum, []byte("\n")) {
 			name, _, _ := bytes.Cut(line, []byte(" "))
@@ -577,5 +581,5 @@ func pinnedMod(withOAuth2 bool) (*modfile.File, []byte, error) {
 		}
 		sum = filtered.Bytes()
 	}
-	return mod, sum, err
+	return mod, sum, nil
 }

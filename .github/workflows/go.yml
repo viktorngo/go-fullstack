@@ -179,7 +179,7 @@ jobs:
 
       - name: Overlay copies of generated protobuf code are current
         # `new` regenerates these from the Todo protos; the overlay keeps the
-        # reviewed copies (overlayRegenerated in scaffold_overlay_test.go).
+        # reviewed copies (overlayRegenerated in internal/project/scaffold_overlay_test.go).
         run: |
           overlay=scaffold/examples/todo
           project="$RUNNER_TEMP/example-todo"

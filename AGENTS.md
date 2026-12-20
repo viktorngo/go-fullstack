@@ -7,9 +7,17 @@ agents must follow when changing the template.
 ## Repository layout
 
 ```
-*.go, go.mod, go.sum     The CLI (package main). go.mod/go.sum pin every
-                         generated project; tools.go blank-imports what the
+main.go                  The CLI entrypoint: embeds go.mod/go.sum (which
+                         pin every generated project) and calls cli.Run.
+internal/cli/            Command-line parsing and interactive prompts.
+internal/project/        The generator: render, add, update, lock and
+                         transaction, compose, Swagger; its tests (skeleton,
+                         overlay, drift, docs, smoke) run from the repo root
+                         found by walking up to go.mod.
+internal/tools/          tools.go (build tag `tools`) blank-imports what the
                          templates use so `go mod tidy` keeps those pins.
+scaffold/embed.go        Package scaffold: embeds base, examples/todo and
+                         agent-harness for internal/project.
 scaffold/base/           The project skeleton: the files `go-fullstack new`
                          renders without `--example`, at their path in a
                          generated project. Go files end in `.go.tmpl`.
@@ -23,8 +31,9 @@ evals/                   Agent Harness Kit evals.
 docs/                    CLI guide, specs and plans.
 ```
 
-The root is not a Kratos project: it has no `api/`, `cmd/`, `internal/`,
-and `make api`, `make config` and `make generate` do not exist here. The
+The root is not a Kratos project: it has no `api/` or `cmd/`, its
+`internal/` holds only the CLI, and `make api`, `make config` and
+`make generate` do not exist here. The
 skeleton's Go code ends in `.go.tmpl` so the CLI module never compiles it;
 it builds and tests only inside a generated project.
 
@@ -45,7 +54,8 @@ it builds and tests only inside a generated project.
    `cmd/server/components/*/wire_gen.go` back as `.go.tmpl`. Never edit
    those files by hand.
 4. Some base files are Todo-free copies of an overlay file (for example
-   `cmd/server/components/rest/wire.go`). `skeleton_drift_test.go` fails
+   `cmd/server/components/rest/wire.go`).
+   `internal/project/skeleton_drift_test.go` fails
    while the two differ outside the differences its rules list, so change
    both sides together or update the rule.
 
@@ -259,7 +269,7 @@ Wire writes `wire_gen.go` gofmt-formatted, imports sorted by path. The
 `.tmpl` copies are committed as wire writes them for the template module,
 so `make generate` in a project with that module leaves them unchanged. The
 CLI rewrites the module path as text and then gofmt-formats every rendered
-`.go` file (`formatGo` in `scaffold.go`), so a generated project with any
+`.go` file (`formatGo` in `internal/project/scaffold.go`), so a generated project with any
 module (for example `example.com/...`) also gets wire's import order and
 `make generate` rewrites no `wire_gen.go`. The CI Wire drift check on the
 materialized Todo project compares bytes.

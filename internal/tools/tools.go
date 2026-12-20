@@ -1,12 +1,14 @@
 //go:build tools
 
-// The root go.mod is the dependency set every generated project starts from
-// (pinnedMod). The project code lives in scaffold/base and the Todo example
-// in scaffold/examples/todo, both as .tmpl files the go tool does not see, so
-// every non-standard package that code imports (tagged end-to-end tests
-// included) is listed here to keep `go mod tidy` from dropping or demoting
-// its module. Regenerate the list when an import is added there.
-package main
+// Package tools keeps the root go.mod complete. That go.mod (and go.sum) is
+// the dependency set every generated project starts from: the root main.go
+// embeds it and passes it to internal/project as project.Pins. The project
+// code lives in scaffold/base and the Todo example in scaffold/examples/todo,
+// both as .tmpl files the go tool does not see, so every non-standard package
+// that code imports (tagged end-to-end tests included) is listed here to keep
+// `go mod tidy` from dropping or demoting its module. Regenerate the list when
+// an import is added there.
+package tools
 
 import (
 	_ "entgo.io/ent"

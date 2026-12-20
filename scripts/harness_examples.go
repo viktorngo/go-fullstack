@@ -11,7 +11,7 @@
 //	go run ./scripts example_todo materialize <dir>
 //
 // The scripts directory belongs to the template repository only: it is not in
-// template.go's embed list, so generated projects never receive it.
+// the embed list of scaffold/embed.go, so generated projects never receive it.
 package main
 
 import (

@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"fmt"
@@ -295,12 +295,12 @@ var skeletonRewrites = map[string]string{
 // driftPair returns the Todo file and the Todo-free copy compared for target:
 // the Todo form lives in the overlay, the Todo-free form in baseDir.
 func driftPair(target string) (real, skeleton string) {
-	return overlayPath(target), realSource(".", target)
+	return overlayPath(target), realSource(repoRoot, target)
 }
 
 // overlayPath is the Todo overlay file for target, with or without ".tmpl".
 func overlayPath(target string) string {
-	p := filepath.Join(todoOverlayDir, target)
+	p := filepath.Join(repoPath(todoOverlayDir), target)
 	if fileExists(p) {
 		return p
 	}
@@ -312,16 +312,16 @@ func overlayPath(target string) string {
 func overlayReplacements(t *testing.T) []string {
 	t.Helper()
 	var targets []string
-	err := filepath.WalkDir(todoOverlayDir, func(name string, entry os.DirEntry, err error) error {
+	err := filepath.WalkDir(repoPath(todoOverlayDir), func(name string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		rel, err := filepath.Rel(todoOverlayDir, name)
+		rel, err := filepath.Rel(repoPath(todoOverlayDir), name)
 		if err != nil || rel == "README.md" {
 			return err
 		}
 		target := strings.TrimSuffix(filepath.ToSlash(rel), ".tmpl")
-		if fileExists(realSource(".", target)) {
+		if fileExists(realSource(repoRoot, target)) {
 			targets = append(targets, target)
 		}
 		return nil

@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bytes"
@@ -55,13 +55,13 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 				if err := root.WriteFile(swaggerFile, []byte("package server\n// Owned by the project\n"), 0644); err != nil {
 					t.Fatal(err)
 				}
-				if err := run([]string{"update", "--dry-run"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), swaggerFile) {
+				if err := Update(testPins, &bytes.Buffer{}, true); err == nil || !strings.Contains(err.Error(), swaggerFile) {
 					t.Fatalf("dry-run conflict = %v", err)
 				}
 				if _, err := root.Stat(lockName); !os.IsNotExist(err) {
 					t.Fatalf("preview created or checked a lock path unexpectedly: %v", err)
 				}
-				if err := run([]string{"update"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), swaggerFile) {
+				if err := Update(testPins, &bytes.Buffer{}, false); err == nil || !strings.Contains(err.Error(), swaggerFile) {
 					t.Fatalf("update conflict = %v", err)
 				}
 				for name, source := range fixtures {
@@ -78,7 +78,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 			const expected = "Dry run. No files written.\n" +
 				"  Create go.sum\n  Create internal/server/swagger.go\n  Create openapi.go\n" +
 				"  Modify compose.boilerplate.yaml\n  Modify configs/rest.yaml\n  Modify go.mod\n  Modify internal/server/http.go\n"
-			if err := run([]string{"update", "--dry-run"}, os.Stdin, &out); err != nil || out.String() != expected {
+			if err := Update(testPins, &out, true); err != nil || out.String() != expected {
 				t.Fatalf("dry run = %q, %v, want %q", &out, err, expected)
 			}
 			for name, source := range fixtures {
@@ -92,7 +92,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 				}
 			}
 			out.Reset()
-			if err := run([]string{"update"}, os.Stdin, &out); err != nil || !strings.Contains(out.String(), "Updated rest") {
+			if err := Update(testPins, &out, false); err != nil || !strings.Contains(out.String(), "Updated rest") {
 				t.Fatalf("update = %q, %v", &out, err)
 			}
 			for name, want := range map[string]string{
@@ -115,11 +115,11 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 				t.Fatalf("unexpected dependencies: %v", mod.Require)
 			}
 			out.Reset()
-			if err := run([]string{"update"}, os.Stdin, &out); err != nil || !strings.Contains(out.String(), "up to date") {
+			if err := Update(testPins, &out, false); err != nil || !strings.Contains(out.String(), "up to date") {
 				t.Fatalf("second update = %q, %v", &out, err)
 			}
 			out.Reset()
-			if err := run([]string{"update", "--dry-run"}, os.Stdin, &out); err != nil || out.String() != "Dry run. No files would change.\n" {
+			if err := Update(testPins, &out, true); err != nil || out.String() != "Dry run. No files would change.\n" {
 				t.Fatalf("preview after update = %q, %v", &out, err)
 			}
 		})
@@ -153,7 +153,7 @@ func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
-	if err := run([]string{"update", "--dry-run"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "transaction needs recovery") {
+	if err := Update(testPins, &bytes.Buffer{}, true); err == nil || !strings.Contains(err.Error(), "transaction needs recovery") {
 		t.Fatalf("preview with pending update = %v", err)
 	}
 	if got, err := os.ReadFile(addPlanPath); err != nil || string(got) != pending {
@@ -202,7 +202,7 @@ func TestUpdateKeepsLegacyTodoProject(t *testing.T) {
 	}
 	t.Chdir(dir)
 	var out bytes.Buffer
-	if err := run([]string{"update"}, os.Stdin, &out); err != nil {
+	if err := Update(testPins, &out, false); err != nil {
 		t.Fatalf("update = %q, %v", &out, err)
 	}
 	t.Logf("checked %d Todo files after %q", len(todoFiles), strings.TrimSpace(out.String()))

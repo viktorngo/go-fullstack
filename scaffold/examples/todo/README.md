@@ -19,8 +19,8 @@ a generated project before render moves or renames it.
 Convention:
 
 - A file here at `<path>` replaces, or adds, the template file at the
-  logical path `<path>`, the path `sourcePaths` in `scaffold.go` returns.
-  For example `internal/openapi/openapi.go.tmpl` replaces
+  logical path `<path>`, the path `sourcePaths` in
+  `internal/project/scaffold.go` returns. For example `internal/openapi/openapi.go.tmpl` replaces
   `scaffold/base/internal/openapi/openapi.go.tmpl`, even though a project
   receives that file as `openapi.go` at its root, and `configs/todo.yaml`
   is added because the base has no such file. The overlay wins over the
@@ -31,8 +31,9 @@ Convention:
   would otherwise clash with a file here, such as the project `README.md`
   (`README.md.tmpl`). Do not keep both `x` and `x.tmpl`.
 - An overlay file is rendered only when its path is selected by the
-  components (`sourcePaths(names, "todo")` in `scaffold.go`): a file under a
-  directory of an unselected component is skipped.
+  components (`sourcePaths(names, "todo")` in
+  `internal/project/scaffold.go`): a file under a directory of an unselected
+  component is skipped.
 - Overlay files get the same rewrites as base files (module path,
   `{{MODULE}}` in the README, ...).
 - Never write the service-name tokens (`SERVICE_NAME` or `ENV_PREFIX` in

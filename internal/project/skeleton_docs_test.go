@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"os"
@@ -24,7 +24,7 @@ func newDocumentedSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "documented")
 	names := []string{"agent-harness-claude-code", "agent-harness-codex", "frontend", "frontend-react", "frontend-vue"}
-	if err := newProject(dir, "example.com/documented", append(names, skeletonComponents...), exampleNone); err != nil {
+	if err := newProject(testPins, dir, "example.com/documented", append(names, skeletonComponents...), exampleNone); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -145,13 +145,13 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 		}
 		bufFiles[name] = files[name]
 	}
-	readme, err := os.ReadFile(filepath.Join(baseDir, "README.md"))
+	readme, err := os.ReadFile(filepath.Join(repoPath(baseDir), "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	guides := map[string]string{"README.md": string(readme)}
 	for _, guide := range skeletonGuides[1:] {
-		content, err := os.ReadFile(filepath.Join(agentHarnessSource, filepath.FromSlash(guide)))
+		content, err := os.ReadFile(filepath.Join(repoPath(agentHarnessSource), filepath.FromSlash(guide)))
 		if err != nil {
 			t.Fatal(err)
 		}

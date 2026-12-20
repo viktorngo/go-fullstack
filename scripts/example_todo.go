@@ -29,9 +29,10 @@ func exampleTodoArgs(dir string) []string {
 
 // materializeTodo generates the Todo example project into dir by running the
 // generator CLI from root (`go run . new ...`), so it takes the same path as a
-// user's `go-fullstack new` (newProject). dir must not exist yet and its
-// parent must exist: newProject stages next to dir and then creates dir with
-// os.Mkdir. The check here fails fast, before the CLI is built.
+// user's `go-fullstack new` (newProject in internal/project). dir must not
+// exist yet and its parent must exist: newProject stages next to dir and then
+// creates dir with os.Mkdir. The check here fails fast, before the CLI is
+// built.
 func materializeTodo(root, dir string, stdout io.Writer) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {

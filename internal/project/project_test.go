@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bufio"
@@ -60,7 +60,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	added, err := addComponents(root, []string{"frontend", "cronjob"})
+	added, err := addComponents(testPins, root, []string{"frontend", "cronjob"})
 	if err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
 		t.Fatalf("add = %v, %v", added, err)
 	}
@@ -92,7 +92,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", "frontend"}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
-	if added, err := addComponents(root, []string{"cronjob"}); err != nil || len(added) != 0 {
+	if added, err := addComponents(testPins, root, []string{"cronjob"}); err != nil || len(added) != 0 {
 		t.Fatalf("repeated add = %v, %v", added, err)
 	}
 }
@@ -114,7 +114,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 	if err := root.WriteFile("go.mod", []byte(oldMod), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(root, []string{"grpc"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"grpc"}); err != nil {
 		t.Fatal(err)
 	}
 	hook, active, err := existingOAuth2(root, []string{"rest", "grpc"})
@@ -155,7 +155,7 @@ func TestAddOAuth2Component(t *testing.T) {
 			if err := writeStage(root.Name(), files); err != nil {
 				t.Fatal(err)
 			}
-			if added, err := addComponents(root, []string{oauth2Component}); err != nil || !reflect.DeepEqual(added, []string{oauth2Component}) {
+			if added, err := addComponents(testPins, root, []string{oauth2Component}); err != nil || !reflect.DeepEqual(added, []string{oauth2Component}) {
 				t.Fatalf("add oauth2 = %v, %v", added, err)
 			}
 			if actual, err := root.ReadFile(name); err != nil || !bytes.Equal(actual, files[name]) {
@@ -172,7 +172,7 @@ func TestAddOAuth2Component(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(state.Components, []string{mode, oauth2Component}) {
 				t.Fatalf("installed components = %v, %v", state.Components, err)
 			}
-			if added, err := addComponents(root, []string{oauth2Component}); err != nil || len(added) != 0 {
+			if added, err := addComponents(testPins, root, []string{oauth2Component}); err != nil || len(added) != 0 {
 				t.Fatalf("repeat add oauth2 = %v, %v", added, err)
 			}
 		})
@@ -181,7 +181,7 @@ func TestAddOAuth2Component(t *testing.T) {
 
 func TestOAuth2RequiresAPI(t *testing.T) {
 	directory := t.TempDir() + "/service"
-	if err := newProject(directory, "example.com/service", []string{oauth2Component}, exampleTodo); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if err := newProject(testPins, directory, "example.com/service", []string{oauth2Component}, exampleTodo); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("new oauth2 without API = %v", err)
 	}
 	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
@@ -199,7 +199,7 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 	if err := root.WriteFile(manifestName, state, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("add oauth2 without API = %v", err)
 	}
 	if actual, err := root.ReadFile(manifestName); err != nil || !bytes.Equal(actual, state) {
@@ -228,7 +228,7 @@ func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
 	if err := writeStage(root.Name(), files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) {
+	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) {
 		t.Fatalf("add oauth2 over custom injector = %v", err)
 	}
 	for _, name := range []string{manifestName, oauth2ServerFile, name, "go.mod"} {
@@ -261,7 +261,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		}
 	}
 
-	if _, err := addComponents(root, []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "internal/biz/maintenance.go already exists") {
+	if _, err := addComponents(testPins, root, []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "internal/biz/maintenance.go already exists") {
 		t.Fatalf("collision error = %v", err)
 	}
 	if _, err := root.Stat("cmd/server/cronjob_mode.go"); !os.IsNotExist(err) {
@@ -359,7 +359,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "ready to interrupt\n" {
 		t.Fatalf("child reported %q, %v", line, err)
 	}
-	if _, err := addComponents(root, []string{"cronjob"}); !errors.Is(err, errProjectLocked) {
+	if _, err := addComponents(testPins, root, []string{"cronjob"}); !errors.Is(err, errProjectLocked) {
 		t.Fatalf("second add while the lock is held: %v", err)
 	}
 	if err := child.Process.Kill(); err != nil {
@@ -370,21 +370,19 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 	}
 	// The interactive menu must recover before it decides what to offer.
 	t.Chdir(dir)
-	input, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer input.Close()
-	_, writeErr := writer.WriteString("frontend\n")
-	if err := errors.Join(writeErr, writer.Close()); err != nil {
-		t.Fatal(err)
-	}
-	var menu bytes.Buffer
-	if err := run([]string{"add"}, input, &menu); err == nil || !strings.Contains(err.Error(), "frontend is already installed") {
+	errChosen := errors.New("menu closed")
+	var offered []string
+	err = Add(testPins, &bytes.Buffer{}, nil, func(items []Component) ([]string, error) {
+		for _, item := range items {
+			offered = append(offered, item.Name)
+		}
+		return nil, errChosen
+	})
+	if !errors.Is(err, errChosen) {
 		t.Fatalf("add menu after interruption: %v", err)
 	}
-	if !strings.Contains(menu.String(), "cronjob") {
-		t.Fatalf("interrupted component was missing from the add menu: %s", &menu)
+	if !slices.Contains(offered, "cronjob") || slices.Contains(offered, "frontend") {
+		t.Fatalf("add menu after interruption offered %v; want the interrupted cronjob and not the installed frontend", offered)
 	}
 	for name, want := range map[string][]byte{manifestName: before, "go.mod": []byte(originalMod), "README.md": []byte("local documentation")} {
 		if got, err := root.ReadFile(name); err != nil || !bytes.Equal(got, want) {
@@ -396,7 +394,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 			t.Fatalf("%s still exists after recovery: %v", name, err)
 		}
 	}
-	if added, err := addComponents(root, []string{"cronjob"}); err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
+	if added, err := addComponents(testPins, root, []string{"cronjob"}); err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
 		t.Fatalf("retry after recovery = %v, %v", added, err)
 	}
 }
@@ -468,11 +466,11 @@ func TestAddAgentHarness(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requested, err := parseNames([]string{agentHarnessAlias})
+	requested, err := ParseNames([]string{agentHarnessAlias})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(root, requested); err == nil || !strings.Contains(err.Error(), config+" already exists") {
+	if _, err := addComponents(testPins, root, requested); err == nil || !strings.Contains(err.Error(), config+" already exists") {
 		t.Fatalf("collision error = %v", err)
 	}
 	for name, expected := range original {
@@ -487,7 +485,7 @@ func TestAddAgentHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if added, err := addComponents(root, requested); err != nil || !reflect.DeepEqual(added, requested) {
+	if added, err := addComponents(testPins, root, requested); err != nil || !reflect.DeepEqual(added, requested) {
 		t.Fatalf("add = %v, %v", added, err)
 	}
 	for _, name := range []string{
@@ -517,11 +515,11 @@ func TestAddAgentHarness(t *testing.T) {
 			}
 		}
 	}
-	canonical, err := os.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
+	canonical, err := os.ReadFile(repoPath(agentHarnessSource + "/" + claudeCommitGate))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(agentHarnessSource + "/" + codexCommitGate); !os.IsNotExist(err) {
+	if _, err := os.Lstat(repoPath(agentHarnessSource + "/" + codexCommitGate)); !os.IsNotExist(err) {
 		t.Fatalf("a second commit gate source exists: %v", err)
 	}
 	for _, gate := range []string{claudeCommitGate, codexCommitGate} {
@@ -554,7 +552,7 @@ func TestAddAgentHarness(t *testing.T) {
 	if err := root.WriteFile(manifestName, legacy, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if added, err := addComponents(root, requested); err != nil || len(added) != 0 {
+	if added, err := addComponents(testPins, root, requested); err != nil || len(added) != 0 {
 		t.Fatalf("repeated add to legacy project = %v, %v", added, err)
 	}
 }
@@ -587,7 +585,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 				t.Fatal(err)
 			}
 			var out bytes.Buffer
-			if err := run([]string{"add", tc.first}, os.Stdin, &out); err != nil {
+			if err := Add(testPins, &out, []string{tc.first}, nil); err != nil {
 				t.Fatal(err)
 			}
 			if data, err := root.ReadFile(tc.firstGate); err != nil || len(data) == 0 {
@@ -598,7 +596,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 					t.Fatalf("unexpected %s after adding %s: %v", name, tc.first, err)
 				}
 			}
-			if err := run([]string{"add", tc.second}, os.Stdin, &out); err != nil {
+			if err := Add(testPins, &out, []string{tc.second}, nil); err != nil {
 				t.Fatal(err)
 			}
 			if data, err := root.ReadFile(tc.secondGate); err != nil || len(data) == 0 {
@@ -639,7 +637,7 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"frontend-react", "frontend-vue"} {
-		added, err := addComponents(root, []string{name})
+		added, err := addComponents(testPins, root, []string{name})
 		if err != nil || !reflect.DeepEqual(added, []string{name}) {
 			t.Fatalf("add %s = %v, %v", name, added, err)
 		}
@@ -736,7 +734,7 @@ func TestValidateExample(t *testing.T) {
 
 func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "service")
-	if err := newProject(directory, "example.com/service", []string{"rest"}, "none"); err != nil {
+	if err := newProject(testPins, directory, "example.com/service", []string{"rest"}, "none"); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(directory)
@@ -748,7 +746,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	if err != nil || state.Example != "none" || state.Version != 2 {
 		t.Fatalf("manifest = %+v, %v", state, err)
 	}
-	if _, err := addComponents(root, []string{"consumer"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"consumer"}); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -760,7 +758,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(root, []string{"frontend"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"frontend"}); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -783,7 +781,7 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	}
 	t.Chdir(directory)
 	var out bytes.Buffer
-	if err := run([]string{"update"}, os.Stdin, &out); err != nil {
+	if err := Update(testPins, &out, false); err != nil {
 		t.Fatalf("update = %q, %v", &out, err)
 	}
 	if after, err := root.ReadFile(manifestName); err != nil || !bytes.Equal(after, before) {
@@ -819,7 +817,7 @@ func TestLegacyManifestIsTodo(t *testing.T) {
 	if err != nil || state.Example != "todo" {
 		t.Fatalf("legacy manifest = %+v, %v", state, err)
 	}
-	if _, err := addComponents(root, []string{"cronjob"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"cronjob"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := root.ReadFile("internal/biz/todo.go"); err != nil || string(got) != custom {
@@ -874,10 +872,10 @@ func TestManifestVersionByExample(t *testing.T) {
 func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-	if err := newProject(added, "example.com/service", []string{"rest", "oauth2"}, exampleTodo); err != nil {
+	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleTodo); err != nil {
 		t.Fatal(err)
 	}
-	if err := newProject(created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
+	if err := newProject(testPins, created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(added)
@@ -885,7 +883,7 @@ func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if _, err := addComponents(root, []string{"grpc", "consumer", "worker"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"grpc", "consumer", "worker"}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(dir string) map[string][]byte {

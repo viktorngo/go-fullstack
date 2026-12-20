@@ -65,7 +65,7 @@ example-todo:
 .PHONY: smoke-boilerplate
 # Smoke-test the default skeleton build, generated Todo delivery, and React and Vue Compose stacks
 smoke-boilerplate:
-	go test -tags boilerplate_e2e -run '^TestSmoke(Skeleton|Boilerplate)$$' -count=1 -timeout=15m -v .
+	go test -tags boilerplate_e2e -run '^TestSmoke(Skeleton|Boilerplate)$$' -count=1 -timeout=15m -v ./internal/project
 
 .PHONY: smoke-observability
 # Dormant: the observability smoke suite runs in no project yet

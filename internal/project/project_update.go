@@ -1,4 +1,4 @@
-package main
+package project
 
 import (
 	"bytes"
@@ -32,7 +32,7 @@ func (p updatePlan) empty() bool {
 	return len(p.files) == 0 && len(p.rewrites) == 0
 }
 
-func updateProject(root *os.Root, dryRun bool) (updatePlan, error) {
+func updateProject(pins Pins, root *os.Root, dryRun bool) (updatePlan, error) {
 	acquire := lockProject
 	if dryRun {
 		acquire = lockProjectPreview
@@ -48,7 +48,7 @@ func updateProject(root *os.Root, dryRun bool) (updatePlan, error) {
 	if err != nil || !slices.Contains(state.Components, "rest") {
 		return updatePlan{}, err
 	}
-	plan, err := planRESTSwagger(root)
+	plan, err := planRESTSwagger(pins, root)
 	if err == nil && dryRun {
 		err = checkUpdatePlan(root, plan)
 	} else if err == nil && !plan.empty() {
@@ -60,7 +60,7 @@ func updateProject(root *os.Root, dryRun bool) (updatePlan, error) {
 	return plan, nil
 }
 
-func planRESTSwagger(root *os.Root) (updatePlan, error) {
+func planRESTSwagger(pins Pins, root *os.Root) (updatePlan, error) {
 	mod, oldMod, err := readProjectMod(root)
 	if err != nil {
 		return updatePlan{}, err
@@ -101,7 +101,7 @@ func planRESTSwagger(root *os.Root) (updatePlan, error) {
 		}
 		updates = append(updates, rewrite{restHTTPFile, oldHTTP, nextHTTP})
 	}
-	deps, err := dependencies(root, mod, oldMod, false, nil, swaggerDep)
+	deps, err := dependencies(pins, root, mod, oldMod, false, nil, swaggerDep)
 	if err != nil {
 		return updatePlan{}, err
 	}
