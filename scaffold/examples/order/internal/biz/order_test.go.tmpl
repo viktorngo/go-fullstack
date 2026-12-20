@@ -701,6 +701,56 @@ func TestOrderExpireStale(t *testing.T) {
 	}
 }
 
+// TestOrderExpireStaleSkipsOrdersThatMovedOn covers the race between the
+// query and the cancel: a workflow reserves one listed order and its
+// customer cancels another before ExpireStale reaches them. Neither is
+// cancelled by the cron nor counted, and a rerun stays a no-op.
+func TestOrderExpireStaleSkipsOrdersThatMovedOn(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, _ := newOrderUsecase(store)
+	uc.now = func() time.Time { return now }
+	reserved := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	cancelled := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	uc.repo = movingRepo{store, func() {
+		o := store.orders[reserved]
+		o.Status, o.Version = OrderStatusReserved, o.Version+1
+		store.orders[reserved] = o
+		o = store.orders[cancelled]
+		o.Status, o.CancelReason, o.Version = OrderStatusCancelled, CancelReasonCustomer, o.Version+1
+		store.orders[cancelled] = o
+	}}
+
+	for run := range 2 {
+		expired, err := uc.ExpireStale(t.Context(), time.Hour)
+		if err != nil || expired != 0 {
+			t.Fatalf("run %d: ExpireStale = %d, %v; want 0, nil", run, expired, err)
+		}
+		if o := store.orders[reserved]; o.Status != OrderStatusReserved {
+			t.Fatalf("run %d: reserved order = %v, want RESERVED", run, o.Status)
+		}
+		if o := store.orders[cancelled]; o.Status != OrderStatusCancelled || o.CancelReason != CancelReasonCustomer {
+			t.Fatalf("run %d: cancelled order = %v (%v), want CANCELLED by the customer", run, o.Status, o.CancelReason)
+		}
+		if len(store.events) != 0 {
+			t.Fatalf("run %d: events %v", run, eventTypes(store))
+		}
+	}
+}
+
+// movingRepo runs move right after listing the pending orders, as if other
+// writers changed them before the cron cancels.
+type movingRepo struct {
+	*memStore
+	move func()
+}
+
+func (r movingRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*Order, error) {
+	orders, err := r.memStore.ListPendingOrdersBefore(ctx, before, limit)
+	r.move()
+	return orders, err
+}
+
 func TestOrderGetAndList(t *testing.T) {
 	store := newMemStore()
 	uc, _ := newOrderUsecase(store)

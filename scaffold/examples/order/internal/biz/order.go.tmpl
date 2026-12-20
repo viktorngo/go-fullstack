@@ -339,8 +339,9 @@ func (uc *OrderUsecase) signalled(ctx context.Context, signal string, orderID uu
 
 // ExpireStale cancels, with CancelReasonExpired, every PENDING order created
 // more than ttl ago: its PLACED event was lost, so no workflow ever ran. It
-// returns how many it cancelled. An order that moved on meanwhile is
-// skipped, so running it twice gives the same result.
+// returns how many it cancelled. An order that moved on meanwhile (reserved
+// by a late workflow, cancelled by its customer) is skipped and not
+// counted, so running it twice gives the same result.
 func (uc *OrderUsecase) ExpireStale(ctx context.Context, ttl time.Duration) (int, error) {
 	if ttl <= 0 {
 		return 0, ErrOrderInvalidArgument
@@ -354,10 +355,12 @@ func (uc *OrderUsecase) ExpireStale(ctx context.Context, ttl time.Duration) (int
 		}
 		progress := false
 		for _, order := range orders {
-			_, err := uc.Cancel(ctx, order.ID, CancelReasonExpired)
+			cancelled, err := uc.expire(ctx, order.ID)
 			switch {
 			case err == nil:
-				expired++
+				if cancelled {
+					expired++
+				}
 				progress = true
 			case errors.Is(err, ErrOrderInvalidTransition), errors.Is(err, ErrOrderVersionConflict), errors.Is(err, ErrOrderNotFound):
 				// The order moved on since the query; leave it.
@@ -369,6 +372,23 @@ func (uc *OrderUsecase) ExpireStale(ctx context.Context, ttl time.Duration) (int
 			return expired, nil
 		}
 	}
+}
+
+// expire cancels one order with CancelReasonExpired if it is still PENDING
+// when read inside the transaction, and reports whether it did. Unlike
+// Cancel, it refuses a RESERVED order: the order was listed as PENDING, so a
+// RESERVED one has a workflow that owns its stock and its payment timer. The
+// version check of the update catches a change after the read.
+func (uc *OrderUsecase) expire(ctx context.Context, id uuid.UUID) (bool, error) {
+	cancelled := false
+	_, err := uc.change(ctx, id, OrderStatusCancelled, func(_ context.Context, order *Order) error {
+		if order.Status != OrderStatusPending {
+			return ErrOrderInvalidTransition
+		}
+		cancelled = true
+		return order.Cancel(CancelReasonExpired)
+	})
+	return cancelled && err == nil, err
 }
 
 // change loads the order and, unless it is already in target, applies apply
