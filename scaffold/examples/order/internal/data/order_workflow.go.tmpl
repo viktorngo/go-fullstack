@@ -18,6 +18,11 @@ import (
 // data.temporal.payment_timeout is unset.
 const defaultPaymentTimeout = 15 * time.Minute
 
+// orderStartTimeout bounds one start call. The consumer retries a failed
+// PLACED event within the processing budget of a Kafka poll (see
+// configs/consumer.yaml), which only holds if no call outlasts this.
+const orderStartTimeout = 3 * time.Second
+
 type orderWorkflowStarter struct {
 	client         client.Client
 	taskQueue      string
@@ -42,7 +47,12 @@ func NewOrderWorkflowStarter(c *conf.Data, tc client.Client) biz.OrderWorkflowSt
 // the order id as workflow id and the arguments (order id, payment timeout).
 // A re-delivered event finds the running or finished workflow of that id
 // instead of starting a second one.
+//
+// Each call gives up after orderStartTimeout, so an unreachable Temporal
+// fails fast and the consumer retries.
 func (s *orderWorkflowStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error {
+	ctx, cancel := context.WithTimeout(ctx, orderStartTimeout)
+	defer cancel()
 	_, err := s.client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID:                       orderID.String(),
 		TaskQueue:                s.taskQueue,

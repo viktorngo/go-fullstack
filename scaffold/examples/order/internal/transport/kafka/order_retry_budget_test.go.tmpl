@@ -1,0 +1,81 @@
+package kafka
+
+import (
+	"os"
+	"testing"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"go.yaml.in/yaml/v3"
+)
+
+// orderStartAttempt is the longest one attempt of the order events handler
+// can take: the workflow starter's per-call timeout (orderStartTimeout in
+// internal/data, pinned by its own test).
+const orderStartAttempt = 3 * time.Second
+
+// retryWaits returns the time handleRecord sleeps between the attempts of
+// a record that fails every time: maxRetries waits, starting at backoff
+// and doubling up to maxRetryBackoff.
+func retryWaits(maxRetries int, backoff time.Duration) time.Duration {
+	var total time.Duration
+	backoff = min(backoff, maxRetryBackoff)
+	for range maxRetries {
+		total += backoff
+		backoff = min(backoff*2, maxRetryBackoff)
+	}
+	return total
+}
+
+func TestRetryWaitsMatchesHandleRecord(t *testing.T) {
+	if got := retryWaits(4, time.Second); got != 15*time.Second {
+		t.Fatalf("retryWaits(4, 1s) = %v, want 15s", got)
+	}
+	if got := retryWaits(6, time.Second); got != 35*time.Second {
+		t.Fatalf("retryWaits(6, 1s) = %v, want 35s (capped at %v)", got, maxRetryBackoff)
+	}
+}
+
+// TestOrderRetryBudgetFitsPoll checks configs/consumer.yaml: a record that
+// keeps failing must use up its retries, and reach the dead-letter topic,
+// well inside the processing budget of one poll. Past that budget the
+// record is rewound, starts its retries over and holds its partition.
+func TestOrderRetryBudgetFitsPoll(t *testing.T) {
+	raw, err := os.ReadFile("../../../configs/consumer.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Server struct {
+			Kafka struct {
+				MaxRetries   int    `yaml:"max_retries"`
+				RetryBackoff string `yaml:"retry_backoff"`
+			} `yaml:"kafka"`
+		} `yaml:"server"`
+	}
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	backoff, err := time.ParseDuration(cfg.Server.Kafka.RetryBackoff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := kgo.NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	// processPoll gives the records of a poll 3/4 of the rebalance timeout;
+	// the server keeps franz-go's default.
+	budget := client.OptValue(kgo.RebalanceTimeout).(time.Duration) * 3 / 4
+
+	retries := cfg.Server.Kafka.MaxRetries
+	if retries <= 0 {
+		t.Fatalf("max_retries = %d; the order events need retries to ride out a short outage", retries)
+	}
+	total := retryWaits(retries, backoff) + time.Duration(retries+1)*orderStartAttempt
+	if total > 30*time.Second || total >= budget {
+		t.Fatalf("max_retries %d, retry_backoff %v: a failing record takes up to %v; want at most 30s, under the %v poll budget",
+			retries, backoff, total, budget)
+	}
+}

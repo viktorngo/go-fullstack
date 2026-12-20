@@ -239,12 +239,12 @@ var skeletonDrift = map[string]driftRule{
 	"configs/consumer.yaml": {
 		replace: [][2]string{
 			{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:todo-consumer}"},
-			// The order example retries for minutes (see the comment there).
-			{"max_retries: 3", "max_retries: 20"},
+			// The order example retries longer, within one poll (see the comment there).
+			{"max_retries: 3", "max_retries: 4"},
 			{"retry_backoff: 0.2s", "retry_backoff: 1s"},
 		},
 		realOnly: []hunk{
-			{first: "# A placed order needs Temporal to start its fulfillment workflow. If a", last: "# reserved (a no-op); events other than PLACED are ignored."},
+			{first: "# Retries must end inside one poll's processing budget, 3/4 of the group", last: "# reserved (a no-op); events other than PLACED are ignored."},
 			{first: "todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}"},
 			{first: "order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}"},
 			{first: "# The consumer starts the fulfillment workflow of each placed order on", last: "task_queue: ${TEMPORAL_TASK_QUEUE:todo}"},

@@ -25,10 +25,12 @@ type fakeTemporal struct {
 	workflow            any
 	args                []any
 	signalled           []string
+	startDeadline       time.Time
 }
 
-func (f *fakeTemporal) ExecuteWorkflow(_ context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error) {
+func (f *fakeTemporal) ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error) {
 	f.options, f.workflow, f.args = options, workflow, args
+	f.startDeadline, _ = ctx.Deadline()
 	return nil, f.startErr
 }
 
@@ -43,8 +45,14 @@ func TestOrderWorkflowStarter(t *testing.T) {
 	starter := NewOrderWorkflowStarter(&conf.Data{Temporal: &conf.Data_Temporal{
 		TaskQueue: "orders", PaymentTimeout: durationpb.New(time.Minute),
 	}}, fake)
+	before := time.Now()
 	if err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil {
 		t.Fatal(err)
+	}
+	// One start call may not outlast orderStartTimeout, nor may the
+	// timeout grow: the consumer's retry budget counts on it.
+	if orderStartTimeout > 3*time.Second || fake.startDeadline.IsZero() || fake.startDeadline.After(time.Now().Add(orderStartTimeout)) || fake.startDeadline.Before(before) {
+		t.Fatalf("start deadline = %v, want within %v of the call", fake.startDeadline, orderStartTimeout)
 	}
 	if fake.options.ID != orderID.String() || fake.options.TaskQueue != "orders" ||
 		fake.options.WorkflowIDConflictPolicy != enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING ||
