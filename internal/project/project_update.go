@@ -169,13 +169,7 @@ func installSwaggerHook(source []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	constructor := "newHTTPServer"
-	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "newHTTPServerWithAuth" {
-			constructor = fn.Name.Name
-			break
-		}
-	}
+	const constructor = "newHTTPServer"
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Recv != nil || fn.Name.Name != constructor || fn.Body == nil {

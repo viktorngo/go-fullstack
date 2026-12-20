@@ -207,7 +207,10 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 	}
 }
 
-func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
+// TestOAuth2RejectsInjectorWithoutAuthorizer covers a project whose injector
+// lacks the OAuth2 authorizer, as one generated before OAuth2 was bundled
+// does: add oauth2 refuses, names the file, and changes nothing.
+func TestOAuth2RejectsInjectorWithoutAuthorizer(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -228,8 +231,8 @@ func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
 	if err := writeStage(root.Name(), files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) {
-		t.Fatalf("add oauth2 over custom injector = %v", err)
+	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "regenerate the project") {
+		t.Fatalf("add oauth2 over an injector without the authorizer = %v", err)
 	}
 	for _, name := range []string{manifestName, oauth2ServerFile, name, "go.mod"} {
 		if actual, err := root.ReadFile(name); err != nil || !bytes.Equal(actual, files[name]) {

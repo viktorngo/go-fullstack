@@ -126,23 +126,6 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 	}
 }
 
-func TestSwaggerHookAfterLegacyOAuth2Install(t *testing.T) {
-	source := []byte(`package server
-
-func newHTTPServer(c *conf.Server) *HTTPServer {
-	return newHTTPServerWithAuth(c, nil)
-}
-
-func newHTTPServerWithAuth(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
-	return buildHTTPServer(c, auth)
-}
-`)
-	next, err := installSwaggerHook(source)
-	if err != nil || !bytes.Contains(next, []byte("return withSwaggerUI(buildHTTPServer(c, auth), c.GetHttp())")) {
-		t.Fatalf("Swagger hook did not reach the authenticated constructor: %s, %v", next, err)
-	}
-}
-
 func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
 	dir := t.TempDir()
 	const pending = "journal left by an interrupted update"

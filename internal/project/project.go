@@ -309,7 +309,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 
 	var updates []rewrite
 	if addsOAuth2 {
-		updates, err = installOAuth2(root, files, state.Components, mod.Module.Mod.Path, authSource, hasExistingOAuth2)
+		updates, err = installOAuth2(root, files, state.Components, authSource, hasExistingOAuth2)
 		if err != nil {
 			return nil, err
 		}
