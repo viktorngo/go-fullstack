@@ -258,7 +258,7 @@ var skeletonDrift = map[string]driftRule{
 		// No Todo SDK or migrations without a resource.
 		realOnly: []hunk{
 			{first: "COPY clients/typescript/ ./clients/typescript/"},
-			{first: "COPY web/todo.css web/todos.ts web/list-page.ts web/tsconfig.json ./web/"},
+			{first: "COPY web/todo.css web/todos.ts web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/"},
 			{first: "FROM runtime AS migration", last: `CMD ["migrate"]`},
 		},
 		skeletonOnly: []hunk{
@@ -280,8 +280,8 @@ var skeletonDrift = map[string]driftRule{
 	"openapi-ts.config.mjs": {
 		realOnly: []hunk{{first: "parser: {", before: "plugins: ["}},
 	},
-	"web/.lint/package.json":               {replace: [][2]string{{`"frontend-lint"`, `"todo-frontend-lint"`}}},
-	"web/.lint/package-lock.json":          {replace: [][2]string{{`"frontend-lint"`, `"todo-frontend-lint"`}}},
+	"web/.lint/package.json":               {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
+	"web/.lint/package-lock.json":          {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
 	"web/frontend/package.json":            {replace: [][2]string{{`"name": "frontend"`, `"name": "todo-frontend"`}}},
 	"web/frontend/package-lock.json":       {replace: [][2]string{{`"name": "frontend"`, `"name": "todo-frontend"`}}},
 	"web/frontend-react/package.json":      {replace: [][2]string{{`"name": "frontend-react"`, `"name": "todo-frontend-react"`}}},
@@ -295,10 +295,10 @@ var skeletonDrift = map[string]driftRule{
 		realOnly: []hunk{{first: "import '../../todo.css';"}},
 	},
 	"web/.lint/eslint.config.mjs": {
-		// Without the Todo SDK there is no SDK path or adapter file to allow.
+		// Without the Order SDK there is no SDK path or adapter file to allow.
 		replace: [][2]string{
 			{"const useAdapter = 'Do not call the network directly from SPA code. Add an API client module and allow it in web/.lint/eslint.config.mjs.';",
-				"const useAdapter = 'Call the generated Todo SDK through web/todos.ts.';"},
+				"const useAdapter = 'Call the generated Order SDK through web/orders.ts.';"},
 			{"patterns: [httpImport],", "patterns: [httpImport, { regex: `^${sdkPath}`, message: useAdapter }],"},
 			{"source.value=/${httpPackages}/", "source.value=/${restrictedModule}/"},
 			{"arguments.0.value=/${httpPackages}/", "arguments.0.value=/${restrictedModule}/"},
@@ -307,19 +307,19 @@ var skeletonDrift = map[string]driftRule{
 			{first: "const useSdk = 'Import endpoint functions from the generated SDK entry point.';"},
 			{first: "const sdkPath = String.raw`(?:.*\\x2F)?clients\\x2Ftypescript(?:\\x2F|$)`;"},
 			{first: "const restrictedModule = `${httpPackages}|^${sdkPath}`;"},
-			{first: "files: ['web/todos.ts'],", before: "];", lead: 1},
+			{first: "files: ['web/orders.ts', 'web/todos.ts'],", before: "];", lead: 1},
 		},
 	},
 	"web/.lint/eslint.test.mjs": {
 		replace: [][2]string{
-			{"/v1/items/list", "/v1/todos/list"},
+			{"/v1/items/list", "/v1/orders/list"},
 			{"test('frontend requests go through an adapter'", "test('frontend requests go through the generated SDK'"},
 		},
 		realOnly: []hunk{
 			{first: `['web/frontend/src/main.ts', 'import "../../../clients/typescript/generated/index.js"', 'no-restricted-imports'],`},
-			{first: `['web/todos.ts', 'import "../clients/typescript/generated/client.gen.js"', 'no-restricted-imports'],`},
-			{first: `['web/todos.ts', 'import { todoServiceListTodos } from "../clients/typescript/generated/index.js"'],`},
-			{first: `['web/frontend/src/main.ts', 'import { listTodos } from "../../todos.js"'],`},
+			{first: `['web/orders.ts', 'import "../clients/typescript/generated/client.gen.js"', 'no-restricted-imports'],`},
+			{first: `['web/orders.ts', 'import { orderServiceListOrders } from "../clients/typescript/generated/index.js"'],`},
+			{first: `['web/frontend/src/main.ts', 'import { listOrders } from "../../orders.js"'],`},
 		},
 	},
 }

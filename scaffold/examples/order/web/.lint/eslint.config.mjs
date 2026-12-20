@@ -1,7 +1,7 @@
 import typescriptParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 
-const useAdapter = 'Call the generated Todo SDK through web/todos.ts.';
+const useAdapter = 'Call the generated Order SDK through web/orders.ts.';
 const useSdk = 'Import endpoint functions from the generated SDK entry point.';
 const sdkPath = String.raw`(?:.*\x2F)?clients\x2Ftypescript(?:\x2F|$)`;
 const httpPackages = String.raw`^(?:axios|cross-fetch|got|ky|node-fetch|ofetch|superagent|undici|wretch|(?:node:)?https?)(?:\x2F|$)`;
@@ -42,7 +42,7 @@ export default [
     languageOptions: { parser: vueParser, parserOptions: { parser: typescriptParser } },
   },
   {
-    files: ['web/todos.ts'],
+    files: ['web/orders.ts', 'web/todos.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [httpImport, {

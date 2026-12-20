@@ -1,5 +1,5 @@
 {
-  "name": "todo-frontend-lint",
+  "name": "order-frontend-lint",
   "private": true,
   "scripts": {
     "lint": "cd ../.. && eslint --config web/.lint/eslint.config.mjs --max-warnings 0 web",

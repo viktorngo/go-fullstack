@@ -118,8 +118,8 @@ var frontendCore = []string{
 }
 
 var frontendTodo = []string{
-	"web/todo.css", "web/todos.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
-	"web/.lint/pagination.test.mjs", ".github/workflows/frontend-contract.yml",
+	"web/todo.css", "web/todos.ts", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
+	"web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml",
 }
 
 // frontendFiles returns the shared frontend files for an example.
