@@ -14,8 +14,8 @@
 *_http.pb.go       linguist-generated=true
 wire_gen.go        linguist-generated=true
 openapi.yaml       linguist-generated=true
-scaffold/examples/todo/clients/typescript/generated/** linguist-generated=true
-scaffold/examples/todo/internal/data/ent/** linguist-generated=true
+scaffold/examples/order/clients/typescript/generated/** linguist-generated=true
+scaffold/examples/order/internal/data/ent/** linguist-generated=true
 scaffold/**/wire_gen.go.tmpl linguist-generated=true
 *.pb.go.tmpl       linguist-generated=true
 

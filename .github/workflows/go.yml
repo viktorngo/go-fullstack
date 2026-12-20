@@ -53,7 +53,7 @@ jobs:
       - name: Test
         # CLI tests. The skeleton (scaffold/base) is .tmpl source and is tested
         # in a generated project by the skeleton job; the MySQL outbox test
-        # lives in the Todo overlay and runs in the example-todo job.
+        # lives in the example overlay and runs in the example-order job.
         run: go test -v ./...
 
   skeleton:
@@ -113,14 +113,14 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check the examples against the Todo overlay
-        # The examples are rendered from scaffold/examples/todo, the same files
-        # a Todo project is generated from, so no generated-project diff is needed.
+      - name: Check the examples against the example overlay
+        # The examples are rendered from scaffold/examples/order, the same files
+        # an example project is generated from, so no generated-project diff is needed.
         run: go run ./scripts harness_examples --check
 
-  example-todo:
-    name: Example Todo
-    # Generates the Todo example (scaffold/examples/todo overlay on
+  example-order:
+    name: Example Order
+    # Generates the example (scaffold/examples/order overlay on
     # scaffold/base) through the CLI and checks the generated project.
     runs-on: ubuntu-latest
     services:
@@ -156,7 +156,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: scaffold/examples/todo/web/.lint/package-lock.json
+          cache-dependency-path: scaffold/examples/order/web/.lint/package-lock.json
 
       - name: Install Buf
         # newProject runs `make config` (buf generate). Version matches docs/cli.md.
@@ -164,43 +164,43 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Materialize the Todo project
+      - name: Materialize the example project
         # Commit the generated tree so the drift checks below can diff it.
         run: |
-          go run ./scripts example_todo materialize "$RUNNER_TEMP/example-todo"
-          cd "$RUNNER_TEMP/example-todo"
+          go run ./scripts example_order materialize "$RUNNER_TEMP/example-order"
+          cd "$RUNNER_TEMP/example-order"
           git init -q
           git add -A
-          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "generated Todo project"
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "generated example project"
 
       - name: Vet
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         run: go vet ./...
 
       - name: Overlay copies of generated protobuf code are current
         # `new` regenerates these from the Todo protos; the overlay keeps the
         # reviewed copies (overlayRegenerated in internal/project/scaffold_overlay_test.go).
         run: |
-          overlay=scaffold/examples/todo
-          project="$RUNNER_TEMP/example-todo"
+          overlay=scaffold/examples/order
+          project="$RUNNER_TEMP/example-order"
           failed=0
           for f in error_reason.pb.go todo.pb.go todo_grpc.pb.go todo_http.pb.go; do
             cmp "$project/api/todo/v1/$f" "$overlay/api/todo/v1/$f.tmpl" || failed=1
           done
           cmp "$project/openapi.yaml" "$overlay/internal/openapi/openapi.yaml" || failed=1
           if [ "$failed" -ne 0 ]; then
-            echo '::error::Copy the regenerated files from a materialized project back into scaffold/examples/todo.'
+            echo '::error::Copy the regenerated files from a materialized project back into scaffold/examples/order.'
           fi
           exit "$failed"
 
       - name: Test
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         env:
           TODO_OUTBOX_TEST_MYSQL_DSN: todo:todo-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/todo_test?parseTime=true&timeout=5s
         run: go test ./...
 
       - name: Ent code is up to date
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         # go.mod and go.sum are excluded: `go run -mod=mod` adds go.sum lines
         # and the generated go.mod is pinned, not tidied.
         run: |
@@ -209,12 +209,12 @@ jobs:
           if [ -n "$changes" ]; then
             printf '%s\n' "$changes"
             git diff -- . ':!go.mod' ':!go.sum'
-            echo '::error::The Ent code in scaffold/examples/todo/internal/data/ent is stale; regenerate it in a materialized project and copy it back as .go.tmpl.'
+            echo '::error::The Ent code in scaffold/examples/order/internal/data/ent is stale; regenerate it in a materialized project and copy it back as .go.tmpl.'
             exit 1
           fi
 
       - name: Wire and generated code are up to date
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         # Same as the project's `make generate` (tidy, go generate ./..., tidy).
         # Wire output is compared byte for byte, import order included.
         run: |
@@ -229,7 +229,7 @@ jobs:
           git checkout -- go.mod go.sum
 
       - name: Lint frontend API usage
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         # The project has frontend, frontend-react and frontend-vue; the lint
         # covers web/, so all three Todo SPAs are checked.
         run: |
@@ -238,7 +238,7 @@ jobs:
           npm --prefix web/.lint test
 
       - name: Check generated TypeScript SDK
-        working-directory: ${{ runner.temp }}/example-todo
+        working-directory: ${{ runner.temp }}/example-order
         # The generated project's frontend-contract workflow, run here because
         # the template repository has no Todo frontend of its own.
         run: |
@@ -248,6 +248,6 @@ jobs:
           changes=$(git status --porcelain --untracked-files=all -- openapi.yaml clients/typescript/generated)
           if [ -n "$changes" ]; then
             printf '%s\n' "$changes"
-            echo '::error::The Todo OpenAPI or TypeScript SDK in scaffold/examples/todo is stale; run make client-ts in a materialized project and copy the result back.'
+            echo '::error::The example OpenAPI or TypeScript SDK in scaffold/examples/order is stale; run make client-ts in a materialized project and copy the result back.'
             exit 1
           fi

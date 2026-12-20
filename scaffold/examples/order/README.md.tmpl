@@ -2,7 +2,7 @@
 
 Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
-This project was created with `--example todo`, so it includes the Todo
+This project was created with `--example order`, so it includes the Todo
 resource as reference code for API shape, layering, code generation and
 testing. Replace it with your own domain model. Projects created without
 `--example` start as an empty skeleton.
@@ -13,7 +13,7 @@ From the project root, start the selected components with Docker Compose
 v2.20.0 or newer.
 
 ```sh
-TODO_SWAGGER_ENABLED=true docker compose up --build -d
+ORDER_SWAGGER_ENABLED=true docker compose up --build -d
 docker compose ps
 ```
 
@@ -21,14 +21,14 @@ Once the service is ready, open the URL for an installed component.
 
 | Component | URL | Port override |
 | --- | --- | --- |
-| `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `TODO_HTTP_PORT` |
-| `frontend-react` | [React Todo app](http://127.0.0.1:3000) | `TODO_FRONTEND_REACT_PORT` |
-| `frontend-vue` | [Vue Todo app](http://127.0.0.1:3001) | `TODO_FRONTEND_VUE_PORT` |
-| `frontend` | [TypeScript Todo app](http://127.0.0.1:3002) | `TODO_FRONTEND_PORT` |
+| `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `ORDER_HTTP_PORT` |
+| `frontend-react` | [React Todo app](http://127.0.0.1:3000) | `ORDER_FRONTEND_REACT_PORT` |
+| `frontend-vue` | [Vue Todo app](http://127.0.0.1:3001) | `ORDER_FRONTEND_VUE_PORT` |
+| `frontend` | [TypeScript Todo app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
 
 Try adding a Todo in the app and reloading the page to see it saved. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
-For a frontend-only project, set `FRONTEND_TODO_API` to a reachable REST API
+For a frontend-only project, set `FRONTEND_ORDER_API` to a reachable REST API
 before starting Compose, or run the REST API on the host at port `8000`.
 
 With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
@@ -203,7 +203,7 @@ After editing an Ent schema, run `go generate ./internal/data/ent` and
 
 Swagger is off by default. Set `server.http.swagger_enabled: true` in
 `configs/rest.yaml` for local use. Keep it `false` in production. With Compose,
-set `TODO_SWAGGER_ENABLED=true` to enable it or `TODO_SWAGGER_ENABLED=false` to
+set `ORDER_SWAGGER_ENABLED=true` to enable it or `ORDER_SWAGGER_ENABLED=false` to
 disable it. For direct runs, `KRATOS_SWAGGER_ENABLED=true` or `false` overrides
 the YAML value. Restart REST to apply config changes.
 
@@ -223,7 +223,7 @@ go run ./cmd/server frontend-react
 Use `frontend` or `frontend-vue` in both commands for the other variants.
 Go serves `web/<mode>/dist/`. The browser renders the app and calls the Todo
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
-alongside the frontend or set `FRONTEND_TODO_API` to the URL of a running REST
+alongside the frontend or set `FRONTEND_ORDER_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
 Run `make lint-frontend` to check that API calls go through `web/todos.ts` and
@@ -244,10 +244,10 @@ the static bundle already in place.
 docker build --target frontend-react -t todo-react .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_TODO_API=http://host.docker.internal:8000 todo-react
+  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 todo-react
 ```
 
-Use the REST service URL as `FRONTEND_TODO_API` when it runs on the same
+Use the REST service URL as `FRONTEND_ORDER_API` when it runs on the same
 Docker network. A Docker build without a target uses the project's default mode.
 
 With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewTodoServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `todoServiceListTodos`.

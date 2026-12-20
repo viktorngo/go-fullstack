@@ -3,6 +3,7 @@ package project
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -104,10 +105,28 @@ func testFrontendCompose(t *testing.T, service map[string]any, mode string, with
 	env, _ := service["environment"].(map[string]any)
 	deps, _ := service["depends_on"].(map[string]any)
 	if withREST {
-		if env["FRONTEND_TODO_API"] != "http://rest:8000" || deps["rest"] == nil {
+		if env["FRONTEND_ORDER_API"] != "http://rest:8000" || deps["rest"] == nil {
 			t.Fatalf("frontend environment = %v, dependencies = %v", env, deps)
 		}
-	} else if env["FRONTEND_TODO_API"] != "${FRONTEND_TODO_API:-http://host.docker.internal:8000}" || len(deps) != 0 {
+	} else if env["FRONTEND_ORDER_API"] != "${FRONTEND_ORDER_API:-http://host.docker.internal:8000}" || len(deps) != 0 {
 		t.Fatalf("standalone frontend environment = %v, dependencies = %v", env, deps)
+	}
+}
+
+// TestComposeEnvPrefixByExample checks the example's Compose variables use the
+// ORDER prefix and none of the template's TODO_ names survive.
+func TestComposeEnvPrefixByExample(t *testing.T) {
+	data, err := renderComposeFor([]string{"rest", "grpc", "frontend-react"}, false, exampleOrder, templateModule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compose := string(data)
+	for _, want := range []string{"${ORDER_HTTP_PORT:-8000}", "${ORDER_GRPC_PORT:-9000}", "${ORDER_FRONTEND_REACT_PORT:-3000}", "${ORDER_SWAGGER_ENABLED:-}", "FRONTEND_ORDER_API"} {
+		if !strings.Contains(compose, want) {
+			t.Errorf("compose lacks %s:\n%s", want, compose)
+		}
+	}
+	if strings.Contains(compose, "TODO_") {
+		t.Errorf("compose still has a TODO_ name:\n%s", compose)
 	}
 }

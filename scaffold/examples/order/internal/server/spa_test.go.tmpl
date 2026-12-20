@@ -37,7 +37,7 @@ func TestSPAServerServesBuildAndProxiesREST(t *testing.T) {
 		_, _ = io.WriteString(w, `{"id":"1"}`)
 	}))
 	t.Cleanup(upstream.Close)
-	t.Setenv("FRONTEND_TODO_API", upstream.URL)
+	t.Setenv("FRONTEND_ORDER_API", upstream.URL)
 	t.Setenv("FRONTEND_DIST", "")
 	srv, err := NewSPAServer(dir)
 	if err != nil {

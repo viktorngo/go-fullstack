@@ -1,14 +1,15 @@
 // Command harness_examples renders the Todo reference examples shipped in the
-// agent harness from the Todo overlay (scaffold/examples/todo, the files a
-// `--example todo` project is generated from), and checks they have not drifted.
+// agent harness from the example overlay (scaffold/examples/order, the files an
+// `--example order` project is generated from), and checks they have not drifted.
+// Until the overlay content moves from Todo to Order, the examples stay Todo.
 //
 //	go run ./scripts harness_examples          # regenerate
 //	go run ./scripts harness_examples --check  # exit 1 on drift
 //
-// The same command also materializes the Todo example project (see
-// example_todo.go):
+// The same command also materializes the Order example project (see
+// example_order.go):
 //
-//	go run ./scripts example_todo materialize <dir>
+//	go run ./scripts example_order materialize <dir>
 //
 // The scripts directory belongs to the template repository only: it is not in
 // the embed list of scaffold/embed.go, so generated projects never receive it.
@@ -39,10 +40,10 @@ var harnessReferenceDirs = []string{
 	"scaffold/agent-harness/.agents/references",
 }
 
-// exampleSourcePath is where name lives in the template: the Todo overlay,
+// exampleSourcePath is where name lives in the template: the example overlay,
 // with Go files stored as <name>.tmpl.
 func exampleSourcePath(root, name string) string {
-	p := filepath.Join(root, "scaffold", "examples", "todo", filepath.FromSlash(name))
+	p := filepath.Join(root, "scaffold", "examples", "order", filepath.FromSlash(name))
 	if strings.HasSuffix(name, ".go") {
 		p += ".tmpl"
 	}
@@ -198,12 +199,12 @@ func missingReferences(md []byte, refDir string) []string {
 
 // run executes the command against root and returns the exit code.
 func run(root string, args []string, stdout io.Writer) int {
-	if len(args) > 0 && args[0] == "example_todo" {
-		return runExampleTodo(root, args[1:], stdout)
+	if len(args) > 0 && args[0] == "example_order" {
+		return runExampleOrder(root, args[1:], stdout)
 	}
 	if len(args) == 0 || args[0] != "harness_examples" {
 		fmt.Fprintln(stdout, "usage: go run ./scripts harness_examples [--check]")
-		fmt.Fprintln(stdout, "       go run ./scripts example_todo materialize <dir>")
+		fmt.Fprintln(stdout, "       go run ./scripts example_order materialize <dir>")
 		return 2
 	}
 	check := false

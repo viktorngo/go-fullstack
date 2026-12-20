@@ -30,13 +30,13 @@ func NewSPAServer(dist string) (*kratoshttp.Server, error) {
 	if addr == "" {
 		addr = "127.0.0.1:3000"
 	}
-	upstream := os.Getenv("FRONTEND_TODO_API")
+	upstream := os.Getenv("FRONTEND_ORDER_API")
 	if upstream == "" {
 		upstream = "http://127.0.0.1:8000"
 	}
 	target, err := url.Parse(upstream)
 	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") {
-		return nil, fmt.Errorf("FRONTEND_TODO_API must be an HTTP(S) URL")
+		return nil, fmt.Errorf("FRONTEND_ORDER_API must be an HTTP(S) URL")
 	}
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(target)

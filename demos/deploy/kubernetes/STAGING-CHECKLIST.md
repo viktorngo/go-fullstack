@@ -13,7 +13,7 @@
 
 - [ ] Bàn giao commit, hai image digest có lệnh `migrate`, cùng kết quả test của bản candidate. Xác nhận image nền vẫn đọc được schema sau migration và xử lý được event, workflow đang tồn tại sau khi candidate chạy.
 - [ ] Chốt cùng DevOps chính sách truy cập HTTP/gRPC và điểm thực thi xác thực. Nếu Kafka yêu cầu SASL/TLS hoặc Temporal yêu cầu mTLS/API key, team app bổ sung cấu hình client tương ứng trước khi nghiệm thu.
-- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../../scaffold/examples/todo/internal/observability/compose_stream_test.go.tmpl)
+- [ ] Chuẩn bị Todo thử nghiệm và đặt `KRATOS_TODO_REMINDER_DELAY` ngắn trên staging để quan sát workflow hoàn tất. Giữ Todo này đến khi activity chạy xong, rồi dọn dữ liệu thử. [Smoke test `SyncTodos`](../../../scaffold/examples/order/internal/observability/compose_stream_test.go.tmpl)
 
 ## 3. DevOps + team app — Nghiệm thu `SyncTodos` và rollback
 

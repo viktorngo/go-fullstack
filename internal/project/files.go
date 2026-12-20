@@ -12,8 +12,8 @@ import (
 const scaffoldPrefix = "scaffold/"
 
 // templateFiles serves scaffold.Files at its repository paths
-// (scaffold/base/..., scaffold/examples/todo/..., scaffold/agent-harness/...),
-// so baseDir, todoOverlayDir and agentHarnessSource name the same directory in
+// (scaffold/base/..., scaffold/examples/order/..., scaffold/agent-harness/...),
+// so baseDir, exampleOverlayDir and agentHarnessSource name the same directory in
 // the embedded files and in a checkout.
 var templateFiles = repoFS{scaffold.Files}
 

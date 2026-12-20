@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -122,28 +123,35 @@ func TestSkeletonHasNoTodo(t *testing.T) {
 	}
 }
 
-// rootTreeDirs are the directories that make up the Todo-free skeleton and
-// must not mention todo. The operations demos under demos/ describe the Todo
-// stack on purpose and are not scanned; README.md, "Dormant demo entry
-// points", lists them.
+// rootTreeDirs are the directories that make up the example-free skeleton and
+// must not mention the example's domain. The operations demos under demos/
+// describe the Todo stack on purpose and are not scanned; README.md, "Dormant
+// demo entry points", lists them.
 var rootTreeDirs = []string{baseDir}
 
 // rootTodoExempt lists the tracked files under rootTreeDirs allowed to mention
 // todo. The only one is a template: baseDir/compose.yaml, the Compose model
-// written for the Todo example, which renderComposeFor never copies verbatim
-// (it picks services and, for example none, replaces every Todo name;
-// TestSkeletonComposeAndCI checks the result). Never add Go code or another
-// template source here: move it to todoOverlayDir instead.
+// written with Todo names, which renderComposeFor never copies verbatim (it
+// picks services and renames the Todo names: to the module prefix for example
+// none, to ORDER for example order; TestSkeletonComposeAndCI checks the
+// result). Never add Go code or another template source here: move it to
+// exampleOverlayDir instead. The Todo guard goes away when the overlay stops
+// carrying Todo code.
 var rootTodoExempt = []string{
 	baseDir + "/compose.yaml",
 }
 
-// TestRootTreeHasNoTodo guards the base half of the overlay split: baseDir is
-// the Todo-free skeleton, and every Todo file lives under todoOverlayDir. It
-// scans the tracked files (git ls-files) of rootTreeDirs rather than a
-// generated project, so a Todo file added to baseDir fails even when no
-// component selects it or the embed list misses it.
-func TestRootTreeHasNoTodo(t *testing.T) {
+// orderDomain matches the Order example's domain vocabulary: the capitalised
+// word and identifiers built on it, the plural, and order_ or order- names.
+// The plain English word "order" (as in "offset order") does not match.
+var orderDomain = regexp.MustCompile(`\bOrders?\b|\bOrder[A-Z]\w*|\bORDER_|\borders\b|\border[_-]\w+|/orders?\b|(?i:inventory)`)
+
+// rootTreeMentions scans the tracked files (git ls-files) of rootTreeDirs
+// rather than a generated project, so a file added to baseDir fails even when
+// no component selects it or the embed list misses it. It returns the files
+// that match and the exempt files that do not.
+func rootTreeMentions(t *testing.T, mentions func(string) bool, exempt []string) (found, staleExempt []string) {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git is not installed")
@@ -154,7 +162,6 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 	if err != nil {
 		t.Skipf("not a git checkout: %v", err)
 	}
-	var found, staleExempt []string
 	for _, name := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		if name == "" {
 			continue
@@ -166,19 +173,53 @@ func TestRootTreeHasNoTodo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mentions := strings.Contains(strings.ToLower(name), "todo") || bytes.Contains(bytes.ToLower(content), []byte("todo"))
-		switch exempt := slices.Contains(rootTodoExempt, name); {
-		case mentions && !exempt:
+		hit := mentions(name) || mentions(string(content))
+		switch isExempt := slices.Contains(exempt, name); {
+		case hit && !isExempt:
 			found = append(found, name)
-		case !mentions && exempt:
+		case !hit && isExempt:
 			staleExempt = append(staleExempt, name)
 		}
 	}
+	return found, staleExempt
+}
+
+// TestRootTreeHasNoTodo guards the base half of the overlay split while the
+// overlay still carries Todo code: baseDir is the example-free skeleton, and
+// every Todo file lives under exampleOverlayDir.
+func TestRootTreeHasNoTodo(t *testing.T) {
+	found, staleExempt := rootTreeMentions(t, func(text string) bool {
+		return strings.Contains(strings.ToLower(text), "todo")
+	}, rootTodoExempt)
 	if len(found) > 0 {
-		t.Errorf("skeleton files mention todo; move them to %s:\n%s", todoOverlayDir, strings.Join(found, "\n"))
+		t.Errorf("skeleton files mention todo; move them to %s:\n%s", exampleOverlayDir, strings.Join(found, "\n"))
 	}
 	if len(staleExempt) > 0 {
 		t.Errorf("rootTodoExempt lists files that no longer mention todo; drop them:\n%s", strings.Join(staleExempt, "\n"))
+	}
+}
+
+// TestRootTreeHasNoOrder is the same guard for the Order example: baseDir is
+// the example-free skeleton, and every Order file lives under exampleOverlayDir.
+func TestRootTreeHasNoOrder(t *testing.T) {
+	found, _ := rootTreeMentions(t, orderDomain.MatchString, nil)
+	if len(found) > 0 {
+		t.Errorf("skeleton files mention order; move them to %s:\n%s", exampleOverlayDir, strings.Join(found, "\n"))
+	}
+}
+
+// TestOrderDomainPattern pins what the Order guard flags and what it lets
+// through, so it cannot silently go blind or start flagging English.
+func TestOrderDomainPattern(t *testing.T) {
+	for text, want := range map[string]bool{
+		"OrderService": true, "Order": true, "api/order/v1": true, "/v1/orders/create": true,
+		"order_id": true, "ORDER_HTTP_PORT": true, "InventoryItem": true, "orders": true,
+		"offset order": false, "checklist order.": false, "recorder": false, "border": false,
+		"Preorder": false, "reorder": false, "ordering": false,
+	} {
+		if got := orderDomain.MatchString(text); got != want {
+			t.Errorf("orderDomain.MatchString(%q) = %v, want %v", text, got, want)
+		}
 	}
 }
 
@@ -584,10 +625,10 @@ func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 		names         []string
 	}{
 		{"none", exampleNone, full},
-		{"todo", exampleTodo, full},
+		{"order", exampleOrder, full},
 		{"none-cronjob", exampleNone, []string{"cronjob"}},
 		{"none-frontend", exampleNone, []string{"frontend"}},
-		{"todo-rest", exampleTodo, []string{"rest"}},
+		{"order-rest", exampleOrder, []string{"rest"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "proj")

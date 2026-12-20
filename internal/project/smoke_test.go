@@ -94,9 +94,9 @@ func TestSmokeSkeleton(t *testing.T) {
 func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	t.Helper()
 	temp := t.TempDir()
-	project := filepath.Join(temp, "todo")
+	project := filepath.Join(temp, "example")
 	server := filepath.Join(temp, "server")
-	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", "rest", "--example", "todo")
+	buildSmokeCommand(t, ctx, temp, cli, "new", "example", "--module", smokeModule, "--components", "rest", "--example", "order")
 	checkSmokeComponents(t, project, []string{"rest"})
 	buildSmokeCommand(t, ctx, project, "go", "build", "-o", server, "./cmd/server")
 

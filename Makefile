@@ -8,10 +8,10 @@ ALL_COMPONENTS=rest,grpc,consumer,worker,oauth2,cronjob,frontend,frontend-react,
 TEMPLATE_MODULE=github.com/viktorngo/go-fullstack
 
 # The project skeleton lives in scaffold/base (Go sources as .go.tmpl) and the
-# Todo example in scaffold/examples/todo. Neither builds or generates in place:
+# example in scaffold/examples/order. Neither builds or generates in place:
 # their generated files are refreshed in a generated project and copied back
-# with the .tmpl suffix (skeleton-generated for scaffold/base; example-todo and
-# the steps in scaffold/examples/todo/README.md for the overlay).
+# with the .tmpl suffix (skeleton-generated for scaffold/base; example-order and
+# the steps in scaffold/examples/order/README.md for the overlay).
 
 .PHONY: init
 # Install Buf, which `go-fullstack new` and the tests need
@@ -54,13 +54,13 @@ skeleton-generated:
 harness-examples:
 	go run ./scripts harness_examples
 
-.PHONY: example-todo
-# Materialize the Todo example project into DIR (must not exist; default: a new temp dir)
-example-todo:
+.PHONY: example-order
+# Materialize the example project into DIR (must not exist; default: a new temp dir)
+example-order:
 	@dir="$(DIR)"; \
-		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/todo"; fi; \
-		go run ./scripts example_todo materialize "$$dir" && \
-		printf '\nTodo project: %s\nEdit it there. Copy back into scaffold/examples/todo only files that exist there\nor are new and Todo-only (Go files as .go.tmpl); make shared-file changes in scaffold/base.\n' "$$dir"
+		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/order"; fi; \
+		go run ./scripts example_order materialize "$$dir" && \
+		printf '\nExample project: %s\nEdit it there. Copy back into scaffold/examples/order only files that exist there\nor are new and example-only (Go files as .go.tmpl); make shared-file changes in scaffold/base.\n' "$$dir"
 
 .PHONY: smoke-boilerplate
 # Smoke-test the default skeleton build, generated Todo delivery, and React and Vue Compose stacks
@@ -70,7 +70,7 @@ smoke-boilerplate:
 .PHONY: smoke-observability
 # Dormant: the observability smoke suite runs in no project yet
 smoke-observability:
-	@echo 'smoke-observability is dormant: its tests live in scaffold/examples/todo/internal/observability/compose_*_test.go.tmpl and no project renders them yet. See README.md, "Dormant demo entry points".' >&2
+	@echo 'smoke-observability is dormant: its tests live in scaffold/examples/order/internal/observability/compose_*_test.go.tmpl and no project renders them yet. See README.md, "Dormant demo entry points".' >&2
 	@exit 1
 
 # show help

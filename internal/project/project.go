@@ -22,8 +22,8 @@ const (
 )
 
 const (
-	exampleNone = "none"
-	exampleTodo = "todo"
+	exampleNone  = "none"
+	exampleOrder = "order"
 	// defaultExample applies when no example is requested.
 	defaultExample = exampleNone
 )
@@ -31,13 +31,13 @@ const (
 type manifest struct {
 	Version    int      `json:"version"`
 	Components []string `json:"components"`
-	// Example is "none" or "todo"; projects created before it existed are "todo".
+	// Example is "none" or "order". It is required: a manifest without it is invalid.
 	Example string `json:"example,omitempty"`
 }
 
-// manifestVersion is 2 for Todo-free projects so a CLI that predates the
-// example field refuses them instead of adding Todo files; Todo projects keep
-// version 1 and stay readable by older CLIs.
+// manifestVersion is 2 for example-free projects so a CLI that predates the
+// example field refuses them instead of adding example files; example projects
+// keep version 1.
 func manifestVersion(example string) int {
 	if example == exampleNone {
 		return 2
@@ -56,15 +56,21 @@ func validateExample(example string, names []string) error {
 	switch example {
 	case "", exampleNone:
 		return nil
-	case exampleTodo:
+	case exampleOrder:
 		if slices.ContainsFunc(names, func(name string) bool {
 			return isAPIComponent(name) || isFrontendComponent(name) || name == "consumer" || name == "worker"
 		}) {
 			return nil
 		}
-		return errors.New("example todo requires at least one of the rest, grpc, consumer, worker or frontend components")
+		return errors.New("example order requires at least one of the rest, grpc, consumer, worker or frontend components")
 	}
-	return fmt.Errorf("unknown example %q", example)
+	return unknownExampleError(example)
+}
+
+// unknownExampleError names the valid example values so a user who still
+// passes a removed one (for example "todo") sees what to use instead.
+func unknownExampleError(example string) error {
+	return fmt.Errorf("unknown example %q (valid values: %s, %s)", example, exampleNone, exampleOrder)
 }
 
 func readManifest(root *os.Root) (manifest, []byte, error) {
@@ -80,11 +86,11 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 		return state, nil, fmt.Errorf("unsupported %s version %d", manifestName, state.Version)
 	}
 	switch state.Example {
+	case exampleNone, exampleOrder:
 	case "":
-		state.Example = exampleTodo
-	case exampleNone, exampleTodo:
+		return state, nil, fmt.Errorf("invalid %s: missing example (valid values: %s, %s)", manifestName, exampleNone, exampleOrder)
 	default:
-		return state, nil, fmt.Errorf("invalid example %q in %s", state.Example, manifestName)
+		return state, nil, fmt.Errorf("invalid example %q in %s (valid values: %s, %s)", state.Example, manifestName, exampleNone, exampleOrder)
 	}
 	want := len(state.Components)
 	if slices.Contains(state.Components, agentHarnessAlias) {
@@ -140,8 +146,8 @@ func newProject(pins Pins, directory, module string, names []string, example str
 	if example == "" {
 		example = defaultExample
 	}
-	if example != exampleNone && example != exampleTodo {
-		return fmt.Errorf("unknown example %q", example)
+	if example != exampleNone && example != exampleOrder {
+		return unknownExampleError(example)
 	}
 	if err := validateComponentDependencies(names); err != nil {
 		return err
@@ -254,7 +260,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		return slices.Contains(previous, name)
 	})
 	withMigrations := false
-	if state.Example != exampleNone && slices.ContainsFunc(names, usesTodoDatabase) {
+	if state.Example != exampleNone && slices.ContainsFunc(names, usesDatabase) {
 		mainSource, err := root.ReadFile("cmd/server/main.go")
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err

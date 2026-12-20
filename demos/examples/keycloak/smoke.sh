@@ -7,7 +7,7 @@ cd "$example_dir/../../.."
 # Dormant: TestKeycloakOAuth2 lives only in the Todo overlay and no project
 # renders it yet. See README.md, "Dormant demo entry points".
 if [[ ! -f cmd/server/keycloak_e2e_test.go ]]; then
-  printf 'demos/examples/keycloak/smoke.sh is dormant: its test lives in scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl and no project renders it yet.\n' >&2
+  printf 'demos/examples/keycloak/smoke.sh is dormant: its test lives in scaffold/examples/order/cmd/server/keycloak_e2e_test.go.tmpl and no project renders it yet.\n' >&2
   exit 1
 fi
 

@@ -49,7 +49,7 @@ database must exist. On an empty database the baseline creates both tables.
 
 ### Adopt an existing database
 
-Compare `SHOW CREATE TABLE` output with the [baseline SQL](../../../scaffold/examples/todo/deploy/migrations)
+Compare `SHOW CREATE TABLE` output with the [baseline SQL](../../../scaffold/examples/order/deploy/migrations)
 before the first Atlas deploy. If the schema matches both `001` and `002`,
 pass `002` as the fourth argument to `deploy.sh`. If it matches `001` and has
 only `todos`, pass `001` so the Job creates `todo_outbox`. Resolve any schema
@@ -69,7 +69,7 @@ The probe uses the caller's system trust store. If the route requires bearer
 authentication, supply `ROLLOUT_GRPC_BEARER_TOKEN` in the environment.
 
 > Dormant: the gRPC probe lives in the Todo overlay
-> (`scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl`), so the
+> (`scaffold/examples/order/deploy/kubernetes/rollout_grpc.go.tmpl`), so the
 > script exits with a message. See
 > [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
 

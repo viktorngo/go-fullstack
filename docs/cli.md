@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng CLI của go-fullstack
 
-`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng và cấu hình chạy. Mặc định project là một khung rỗng, chưa có resource nghiệp vụ nào. Thêm `--example todo` nếu muốn có resource Todo làm mã mẫu.
+`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng và cấu hình chạy. Mặc định project là một khung rỗng, chưa có resource nghiệp vụ nào. Thêm `--example order` nếu muốn có resource Todo làm mã mẫu.
 
 ## 1. Cài CLI
 
@@ -19,7 +19,7 @@ Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN
 
 Để build CLI từ mã nguồn đã clone, chạy `make cli` trong repo rồi dùng `./bin/go-fullstack`.
 
-Mã Go của CLI nằm ở `main.go` (gốc repo) và `internal/`: `internal/cli` phân tích lệnh, `internal/project` sinh và cập nhật project. Khung rỗng mà CLI sinh ra khi không có `--example` nằm trong `scaffold/base/`; file Go ở đó mang đuôi `.go.tmpl` nên chỉ được build và test trong project sinh ra. Sau khi sửa khung, chạy `make test-skeleton` để sinh một project `none` đủ component rồi chạy `go vet ./...` và `go test ./...` trong đó. Nếu thay đổi ảnh hưởng tới mã sinh tự động (`conf.proto`, injector hoặc provider set của Wire), chạy `make skeleton-generated` để sinh lại `conf.pb.go.tmpl` và `wire_gen.go.tmpl`. Mã mẫu Todo nằm riêng trong `scaffold/examples/todo/` và chỉ được áp lên khi chạy với `--example todo`. Nếu muốn sửa mẫu Todo, chạy `make example-todo` để sinh một project Todo đầy đủ. Sửa và kiểm thử trong project đó. Chỉ chép về `scaffold/examples/todo/` những file đã có sẵn trong overlay hoặc file mới chỉ dành cho Todo, đặt đúng logical path; riêng file Go cần thêm đuôi `.tmpl`. Thay đổi ở file dùng chung thì sửa thẳng trong `scaffold/base/`, không chép vào overlay. Xem [Work on the template](../README.md#work-on-the-template).
+Mã Go của CLI nằm ở `main.go` (gốc repo) và `internal/`: `internal/cli` phân tích lệnh, `internal/project` sinh và cập nhật project. Khung rỗng mà CLI sinh ra khi không có `--example` nằm trong `scaffold/base/`; file Go ở đó mang đuôi `.go.tmpl` nên chỉ được build và test trong project sinh ra. Sau khi sửa khung, chạy `make test-skeleton` để sinh một project `none` đủ component rồi chạy `go vet ./...` và `go test ./...` trong đó. Nếu thay đổi ảnh hưởng tới mã sinh tự động (`conf.proto`, injector hoặc provider set của Wire), chạy `make skeleton-generated` để sinh lại `conf.pb.go.tmpl` và `wire_gen.go.tmpl`. Mã mẫu Todo nằm riêng trong `scaffold/examples/order/` và chỉ được áp lên khi chạy với `--example order`. Nếu muốn sửa mẫu Todo, chạy `make example-order` để sinh một project Todo đầy đủ. Sửa và kiểm thử trong project đó. Chỉ chép về `scaffold/examples/order/` những file đã có sẵn trong overlay hoặc file mới chỉ dành cho Todo, đặt đúng logical path; riêng file Go cần thêm đuôi `.tmpl`. Thay đổi ở file dùng chung thì sửa thẳng trong `scaffold/base/`, không chép vào overlay. Xem [Work on the template](../README.md#work-on-the-template).
 
 ## 2. Tạo và chạy project đầu tiên
 
@@ -35,17 +35,17 @@ Dùng ↑/↓ để di chuyển, Space để chọn component và Enter để x�
 
 Khi không có `--example`, CLI sinh khung rỗng: `api/` chưa có proto, `ProviderSet` của `biz`, `data` và `service` còn rỗng, REST chỉ phục vụ health probe và một tài liệu OpenAPI rỗng, `consumer` và `worker` chưa đăng ký handler hay workflow nào, còn các SPA hiển thị trang giới thiệu tĩnh. README của project giải thích layering contract và các bước thêm resource đầu tiên. `make lint-arch` và `internal/archtest` kiểm tra luật import giữa các lớp. Nếu cài Agent Harness Kit, mã Todo nằm trong `references/examples/` của harness để agent tham khảo, không được biên dịch.
 
-Thêm `--example todo` để sinh bản đầy đủ có resource Todo: proto, schema Ent và migration, outbox, consumer Kafka, workflow Temporal và các SPA Todo.
+Thêm `--example order` để sinh bản đầy đủ có resource mẫu (nội dung overlay hiện vẫn là mã Todo và đang được thay dần bằng Order): proto, schema Ent và migration, outbox, consumer Kafka, workflow Temporal và các SPA Todo.
 
 ```sh
-go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example todo
+go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example order
 ```
 
-Cờ chỉ nhận giá trị `todo` và cần ít nhất một trong các component `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. CLI ghi lựa chọn vào khóa `example` của `.boilerplate.json`, và `go-fullstack add` về sau làm theo khóa này. Project tạo trước khi có cờ không có khóa `example` nên được coi là project Todo; `go-fullstack update` giữ nguyên các file Todo của chúng.
+Cờ chỉ nhận giá trị `order` và cần ít nhất một trong các component `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. CLI ghi lựa chọn vào khóa `example` của `.boilerplate.json`, và `go-fullstack add` về sau làm theo khóa này. Khóa `example` là bắt buộc: `.boilerplate.json` thiếu khóa này, hoặc ghi giá trị đã bị bỏ như `todo`, bị từ chối và CLI liệt kê các giá trị hợp lệ (`none`, `order`).
 
-Project không có Todo ghi `"version": 2` trong `.boilerplate.json`, còn project Todo giữ `"version": 1`. CLI cũ hơn bản này báo lỗi `unsupported .boilerplate.json version 2` thay vì thêm file Todo vào project, nên hãy cập nhật CLI trước khi chạy `add` hoặc `update`.
+Project không có ví dụ ghi `"version": 2` trong `.boilerplate.json`, còn project có ví dụ giữ `"version": 1`. CLI cũ hơn bản này báo lỗi `unsupported .boilerplate.json version 2` thay vì thêm file của ví dụ vào project, nên hãy cập nhật CLI trước khi chạy `add` hoặc `update`.
 
-Tên biến môi trường của Compose bắt đầu bằng một tiền tố. Với khung rỗng, tiền tố là phần cuối của module viết hoa, ký tự không hợp lệ đổi thành `_`, ví dụ `MY_SERVICE` cho `example.com/my-service`. Với `--example todo`, tiền tố là `TODO`. Các ví dụ dưới đây viết `<PREFIX>`.
+Tên biến môi trường của Compose bắt đầu bằng một tiền tố. Với khung rỗng, tiền tố là phần cuối của module viết hoa, ký tự không hợp lệ đổi thành `_`, ví dụ `MY_SERVICE` cho `example.com/my-service`. Với `--example order`, tiền tố là `ORDER`. Các ví dụ dưới đây viết `<PREFIX>`.
 
 ```sh
 cd my-service
@@ -54,7 +54,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example todo`, dùng **Try it out** và **Execute** để gọi `GET /v1/todos/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
+Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example order`, dùng **Try it out** và **Execute** để gọi `GET /v1/todos/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
 
 Swagger mặc định tắt. Khi chạy production, giữ `server.http.swagger_enabled: false` trong cấu hình REST và bỏ biến `<PREFIX>_SWAGGER_ENABLED` của Compose hoặc đặt biến này thành `false`.
 
@@ -88,9 +88,9 @@ Chọn ít nhất một component chạy được. Có thể chọn nhiều mode
 | `agent-harness-claude-code` | Agent Harness Kit cho Claude Code | Claude Code |
 | `agent-harness-codex` | Agent Harness Kit cho Codex | Codex |
 
-Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_API` (với `--example todo` là `FRONTEND_TODO_API`) đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
+Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_API` (với `--example order` là `FRONTEND_ORDER_API`) đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
 
-Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `consumer` và `worker`, nhưng cấu hình chưa khai báo database nên ứng dụng chưa kết nối tới MySQL. Cột phụ thuộc trong bảng trên mô tả project `--example todo`.
+Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `consumer` và `worker`, nhưng cấu hình chưa khai báo database nên ứng dụng chưa kết nối tới MySQL. Cột phụ thuộc trong bảng trên mô tả project `--example order`.
 
 ### Cổng trên máy khi chạy Compose
 
@@ -102,7 +102,7 @@ Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `cons
 | `frontend-vue` | `3001` | `<PREFIX>_FRONTEND_VUE_PORT` |
 | `frontend` | `3002` | `<PREFIX>_FRONTEND_PORT` |
 
-Đặt biến trong môi trường hoặc trong file `.env` của Compose nếu cổng đang được dùng. Ví dụ, trong project `--example todo`, đặt `TODO_FRONTEND_REACT_PORT=3100` rồi truy cập React ở `http://127.0.0.1:3100`. Đặt các tùy chỉnh Compose trong `compose.override.yaml`. Nếu project dùng file Compose riêng, thêm `./compose.boilerplate.yaml` vào `include` để dùng các dịch vụ CLI sinh ra.
+Đặt biến trong môi trường hoặc trong file `.env` của Compose nếu cổng đang được dùng. Ví dụ, trong project `--example order`, đặt `ORDER_FRONTEND_REACT_PORT=3100` rồi truy cập React ở `http://127.0.0.1:3100`. Đặt các tùy chỉnh Compose trong `compose.override.yaml`. Nếu project dùng file Compose riêng, thêm `./compose.boilerplate.yaml` vào `include` để dùng các dịch vụ CLI sinh ra.
 
 ## 4. Xem, thêm và cập nhật component
 
@@ -137,7 +137,7 @@ Sau khi cập nhật, chạy `<PREFIX>_SWAGGER_ENABLED=true docker compose up --
 
 Trong project đã sinh, chạy mỗi mode trong một tiến trình riêng. Giá trị mặc định khi bỏ tên mode là component chạy được đầu tiên theo thứ tự checklist lúc tạo project. Dùng tên mode rõ ràng khi viết script.
 
-Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example todo`, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project; DSN cần `parseTime=true`. Khung rỗng chưa cần database. Sau đó chạy:
+Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project; DSN cần `parseTime=true`. Khung rỗng chưa cần database. Sau đó chạy:
 
 ```sh
 # Terminal 1
@@ -148,7 +148,7 @@ make frontend-react
 go run ./cmd/server frontend-react -conf ./configs
 ```
 
-SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_API` (với `--example todo` là `FRONTEND_TODO_API`) để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.
+SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_API` (với `--example order` là `FRONTEND_ORDER_API`) để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.
 
 Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent hoặc Wire, dùng `make all` để sinh lại mã. Nếu đã cài REST và cần cập nhật SDK TypeScript theo hợp đồng mới, chạy `make client-ts`.
 
@@ -170,11 +170,11 @@ Agent Harness Kit cung cấp skill, vai trò agent và hook cho toàn dự án, 
 | Shell báo không tìm thấy `go-fullstack` | Thêm thư mục từ `go env GOBIN` vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. |
 | `no generated project found` khi chạy `list` hoặc `add` | Vào project đã tạo bằng CLI và kiểm tra `.boilerplate.json` còn ở thư mục gốc. |
 | `already exists` khi chạy `new` | Chọn thư mục đích chưa tồn tại. |
-| `unknown example` hoặc `example todo requires` khi chạy `new` | `--example` chỉ nhận `todo` và cần ít nhất một trong `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. Bỏ cờ để dùng khung rỗng. |
+| `unknown example` hoặc `example order requires` khi chạy `new` | `--example` chỉ nhận `order` và cần ít nhất một trong `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. Bỏ cờ để dùng khung rỗng. |
 | `already exists` khi chạy `add` | Kiểm tra file bị trùng mà CLI báo. So sánh và tích hợp theo cấu hình của project trước khi thử lại. |
 | `generate protobufs` thất bại | Kiểm tra Make, Buf và Go trên `PATH`, rồi xem lỗi plugin hoặc tải dependency trong output. |
 | `project is locked` hoặc phiên `add` trước bị ngắt | Đợi lệnh đang chạy kết thúc. Nếu tiến trình đã dừng, chạy lại `go-fullstack add` để CLI khôi phục từ journal trong `.boilerplate.lock/`. |
 | CLI báo có backup từ phiên bản cũ | Kiểm tra và khôi phục backup trước khi dọn lock cũ. Nếu CLI báo một file đã được sửa sau khi sinh, giữ bản chỉnh sửa và xử lý file được nêu trước khi thử lại. |
-| SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_API` (hoặc `FRONTEND_TODO_API` với `--example todo`) trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
+| SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_API` (hoặc `FRONTEND_ORDER_API` với `--example order`) trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
 
 README trong project được sinh có thêm cấu hình và lệnh cho từng runtime. Xem [README mẫu](../scaffold/base/README.md) nếu bạn muốn đọc trước khi tạo project.

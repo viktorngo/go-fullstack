@@ -11,7 +11,7 @@ components. [OpenTelemetry setup](#opentelemetry-for-production)
 This repository holds the `go-fullstack` CLI, which generates a new service
 from the templates it embeds. By default, `go-fullstack new` creates an
 empty skeleton: the layers, Wire injectors, configs and architecture checks
-are in place, but there is no business resource. Pass `--example todo` to include the Todo resource as reference code
+are in place, but there is no business resource. Pass `--example order` to include the Todo resource as reference code
 for API shape, layering, code generation, and testing.
 
 ## Quick Start
@@ -22,10 +22,10 @@ Buf. Run these commands from the directory where you want to create `todo-demo`.
 
 ```sh
 go install github.com/viktorngo/go-fullstack@latest
-go-fullstack new todo-demo --module example.com/todo-demo --example todo
+go-fullstack new todo-demo --module example.com/todo-demo --example order
 ```
 
-`--example todo` adds the runnable Todo demo. Omit it to start from the empty
+`--example order` adds the runnable Todo demo. Omit it to start from the empty
 skeleton described in [Create a New Project](#create-a-new-project).
 
 Use ↑/↓ to move, Space to select components, and Enter to confirm. Select at
@@ -83,12 +83,12 @@ Harness Kit installed, the Todo resource is kept as reference files under
 
 ```bash
 go-fullstack new my-service --module example.com/my-service --components rest,grpc
-go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example todo
+go-fullstack new todo-demo --module example.com/todo-demo --components rest,frontend-react --example order
 ```
 
-`--example todo` generates the full Todo project: the proto, Ent schema and
+`--example order` generates the full Todo project: the proto, Ent schema and
 migrations, outbox, Kafka consumer, Temporal workflow, and the Todo SPAs. It
-accepts only `todo` and needs at least one of `rest`, `grpc`, `consumer`,
+accepts only `order` and needs at least one of `rest`, `grpc`, `consumer`,
 `worker`, or a frontend. The choice is recorded as `example` in
 `.boilerplate.json`, and later `go-fullstack add` follows it. Projects created
 before the flag existed have no `example` key and are treated as Todo
@@ -178,10 +178,10 @@ integration. [Exploration](evals/project-explorer/README.md),
 The options `frontend`, `frontend-react`, and `frontend-vue` build
 client-rendered SPAs with vanilla TypeScript, React, and Vue respectively.
 In the default skeleton they show a static intro page and call no API. With
-`--example todo` they are Todo SPAs that use the generated TypeScript SDK for
+`--example order` they are Todo SPAs that use the generated TypeScript SDK for
 same-origin REST requests; the rest of this section describes that variant.
 In a skeleton project the frontend server reads `FRONTEND_API` instead of
-`FRONTEND_TODO_API`.
+`FRONTEND_ORDER_API`.
 
 In a generated project with `rest` and `frontend-react`, start
 `go run ./cmd/server rest` in one terminal.
@@ -198,7 +198,7 @@ Use `frontend` or `frontend-vue` in both commands for the other variants.
 Run these commands in a generated or materialized Todo project (see
 [Work on the template](#work-on-the-template)).
 
-Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_TODO_API`
+Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_ORDER_API`
 to point to another REST backend, or `FRONTEND_DIST` to point Go to the
 deployed directory containing `index.html`. The deployed frontend needs
 the Go process and the build directory.
@@ -221,11 +221,11 @@ The image starts the selected frontend on port `3000`.
 docker build --target frontend-react -t todo-react .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_TODO_API=http://host.docker.internal:8000 todo-react
+  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 todo-react
 ```
 
 This example uses the REST API running on the host. For a REST container on
-the same Docker network, set `FRONTEND_TODO_API` to its service URL.
+the same Docker network, set `FRONTEND_ORDER_API` to its service URL.
 The default Docker build produces the API and worker image.
 
 ### Run the boilerplate smoke test
@@ -243,10 +243,10 @@ and Buf on your PATH. The suite builds the CLI and generates five projects.
   with `go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' ./internal/project`.
 - The skeleton React case starts the default `rest` and `frontend-react`
   project with Compose and checks that the bundle is the intro page.
-- The delivery case uses `--example todo`, writes a Todo with REST, adds `consumer` and `worker`,
+- The delivery case uses `--example order`, writes a Todo with REST, adds `consumer` and `worker`,
   and follows the next Todo from the MySQL outbox through Kafka to the Temporal
   reminder activity with the original REST trace ID.
-- The React and Vue cases use `--example todo` and each run `docker compose up --build` with the
+- The React and Vue cases use `--example order` and each run `docker compose up --build` with the
   generated configuration. They check that Compose starts the selected frontend,
   REST and MySQL, and verify the static bundle and Todo create and list calls
   through the frontend's internal REST proxy.
@@ -266,11 +266,11 @@ main.go go.mod go.sum         CLI entrypoint; go.mod/go.sum pin every generated 
 internal/cli/                 Command-line parsing and prompts
 internal/project/             The generator (render, add, update) and its tests
 internal/tools/               tools.go: keeps go.mod pinning what the templates import
-scaffold/embed.go             Embeds base, examples/todo and agent-harness
+scaffold/embed.go             Embeds base, examples/order and agent-harness
 scaffold/base/                Project skeleton: what `new` renders without --example
-scaffold/examples/todo/       Todo overlay, applied only by --example todo
+scaffold/examples/order/      Example overlay, applied only by --example order
 scaffold/agent-harness/       Agent Harness Kit sources
-scripts/                      Template tools: harness_examples, example_todo
+scripts/                      Template tools: harness_examples, example_order
 demos/                        Dormant Todo operations demos (Kubernetes, observability, Keycloak)
 evals/                        Agent Harness Kit evals
 docs/                         CLI guide (Vietnamese), specs and plans
@@ -280,7 +280,7 @@ docs/                         CLI guide (Vietnamese), specs and plans
 project. Its Go files end in `.go.tmpl`, tests and `wire_gen.go` included,
 so the CLI module never compiles them; they build and test only in a
 generated project. The Todo example in
-[`scaffold/examples/todo/`](scaffold/examples/todo/README.md) is an overlay
+[`scaffold/examples/order/`](scaffold/examples/order/README.md) is an overlay
 on that tree: a file there replaces or adds the base file at the same
 logical path.
 
@@ -292,7 +292,7 @@ a generated project.
 | `make test` | `go vet ./...` and `go test ./...` for the CLI. Without `-short` the tests generate projects and check archtest, drift and the docs. |
 | `make test-skeleton` | Generates an example-none project with every component into a temporary directory (or `DIR=<new dir>`) and runs `go vet ./...` and `go test ./...` there, skeleton tests included. |
 | `make skeleton-generated` | Regenerates `scaffold/base`'s `internal/conf/conf.pb.go.tmpl` and `cmd/server/components/*/wire_gen.go.tmpl` in a generated project and copies them back. |
-| `make example-todo` | Materializes the Todo project (see below). |
+| `make example-order` | Materializes the Todo project (see below). |
 | `make harness-examples` | Regenerates the Todo reference examples of the agent harness. |
 | `make cli` | Builds `bin/go-fullstack`. |
 
@@ -326,18 +326,18 @@ Materialize the Todo project, work in it, and copy the changed files back
 into the overlay:
 
 ```bash
-make example-todo                      # into a new temporary directory
-make example-todo DIR=../todo-work     # or into a directory that does not exist yet
+make example-order                      # into a new temporary directory
+make example-order DIR=../todo-work     # or into a directory that does not exist yet
 ```
 
-`make example-todo` runs `go run ./scripts example_todo materialize <dir>`,
-which calls `go-fullstack new --example todo` with `rest`, `grpc`,
+`make example-order` runs `go run ./scripts example_order materialize <dir>`,
+which calls `go-fullstack new --example order` with `rest`, `grpc`,
 `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react` and
 `frontend-vue` and the template module, so import paths match the overlay.
 Regenerate there with `make api`, `make generate` and `make client-ts`.
 
 Copy back only Todo files. A changed file that already exists in
-`scaffold/examples/todo/`, or a new Todo-only file, goes to the same logical
+`scaffold/examples/order/`, or a new Todo-only file, goes to the same logical
 path there, adding `.tmpl` to Go files. Files the CLI moves keep their
 template path in the overlay: a project's root `openapi.yaml` and
 `openapi.go` come from `internal/openapi/`, and its `buf.api.yaml` from the
@@ -347,7 +347,7 @@ already has the service-name tokens substituted, and an overlay copy would
 shadow the base file in every Todo project. After changing a file used by
 the harness examples, run `make harness-examples`.
 
-CI job `example-todo` materializes the same project and runs `go vet`,
+CI job `example-order` materializes the same project and runs `go vet`,
 `go test ./...` with MySQL for the outbox test, Ent and Wire drift checks,
 a check that the overlay's copies of the generated protobuf code and
 `openapi.yaml` match a fresh generation, the lint of all three SPAs, and the
@@ -363,9 +363,9 @@ run against a materialized Todo project.
 
 | Entry point | State |
 | --- | --- |
-| `make smoke-observability` | Exits with a message. Its suite (`observability_e2e`) lives in `scaffold/examples/todo/internal/observability/compose_*_test.go.tmpl` and no component renders it. |
-| `demos/deploy/kubernetes/verify-rollout.sh` | Exits with a message. Its gRPC probe (`rollout_probe`) lives in `scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl` and is not rendered. |
-| `demos/examples/keycloak/smoke.sh` | Exits with a message. `TestKeycloakOAuth2` (`keycloak_e2e`) lives in `scaffold/examples/todo/cmd/server/keycloak_e2e_test.go.tmpl` and is not rendered. |
+| `make smoke-observability` | Exits with a message. Its suite (`observability_e2e`) lives in `scaffold/examples/order/internal/observability/compose_*_test.go.tmpl` and no component renders it. |
+| `demos/deploy/kubernetes/verify-rollout.sh` | Exits with a message. Its gRPC probe (`rollout_probe`) lives in `scaffold/examples/order/deploy/kubernetes/rollout_grpc.go.tmpl` and is not rendered. |
+| `demos/examples/keycloak/smoke.sh` | Exits with a message. `TestKeycloakOAuth2` (`keycloak_e2e`) lives in `scaffold/examples/order/cmd/server/keycloak_e2e_test.go.tmpl` and is not rendered. |
 | `demos/deploy/kubernetes/STAGING-CHECKLIST.md` | The `SyncTodos` smoke-test link points at the overlay file. The checklist itself still assumes a Todo release image. |
 | `demos/deploy/kubernetes/`, `demos/deploy/observability/` manifests, alerts, dashboard | Unchanged and Todo-specific (`todo-api`, `todo-worker`, `todo.events`, `todo_*` metrics). They need a Todo image built from a materialized project. |
 | [Todo stack](#todo-stack) and [Observability playground](#observability-playground) | Describe the Compose model as written in `scaffold/base/compose.yaml`, the CLI's template. The repository has no runnable stack; a generated project gets the services of its components, without the observability service, and its README lists them. |
@@ -373,9 +373,11 @@ run against a materialized Todo project.
 
 ## Todo example reference
 
-The sections below describe the Todo example. Run their commands in a
-materialized Todo project (`make example-todo`) or in a project created with
-`--example todo`, not in this repository.
+The content of the example overlay is being replaced by an Order example; until
+that lands, the overlay still holds the Todo code. The sections below describe
+it. Run their commands in a
+materialized Todo project (`make example-order`) or in a project created with
+`--example order`, not in this repository.
 
 ## What Is Included
 
@@ -546,7 +548,7 @@ termination with the default configuration, including teardown and telemetry
 flush. Compose uses the same grace period.
 
 Apply the Atlas migration history in `deploy/migrations/`
-([template source](scaffold/examples/todo/deploy/migrations)) before deploying the new
+([template source](scaffold/examples/order/deploy/migrations)) before deploying the new
 API or worker. Keep `data.database.auto_migrate` disabled so app startup uses
 the migrated schema, and keep `data.database.debug` disabled in production.
 API writes commit the Todo and its event in one transaction. The worker

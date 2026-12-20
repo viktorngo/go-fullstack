@@ -11,7 +11,7 @@ directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Dormant: the gRPC probe (tag rollout_probe) lives only in the Todo overlay
 # and no project renders it yet. See README.md, "Dormant demo entry points".
 if [[ ! -f $directory/rollout_grpc.go ]]; then
-  printf 'verify-rollout.sh is dormant: its gRPC probe lives in scaffold/examples/todo/deploy/kubernetes/rollout_grpc.go.tmpl and no project renders it yet.\n' >&2
+  printf 'verify-rollout.sh is dormant: its gRPC probe lives in scaffold/examples/order/deploy/kubernetes/rollout_grpc.go.tmpl and no project renders it yet.\n' >&2
   exit 1
 fi
 probe="todo-rollout-probe-$RANDOM-$RANDOM"

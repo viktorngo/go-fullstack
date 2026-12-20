@@ -1,5 +1,5 @@
 // Package scaffold embeds the sources a generated project is rendered from:
-// the project skeleton (base), the Todo example overlay (examples/todo) and
+// the project skeleton (base), the example overlay (examples/order) and
 // the agent harness (agent-harness). internal/project renders them; the
 // go.mod/go.sum that pin a generated project's modules are embedded by the
 // root main.go, since go:embed cannot reach outside this directory.
@@ -7,7 +7,7 @@ package scaffold
 
 import "embed"
 
-// Files holds base, examples/todo and agent-harness at their paths under
+// Files holds base, examples/order and agent-harness at their paths under
 // scaffold/. The base/web patterns are selective so local node_modules and
 // dist directories under base/web are never embedded.
 //
@@ -19,5 +19,5 @@ import "embed"
 //go:embed base/web/*/tsconfig.json base/web/*/src base/web/frontend-vue/vite.config.ts
 //go:embed base/web/.lint/package.json base/web/.lint/package-lock.json base/web/.lint/eslint.config.mjs base/web/.lint/eslint.test.mjs
 //go:embed all:agent-harness
-//go:embed all:examples/todo
+//go:embed all:examples/order
 var Files embed.FS

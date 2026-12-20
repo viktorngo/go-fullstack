@@ -24,15 +24,15 @@ var smokeBundle = regexp.MustCompile(`src="(/assets/[^" ]+\.js)"`)
 func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string) {
 	t.Helper()
 	temp := t.TempDir()
-	project := filepath.Join(temp, "todo")
+	project := filepath.Join(temp, "example")
 	frontend := "frontend-" + framework
 	components := []string{"rest", frontend}
-	buildSmokeCommand(t, ctx, temp, cli, "new", "todo", "--module", smokeModule, "--components", strings.Join(components, ","), "--example", "todo")
+	buildSmokeCommand(t, ctx, temp, cli, "new", "example", "--module", smokeModule, "--components", strings.Join(components, ","), "--example", "order")
 	checkSmokeComponents(t, project, components)
 
 	compose := smokeComposeProject(t, project, composeFile,
-		"TODO_HTTP_PORT=0",
-		"TODO_FRONTEND_"+strings.ToUpper(framework)+"_PORT=0",
+		"ORDER_HTTP_PORT=0",
+		"ORDER_FRONTEND_"+strings.ToUpper(framework)+"_PORT=0",
 	)
 	var config struct {
 		Services map[string]struct {
@@ -49,9 +49,9 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 		t.Fatalf("configured services %v, want %v", got, wantServices)
 	}
 	selected := config.Services[frontend]
-	if selected.Build.Target != frontend || selected.Environment["FRONTEND_TODO_API"] != "http://rest:8000" {
+	if selected.Build.Target != frontend || selected.Environment["FRONTEND_ORDER_API"] != "http://rest:8000" {
 		t.Fatalf("frontend build target %q and REST URL %q, want %q and http://rest:8000",
-			selected.Build.Target, selected.Environment["FRONTEND_TODO_API"], frontend)
+			selected.Build.Target, selected.Environment["FRONTEND_ORDER_API"], frontend)
 	}
 
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)

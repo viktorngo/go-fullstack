@@ -39,11 +39,11 @@ const (
 // them. See layerFiles.
 const baseDir = "scaffold/base"
 
-// todoOverlayDir holds the Todo example as an overlay on baseDir; see
-// overlaySource and scaffold/examples/todo/README.md.
-const todoOverlayDir = "scaffold/examples/todo"
+// exampleOverlayDir holds the example as an overlay on baseDir; see
+// overlaySource and scaffold/examples/order/README.md.
+const exampleOverlayDir = "scaffold/examples/order"
 
-// overlayFiles is the file system the Todo overlay is read from. It is the
+// overlayFiles is the file system the example overlay is read from. It is the
 // embedded template; tests swap it for a fake.
 var overlayFiles fs.FS = templateFiles
 
@@ -149,7 +149,7 @@ var todo = []string{
 
 // noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
-// baseDir holds their Todo-free form; example "todo" takes data.go and
+// baseDir holds their Todo-free form; example "order" takes data.go and
 // operation.go from the overlay and its own ProviderSets from the Todo files.
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
@@ -235,7 +235,7 @@ func sourcePaths(names []string, example string) []string {
 // sourceFiles reads the template files of one logical source path (a file or a
 // directory), keyed by their logical path. The agent harness is read from
 // agentHarnessSource and keyed by its template path; every other source comes
-// from baseDir. For example "todo" overlaySource is merged on top.
+// from baseDir. For example "order" overlaySource is merged on top.
 func sourceFiles(source, example string) (map[string][]byte, error) {
 	if strings.HasPrefix(source, agentHarnessSource) {
 		files := make(map[string][]byte)
@@ -253,7 +253,7 @@ func sourceFiles(source, example string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if example == exampleTodo {
+	if example == exampleOrder {
 		overlay, err := overlaySource(source)
 		if err != nil {
 			return nil, err
@@ -280,21 +280,21 @@ func readBase(logical string) ([]byte, error) {
 	return content, nil
 }
 
-// overlaySource returns the Todo overlay files for one logical source path,
+// overlaySource returns the example overlay files for one logical source path,
 // keyed by the logical path they replace or add, so render treats them exactly
 // like baseDir files. Only selected sources are passed in, so component gating
 // carries over to the overlay. The agent harness and the disabled OAuth2 stub
-// never take an overlay. todoOverlayDir+"/README.md" documents the overlay and
+// never take an overlay. exampleOverlayDir+"/README.md" documents the overlay and
 // is never rendered; a project README override is README.md.tmpl.
 func overlaySource(source string) (map[string][]byte, error) {
 	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource {
 		return nil, nil
 	}
-	return layerFiles(overlayFiles, todoOverlayDir, source, true)
+	return layerFiles(overlayFiles, exampleOverlayDir, source, true)
 }
 
 // layerFiles reads the files of one logical source path from a template
-// layer rooted at dir (baseDir or todoOverlayDir), keyed by logical path. The
+// layer rooted at dir (baseDir or exampleOverlayDir), keyed by logical path. The
 // layer holds either that file, a directory of that name, or the file with a
 // ".tmpl" suffix, which is stripped from the target name (x.go.tmpl -> x.go);
 // keeping both x and x.tmpl is an error. A missing source yields no files.

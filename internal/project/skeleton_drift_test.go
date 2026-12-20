@@ -179,14 +179,14 @@ var skeletonDrift = map[string]driftRule{
 		},
 	},
 	"internal/server/spa.go": {
-		replace: [][2]string{{"FRONTEND_API", "FRONTEND_TODO_API"}},
+		replace: [][2]string{{"FRONTEND_API", "FRONTEND_ORDER_API"}},
 	},
 	"internal/server/spa_test.go": {
 		replace: [][2]string{
 			{"Intro SPA", "Todo SPA"},
 			{"/v1/items/create", "/v1/todos/create"},
 			{`{"title":"Item"}`, `{"title":"Todo"}`},
-			{"FRONTEND_API", "FRONTEND_TODO_API"},
+			{"FRONTEND_API", "FRONTEND_ORDER_API"},
 			{"/pages/today", "/todos/today"},
 		},
 	},
@@ -300,7 +300,7 @@ func driftPair(target string) (real, skeleton string) {
 
 // overlayPath is the Todo overlay file for target, with or without ".tmpl".
 func overlayPath(target string) string {
-	p := filepath.Join(repoPath(todoOverlayDir), target)
+	p := filepath.Join(repoPath(exampleOverlayDir), target)
 	if fileExists(p) {
 		return p
 	}
@@ -312,11 +312,11 @@ func overlayPath(target string) string {
 func overlayReplacements(t *testing.T) []string {
 	t.Helper()
 	var targets []string
-	err := filepath.WalkDir(repoPath(todoOverlayDir), func(name string, entry os.DirEntry, err error) error {
+	err := filepath.WalkDir(repoPath(exampleOverlayDir), func(name string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		rel, err := filepath.Rel(repoPath(todoOverlayDir), name)
+		rel, err := filepath.Rel(repoPath(exampleOverlayDir), name)
 		if err != nil || rel == "README.md" {
 			return err
 		}

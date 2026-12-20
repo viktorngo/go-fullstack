@@ -10,8 +10,8 @@ import (
 	"golang.org/x/mod/module"
 )
 
-// ExampleTodo is the example domain `new --example` accepts.
-const ExampleTodo = exampleTodo
+// ExampleOrder is the example domain `new --example` accepts.
+const ExampleOrder = exampleOrder
 
 // Component is a catalog entry as the CLI shows it.
 type Component struct {

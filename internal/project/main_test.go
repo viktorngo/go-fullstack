@@ -10,7 +10,7 @@ import (
 
 // repoRoot is the repository checkout the tests run in: the nearest directory
 // above the package that holds go.mod. Tests read scaffold/ sources there by
-// their repository paths (baseDir, todoOverlayDir, agentHarnessSource).
+// their repository paths (baseDir, exampleOverlayDir, agentHarnessSource).
 var repoRoot string
 
 // testPins are the repository's go.mod and go.sum, the pins the root main.go

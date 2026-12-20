@@ -33,7 +33,7 @@ Thumbs.db
 *.log
 bin/
 # SPA installs and builds inside the templates (scaffold/base/web,
-# scaffold/examples/todo/web); scaffold/base/.gitignore is the project's own.
+# scaffold/examples/order/web); scaffold/base/.gitignore is the project's own.
 scaffold/**/web/*/node_modules/
 scaffold/**/web/*/dist/
 

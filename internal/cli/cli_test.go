@@ -30,6 +30,8 @@ func TestRunRejectsBadArguments(t *testing.T) {
 		{[]string{"update", "extra"}, "usage: go-fullstack update [--dry-run]"},
 		{[]string{"new"}, "usage: go-fullstack new <directory>"},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--example", "nope"}, `unknown example "nope"`},
+		// The removed Todo example is rejected and the message names the valid value.
+		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--example", "todo"}, `unknown example "todo" (valid value: order)`},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "nope"}, `unknown component "nope"`},
 	} {
 		if err := Run(project.Pins{}, tc.args, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -43,7 +45,7 @@ func TestRunRejectsBadArguments(t *testing.T) {
 // installed one.
 func TestAddMenuOffersOnlyMissingComponents(t *testing.T) {
 	dir := t.TempDir()
-	manifest := []byte(`{"version":1,"components":["frontend"],"example":"todo"}` + "\n")
+	manifest := []byte(`{"version":1,"components":["frontend"],"example":"order"}` + "\n")
 	if err := os.WriteFile(filepath.Join(dir, ".boilerplate.json"), manifest, 0644); err != nil {
 		t.Fatal(err)
 	}

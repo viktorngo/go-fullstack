@@ -16,14 +16,16 @@ internal/project/        The generator: render, add, update, lock and
                          found by walking up to go.mod.
 internal/tools/          tools.go (build tag `tools`) blank-imports what the
                          templates use so `go mod tidy` keeps those pins.
-scaffold/embed.go        Package scaffold: embeds base, examples/todo and
+scaffold/embed.go        Package scaffold: embeds base, examples/order and
                          agent-harness for internal/project.
 scaffold/base/           The project skeleton: the files `go-fullstack new`
                          renders without `--example`, at their path in a
                          generated project. Go files end in `.go.tmpl`.
-scaffold/examples/todo/  Todo example overlay for `--example todo`.
+scaffold/examples/order/ Example overlay for `--example order`. Its
+                         content is still Todo while the Order example
+                         replaces it.
 scaffold/agent-harness/  Agent Harness Kit sources (Claude Code, Codex).
-scripts/                 Template tools: harness_examples, example_todo.
+scripts/                 Template tools: harness_examples, example_order.
                          Never rendered into a project.
 demos/                   Dormant Todo operations demos (Kubernetes,
                          observability, Keycloak). See README.md.
@@ -59,18 +61,18 @@ it builds and tests only inside a generated project.
    while the two differ outside the differences its rules list, so change
    both sides together or update the rule.
 
-`TestRootTreeHasNoTodo` scans the tracked files of `scaffold/base`; only
-`scaffold/base/compose.yaml`, the Compose template `renderComposeFor`
-rewrites, is exempt.
+`TestRootTreeHasNoOrder` and `TestRootTreeHasNoTodo` scan the tracked files
+of `scaffold/base`; only `scaffold/base/compose.yaml`, the Compose template
+`renderComposeFor` rewrites, may mention todo.
 
-### Change the Todo example (`scaffold/examples/todo`)
+### Change the Todo example (`scaffold/examples/order`)
 
 The Todo example is an overlay: a file there replaces or adds the
 `scaffold/base` file at the same logical path when the CLI runs with
-`--example todo`. Go files carry a `.tmpl` suffix (`x.go.tmpl`) like the
-base. Conventions are in `scaffold/examples/todo/README.md`.
+`--example order`. Go files carry a `.tmpl` suffix (`x.go.tmpl`) like the
+base. Conventions are in `scaffold/examples/order/README.md`.
 
-1. `make example-todo` (or `make example-todo DIR=<new dir>`) materializes
+1. `make example-order` (or `make example-order DIR=<new dir>`) materializes
    the full Todo project with every runtime component (`rest`, `grpc`,
    `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react`,
    `frontend-vue`) and the template module.
@@ -84,7 +86,7 @@ base. Conventions are in `scaffold/examples/todo/README.md`.
    Todo project. If a file listed in `scripts/harness_examples.go` changed,
    run `make harness-examples`.
 
-CI job `example-todo` materializes the same project and runs vet, tests
+CI job `example-order` materializes the same project and runs vet, tests
 (MySQL outbox included), Ent/Wire drift, that the overlay's copies of the
 generated protobuf code and `openapi.yaml` match a fresh generation, the
 lint of all three SPAs and the TypeScript SDK drift check. CI job
@@ -261,9 +263,9 @@ edited in place either:
 
 - `scaffold/base`: `internal/conf/conf.pb.go.tmpl` and
   `cmd/server/components/*/wire_gen.go.tmpl`. Run `make skeleton-generated`.
-- `scaffold/examples/todo`: `*.pb.go.tmpl`, Ent code, `wire_gen.go.tmpl`,
+- `scaffold/examples/order`: `*.pb.go.tmpl`, Ent code, `wire_gen.go.tmpl`,
   `openapi.yaml`, the TypeScript SDK. Regenerate them in a materialized
-  project (`make example-todo`) and copy them back into the overlay.
+  project (`make example-order`) and copy them back into the overlay.
 
 Wire writes `wire_gen.go` gofmt-formatted, imports sorted by path. The
 `.tmpl` copies are committed as wire writes them for the template module,

@@ -22,7 +22,7 @@ import (
 
 // The mysql-outbox job exists only for the Todo example.
 func TestRenderGitLabCI(t *testing.T) {
-	files, err := render(base, []string{"cronjob"}, "example.com/service", exampleTodo)
+	files, err := render(base, []string{"cronjob"}, "example.com/service", exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
+	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"rest"}, exampleTodo)
+	state, err := marshalManifest([]string{"rest"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +140,11 @@ func TestAddOAuth2Component(t *testing.T) {
 			}
 			defer root.Close()
 			modes := []string{mode}
-			files, err := render(sourcePaths(modes, exampleTodo), modes, "example.com/service", exampleTodo)
+			files, err := render(sourcePaths(modes, exampleOrder), modes, "example.com/service", exampleOrder)
 			if err != nil {
 				t.Fatal(err)
 			}
-			files[manifestName], err = marshalManifest(modes, exampleTodo)
+			files[manifestName], err = marshalManifest(modes, exampleOrder)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -181,7 +181,7 @@ func TestAddOAuth2Component(t *testing.T) {
 
 func TestOAuth2RequiresAPI(t *testing.T) {
 	directory := t.TempDir() + "/service"
-	if err := newProject(testPins, directory, "example.com/service", []string{oauth2Component}, exampleTodo); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if err := newProject(testPins, directory, "example.com/service", []string{oauth2Component}, exampleOrder); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("new oauth2 without API = %v", err)
 	}
 	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
@@ -192,7 +192,7 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
+	state, err := marshalManifest([]string{"cronjob"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +214,11 @@ func TestOAuth2RejectsCustomizedLegacyWire(t *testing.T) {
 	}
 	defer root.Close()
 	names := []string{"rest"}
-	files, err := render(sourcePaths(names, exampleTodo), names, "example.com/service", exampleTodo)
+	files, err := render(sourcePaths(names, exampleOrder), names, "example.com/service", exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[manifestName], err = marshalManifest(names, exampleTodo)
+	files[manifestName], err = marshalManifest(names, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
+	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, exampleTodo)
+		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, exampleOrder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -329,7 +329,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	before, err := marshalManifest([]string{"frontend"}, exampleTodo)
+	before, err := marshalManifest([]string{"frontend"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestAddAgentHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
+	state, err := marshalManifest([]string{"cronjob"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +545,7 @@ func TestAddAgentHarness(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
-	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias}, exampleTodo)
+	legacy, err := marshalManifest([]string{"cronjob", agentHarnessAlias}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +574,7 @@ func TestAddAgentHarnessSeparately(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			state, err := marshalManifest([]string{"cronjob"}, exampleTodo)
+			state, err := marshalManifest([]string{"cronjob"}, exampleOrder)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -613,7 +613,7 @@ func TestAddReactAndVueToExistingFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleTodo)
+	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,11 +689,11 @@ func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
 		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto", "configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go", "internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go", "internal/service/todo.go", "internal/service/todo_test.go", "atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}},
 	}
 	for _, tc := range cases {
-		got, want := slices.Clone(sourcePaths(tc.names, "todo")), slices.Clone(tc.want)
+		got, want := slices.Clone(sourcePaths(tc.names, exampleOrder)), slices.Clone(tc.want)
 		slices.Sort(got)
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
-			t.Errorf("sourcePaths(%q, todo) = %q, want %q", tc.names, got, want)
+			t.Errorf("sourcePaths(%q, order) = %q, want %q", tc.names, got, want)
 		}
 	}
 }
@@ -721,14 +721,18 @@ func TestValidateExample(t *testing.T) {
 	if err := validateExample("none", []string{"cronjob"}); err != nil {
 		t.Errorf("none example = %v", err)
 	}
-	if err := validateExample("todo", []string{"rest"}); err != nil {
-		t.Errorf("todo with rest = %v", err)
+	if err := validateExample("order", []string{"rest"}); err != nil {
+		t.Errorf("order with rest = %v", err)
 	}
-	if err := validateExample("todo", []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "component") {
-		t.Errorf("todo with cronjob = %v", err)
+	if err := validateExample("order", []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "component") {
+		t.Errorf("order with cronjob = %v", err)
 	}
 	if err := validateExample("x", []string{"rest"}); err == nil || !strings.Contains(err.Error(), `unknown example "x"`) {
 		t.Errorf("unknown example = %v", err)
+	}
+	// The removed Todo example is rejected with the list of valid values.
+	if err := validateExample("todo", []string{"rest"}); err == nil || !strings.Contains(err.Error(), `unknown example "todo"`) || !strings.Contains(err.Error(), "none, order") {
+		t.Errorf("todo example = %v", err)
 	}
 }
 
@@ -792,14 +796,16 @@ func TestAddKeepsNoneProjectTodoFree(t *testing.T) {
 	}
 }
 
-func TestLegacyManifestIsTodo(t *testing.T) {
+// TestAddKeepsExampleProjectFiles adds a component to an order project whose
+// example file was customised: add must leave the file and the manifest alone.
+func TestAddKeepsExampleProjectFiles(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer root.Close()
 	for name, contents := range map[string]string{
-		manifestName: "{\n  \"version\": 1,\n  \"components\": [\"rest\"]\n}\n",
+		manifestName: "{\n  \"version\": 1,\n  \"components\": [\"rest\"],\n  \"example\": \"order\"\n}\n",
 		"go.mod":     "module example.com/service\n\ngo 1.27.4\n",
 	} {
 		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
@@ -814,8 +820,8 @@ func TestLegacyManifestIsTodo(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, err := readManifest(root)
-	if err != nil || state.Example != "todo" {
-		t.Fatalf("legacy manifest = %+v, %v", state, err)
+	if err != nil || state.Example != "order" {
+		t.Fatalf("manifest = %+v, %v", state, err)
 	}
 	if _, err := addComponents(testPins, root, []string{"cronjob"}); err != nil {
 		t.Fatal(err)
@@ -823,13 +829,13 @@ func TestLegacyManifestIsTodo(t *testing.T) {
 	if got, err := root.ReadFile("internal/biz/todo.go"); err != nil || string(got) != custom {
 		t.Fatalf("todo.go = %q, %v", got, err)
 	}
-	if state, _, err := readManifest(root); err != nil || state.Version != 1 || state.Example != "todo" {
-		t.Fatalf("legacy manifest after add = %+v, %v", state, err)
+	if state, _, err := readManifest(root); err != nil || state.Version != 1 || state.Example != "order" {
+		t.Fatalf("manifest after add = %+v, %v", state, err)
 	}
 }
 
 func TestManifestVersionByExample(t *testing.T) {
-	for example, want := range map[string]int{exampleTodo: 1, exampleNone: 2} {
+	for example, want := range map[string]int{exampleOrder: 1, exampleNone: 2} {
 		data, err := marshalManifest([]string{"rest"}, example)
 		if err != nil {
 			t.Fatal(err)
@@ -840,12 +846,14 @@ func TestManifestVersionByExample(t *testing.T) {
 		}
 	}
 	for contents, want := range map[string]string{
-		`{"version":1,"components":["rest"]}`:                  "todo",
-		`{"version":1,"components":["rest"],"example":"todo"}`: "todo",
-		`{"version":2,"components":["rest"],"example":"none"}`: "none",
-		`{"version":2,"components":["rest"]}`:                  "todo",
-		`{"version":3,"components":["rest"],"example":"none"}`: "error",
-		`{"version":0,"components":["rest"],"example":"none"}`: "error",
+		`{"version":1,"components":["rest"],"example":"order"}`: "order",
+		`{"version":2,"components":["rest"],"example":"none"}`:  "none",
+		// The example key is required and "todo" no longer exists.
+		`{"version":1,"components":["rest"]}`:                  "missing example",
+		`{"version":2,"components":["rest"]}`:                  "missing example",
+		`{"version":1,"components":["rest"],"example":"todo"}`: `invalid example "todo"`,
+		`{"version":3,"components":["rest"],"example":"none"}`: "unsupported",
+		`{"version":0,"components":["rest"],"example":"none"}`: "unsupported",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, manifestName), []byte(contents), 0o644); err != nil {
@@ -858,10 +866,12 @@ func TestManifestVersionByExample(t *testing.T) {
 		state, _, err := readManifest(root)
 		root.Close()
 		switch {
-		case want == "error" && (err == nil || !strings.Contains(err.Error(), "unsupported")):
-			t.Errorf("%s: err = %v, want unsupported version", contents, err)
-		case want != "error" && (err != nil || state.Example != want):
-			t.Errorf("%s: state = %+v, %v; want example %s", contents, state, err, want)
+		case want == "none" || want == "order":
+			if err != nil || state.Example != want {
+				t.Errorf("%s: state = %+v, %v; want example %s", contents, state, err, want)
+			}
+		case err == nil || !strings.Contains(err.Error(), want):
+			t.Errorf("%s: err = %v, want it to contain %q", contents, err, want)
 		}
 	}
 }
@@ -872,10 +882,10 @@ func TestManifestVersionByExample(t *testing.T) {
 func TestAddOnTodoProjectMatchesNew(t *testing.T) {
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleTodo); err != nil {
+	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleOrder); err != nil {
 		t.Fatal(err)
 	}
-	if err := newProject(testPins, created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleTodo); err != nil {
+	if err := newProject(testPins, created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleOrder); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(added)
