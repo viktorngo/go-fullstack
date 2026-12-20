@@ -312,6 +312,24 @@ func TestOrderRepoListByCustomerAndAll(t *testing.T) {
 		if err != nil || !slices.Equal(ids(filtered), []uuid.UUID{reserved}) {
 			t.Fatalf("ListOrders(alice, status = RESERVED) = %v, %v, want %v", ids(filtered), err, reserved)
 		}
+		// A filter cannot widen the customer scope: OR inside it stays
+		// within alice's orders.
+		declarations, err = filtering.NewDeclarations(
+			filtering.DeclareStandardFunctions(),
+			filtering.DeclareIdent("customer_id", filtering.TypeString),
+			filtering.DeclareIdent("status", filtering.TypeInt),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		widening, err := filtering.ParseFilterString(`customer_id = "`+bob+`" OR status = 1`, declarations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scoped, err := repo.ListOrders(ctx, alice, biz.ListFilter(widening))
+		if err != nil || !slices.Equal(ids(scoped), aliceOrders[:3]) {
+			t.Fatalf("ListOrders(alice, customer_id = bob OR status = PENDING) = %v, %v, want alice's pending %v", ids(scoped), err, aliceOrders[:3])
+		}
 		if _, err := repo.ListOrders(ctx, ""); !errors.Is(err, biz.ErrOrderInvalidArgument) {
 			t.Fatalf("ListOrders(empty customer) = %v, want ErrOrderInvalidArgument", err)
 		}

@@ -202,6 +202,33 @@ func TestFulfillConsumesOnlyTheOrdersReservation(t *testing.T) {
 	})
 }
 
+// maxConflictRetries bounds how often a racer retries a version conflict, so
+// a conflict that never clears fails the test instead of hanging it.
+const maxConflictRetries = 50
+
+// race runs op in racers goroutines released together by one barrier. Each
+// goroutine retries op while it returns biz.ErrOrderVersionConflict, at most
+// maxConflictRetries times, and the results are op's final errors.
+func race(racers int, op func(i int) error) []error {
+	results := make([]error, racers)
+	var start, wg sync.WaitGroup
+	start.Add(1)
+	for i := range racers {
+		wg.Go(func() {
+			start.Wait()
+			for range maxConflictRetries {
+				results[i] = op(i)
+				if !errors.Is(results[i], biz.ErrOrderVersionConflict) {
+					return
+				}
+			}
+		})
+	}
+	start.Done()
+	wg.Wait()
+	return results
+}
+
 // TestConcurrentReservationsDoNotOversell races goroutines for the last units
 // of a sku on MySQL: each reservation commits whole or not at all, and the
 // sku never holds more than it has on hand.
@@ -218,24 +245,9 @@ func TestConcurrentReservationsDoNotOversell(t *testing.T) {
 
 	// Each racer reserves 2 of 3 units, so at most one can succeed; a racer
 	// that loses the optimistic lock retries until it sees the stock.
-	results := make([]error, racers)
-	var start, wg sync.WaitGroup
-	start.Add(1)
-	for i := range racers {
-		wg.Go(func() {
-			start.Wait()
-			for {
-				err := s.stock.Reserve(ctx, orders[i], []biz.OrderLine{{SKU: sku, Quantity: 2}})
-				if !errors.Is(err, biz.ErrOrderVersionConflict) {
-					results[i] = err
-					return
-				}
-			}
-		})
-	}
-	start.Done()
-	wg.Wait()
-
+	results := race(racers, func(i int) error {
+		return s.stock.Reserve(ctx, orders[i], []biz.OrderLine{{SKU: sku, Quantity: 2}})
+	})
 	succeeded := 0
 	for i, err := range results {
 		switch {
@@ -257,39 +269,23 @@ func TestConcurrentReservationsDoNotOversell(t *testing.T) {
 	// The same order raced against itself reserves its line once.
 	twice := uuid.Must(uuid.NewV7())
 	other := s.newSKU(t, 5, 100)
-	for range racers {
-		wg.Go(func() {
-			for {
-				err := s.stock.Reserve(ctx, twice, []biz.OrderLine{{SKU: other, Quantity: 2}})
-				if !errors.Is(err, biz.ErrOrderVersionConflict) {
-					if err != nil {
-						t.Error(err)
-					}
-					return
-				}
-			}
-		})
+	for i, err := range race(racers, func(int) error {
+		return s.stock.Reserve(ctx, twice, []biz.OrderLine{{SKU: other, Quantity: 2}})
+	}) {
+		if err != nil {
+			t.Fatalf("same-order racer %d: %v", i, err)
+		}
 	}
-	wg.Wait()
 	if item, err := s.stock.Get(ctx, other); err != nil || item.Reserved != 2 {
 		t.Fatalf("item after reserving one order twice concurrently = %+v, %v, want 2 reserved", item, err)
 	}
 
 	// Concurrent releases of the order return its stock once.
-	for range racers {
-		wg.Go(func() {
-			for {
-				err := s.stock.Release(ctx, twice)
-				if !errors.Is(err, biz.ErrOrderVersionConflict) {
-					if err != nil {
-						t.Error(err)
-					}
-					return
-				}
-			}
-		})
+	for i, err := range race(racers, func(int) error { return s.stock.Release(ctx, twice) }) {
+		if err != nil {
+			t.Fatalf("release racer %d: %v", i, err)
+		}
 	}
-	wg.Wait()
 	if item, err := s.stock.Get(ctx, other); err != nil || item.Reserved != 0 || item.OnHand != 5 {
 		t.Fatalf("item after releasing concurrently = %+v, %v, want 0 reserved of 5", item, err)
 	}
