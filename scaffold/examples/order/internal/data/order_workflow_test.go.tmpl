@@ -73,9 +73,18 @@ func TestOrderWorkflowStarter(t *testing.T) {
 		t.Fatalf("StartOrderFulfillment(unavailable) = %v", err)
 	}
 
-	defaults := NewOrderWorkflowStarter(&conf.Data{}, &fakeTemporal{}).(*orderWorkflowStarter)
-	if defaults.paymentTimeout != defaultPaymentTimeout {
-		t.Fatalf("default payment timeout = %v, want %v", defaults.paymentTimeout, defaultPaymentTimeout)
+	// An unset, zero or negative timeout falls back to the default: zero
+	// would cancel every reserved order at once, and a negative timer fails
+	// the workflow.
+	for name, temporal := range map[string]*conf.Data_Temporal{
+		"unset":    nil,
+		"zero":     {PaymentTimeout: durationpb.New(0)},
+		"negative": {PaymentTimeout: durationpb.New(-time.Minute)},
+	} {
+		defaults := NewOrderWorkflowStarter(&conf.Data{Temporal: temporal}, &fakeTemporal{}).(*orderWorkflowStarter)
+		if defaults.paymentTimeout != defaultPaymentTimeout {
+			t.Errorf("%s payment timeout = %v, want %v", name, defaults.paymentTimeout, defaultPaymentTimeout)
+		}
 	}
 }
 

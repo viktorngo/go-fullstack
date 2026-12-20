@@ -15,7 +15,9 @@ import (
 )
 
 // defaultPaymentTimeout is how long a reserved order waits for payment when
-// data.temporal.payment_timeout is unset.
+// data.temporal.payment_timeout is unset, zero or negative: a zero timeout
+// would cancel every reserved order at once, and a negative one fails the
+// workflow and leaves the order RESERVED.
 const defaultPaymentTimeout = 15 * time.Minute
 
 // orderStartTimeout bounds one start call. The consumer retries a failed
@@ -33,7 +35,7 @@ type orderWorkflowStarter struct {
 // biz.OrderWorkflowStarter.
 func NewOrderWorkflowStarter(c *conf.Data, tc client.Client) biz.OrderWorkflowStarter {
 	timeout := defaultPaymentTimeout
-	if d := c.GetTemporal().GetPaymentTimeout(); d != nil {
+	if d := c.GetTemporal().GetPaymentTimeout(); d != nil && d.AsDuration() > 0 {
 		timeout = d.AsDuration()
 	}
 	return &orderWorkflowStarter{
