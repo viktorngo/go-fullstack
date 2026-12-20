@@ -50,7 +50,8 @@ func exampleSourcePath(root, name string) string {
 }
 
 // exampleSources is an explicit list; never glob, so adding an Order file to
-// the examples is a deliberate act.
+// the examples is a deliberate act. references/pattern-map.md points at these
+// files by what a user asks for.
 func exampleSources() []string {
 	return []string{
 		"api/order/v1/order.proto",

@@ -9,6 +9,10 @@ plain text (`.go.txt`) so they are never compiled or linted; the module path is
 set your own module path. The examples mirror the real Order source of the
 scaffold and are kept in sync by a drift check, so treat them as current.
 
+To find the example file for a specific need (an outbox, a consumer, a
+workflow signal, a streaming RPC, per-caller ownership), start from the
+[pattern map](pattern-map.md). It also lists what has no example yet.
+
 The Order API does not use the plain CRUD set: orders are created, read,
 listed, cancelled and paid, never updated or deleted, so the example has no
 `Update<Resource>` with `fieldmask.Update` and no `Delete<Resource>`. Follow

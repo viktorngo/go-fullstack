@@ -22,8 +22,10 @@ import (
 var allowExampleUnder = []string{
 	".claude/agent-harness/references/examples/",
 	".claude/agent-harness/references/add-a-resource.md",
+	".claude/agent-harness/references/pattern-map.md",
 	".agents/references/examples/",
 	".agents/references/add-a-resource.md",
+	".agents/references/pattern-map.md",
 }
 
 // mentionsExample reports whether text names the example: the removed Todo
@@ -250,8 +252,10 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 	for _, rel := range []string{
 		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
+		".claude/agent-harness/references/pattern-map.md",
 		".agents/references/examples/order/api/order/v1/order.proto",
 		".agents/references/add-a-resource.md",
+		".agents/references/pattern-map.md",
 	} {
 		write(rel)
 	}
@@ -292,8 +296,10 @@ func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	for _, rel := range []string{
 		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
+		".claude/agent-harness/references/pattern-map.md",
 		".agents/references/examples/order/internal/service/order.go.txt",
 		".agents/references/add-a-resource.md",
+		".agents/references/pattern-map.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("none project is missing %s: %v", rel, err)
