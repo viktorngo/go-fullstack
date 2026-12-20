@@ -1,0 +1,147 @@
+package biz
+
+import (
+	"testing"
+
+	"github.com/go-kratos/kratos/v3/errors"
+	"github.com/google/uuid"
+)
+
+func TestInventoryItemAvailable(t *testing.T) {
+	for _, tc := range []struct {
+		onHand, reserved, want int32
+	}{
+		{10, 0, 10},
+		{10, 4, 6},
+		{10, 10, 0},
+		{0, 0, 0},
+	} {
+		item := &InventoryItem{OnHand: tc.onHand, Reserved: tc.reserved}
+		if got := item.Available(); got != tc.want {
+			t.Errorf("Available(on_hand %d, reserved %d) = %d, want %d", tc.onHand, tc.reserved, got, tc.want)
+		}
+	}
+}
+
+func TestInventoryItemReserveAndRelease(t *testing.T) {
+	item := &InventoryItem{OnHand: 5, Reserved: 2}
+	if err := item.Reserve(4); !errors.Is(err, ErrOrderOutOfStock) || item.Reserved != 2 {
+		t.Fatalf("Reserve(4) = %v, reserved %d", err, item.Reserved)
+	}
+	if err := item.Reserve(0); !errors.Is(err, ErrInventoryInvalidArgument) {
+		t.Fatalf("Reserve(0) = %v", err)
+	}
+	if err := item.Reserve(3); err != nil || item.Reserved != 5 || item.Available() != 0 {
+		t.Fatalf("Reserve(3) = %v, reserved %d", err, item.Reserved)
+	}
+	item.Release(3)
+	item.Release(10)
+	if item.Reserved != 0 {
+		t.Fatalf("reserved = %d after release, want 0", item.Reserved)
+	}
+}
+
+func TestInventoryItemAdjust(t *testing.T) {
+	item := &InventoryItem{OnHand: 10, Reserved: 4, UnitPrice: 100}
+	for _, tc := range []struct {
+		onHand int32
+		price  int64
+	}{{3, 100}, {-1, 100}, {10, -1}} {
+		if err := item.Adjust(tc.onHand, tc.price); !errors.Is(err, ErrInventoryInvalidAdjustment) || item.OnHand != 10 || item.UnitPrice != 100 {
+			t.Errorf("Adjust(%d, %d) = %v, item %+v", tc.onHand, tc.price, err, item)
+		}
+	}
+	if err := item.Adjust(4, 0); err != nil || item.OnHand != 4 || item.UnitPrice != 0 {
+		t.Fatalf("Adjust(4, 0) = %v, item %+v", err, item)
+	}
+}
+
+func TestInventoryAdjustCreatesThenUpdates(t *testing.T) {
+	store := newMemStore()
+	uc := NewInventoryUsecase(store, store)
+	created, err := uc.Adjust(t.Context(), "shirt", 10, 150_000)
+	if err != nil || created.OnHand != 10 || created.UnitPrice != 150_000 || created.Version != 1 {
+		t.Fatalf("Adjust(new) = %+v, %v", created, err)
+	}
+	updated, err := uc.Adjust(t.Context(), "shirt", 7, 160_000)
+	if err != nil || updated.OnHand != 7 || updated.UnitPrice != 160_000 || updated.Version != 2 {
+		t.Fatalf("Adjust(existing) = %+v, %v", updated, err)
+	}
+	if _, err := uc.Adjust(t.Context(), "", 1, 1); !errors.Is(err, ErrInventoryInvalidAdjustment) {
+		t.Fatalf("Adjust(empty sku) = %v", err)
+	}
+	if _, err := uc.Adjust(t.Context(), "hat", -1, 1); !errors.Is(err, ErrInventoryInvalidAdjustment) || len(store.items) != 1 {
+		t.Fatalf("Adjust(negative) = %v, items %d", err, len(store.items))
+	}
+	// On hand cannot drop below what is reserved.
+	if err := uc.Reserve(t.Context(), uuid.Must(uuid.NewV7()), []OrderLine{{SKU: "shirt", Quantity: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Adjust(t.Context(), "shirt", 4, 160_000); !errors.Is(err, ErrInventoryInvalidAdjustment) {
+		t.Fatalf("Adjust(below reserved) = %v", err)
+	}
+	if got, err := uc.Get(t.Context(), "shirt"); err != nil || got.Available() != 2 {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+	if _, err := uc.Get(t.Context(), "ghost"); !errors.Is(err, ErrInventoryNotFound) {
+		t.Fatalf("Get(missing) = %v", err)
+	}
+}
+
+// TestInventoryReserveReleaseIdempotent: (order, sku) is the idempotency key,
+// so reserving or releasing twice, or reserving after a release, changes
+// nothing.
+func TestInventoryReserveReleaseIdempotent(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10}, InventoryItem{SKU: "hat", OnHand: 10})
+	uc := NewInventoryUsecase(store, store)
+	order := uuid.Must(uuid.NewV7())
+	lines := []OrderLine{{SKU: "shirt", Quantity: 3}, {SKU: "hat", Quantity: 1}}
+
+	for range 2 {
+		if err := uc.Reserve(t.Context(), order, lines); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.items["shirt"].Reserved != 3 || store.items["hat"].Reserved != 1 || len(store.reservations) != 2 {
+		t.Fatalf("after Reserve: %+v %+v", store.items, store.reservations)
+	}
+	for range 2 {
+		if err := uc.Release(t.Context(), order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.items["shirt"].Reserved != 0 || store.items["hat"].Reserved != 0 || len(store.reservations) != 2 {
+		t.Fatalf("after Release: %+v %+v", store.items, store.reservations)
+	}
+	for _, r := range store.reservations {
+		if r.ReleasedAt == nil {
+			t.Fatalf("reservation %+v not marked released", r)
+		}
+	}
+	// A late retry of the reservation after the release stays a no-op.
+	if err := uc.Reserve(t.Context(), order, lines); err != nil || store.items["shirt"].Reserved != 0 {
+		t.Fatalf("Reserve after Release = %v, reserved %d", err, store.items["shirt"].Reserved)
+	}
+	// Releasing an order that reserved nothing is a no-op too.
+	if err := uc.Release(t.Context(), uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInventoryReserveIsAllOrNothing(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "hat", OnHand: 10}, InventoryItem{SKU: "shirt", OnHand: 2})
+	uc := NewInventoryUsecase(store, store)
+	err := uc.Reserve(t.Context(), uuid.Must(uuid.NewV7()), []OrderLine{{SKU: "shirt", Quantity: 3}, {SKU: "hat", Quantity: 1}})
+	if !errors.Is(err, ErrOrderOutOfStock) {
+		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
+	}
+	if store.items["hat"].Reserved != 0 || len(store.reservations) != 0 {
+		t.Fatalf("partial reservation left behind: %+v %+v", store.items, store.reservations)
+	}
+	if err := uc.Reserve(t.Context(), uuid.Nil, []OrderLine{{SKU: "hat", Quantity: 1}}); !errors.Is(err, ErrInventoryInvalidArgument) {
+		t.Fatalf("Reserve(nil order) = %v", err)
+	}
+	if err := uc.Reserve(t.Context(), uuid.Must(uuid.NewV7()), []OrderLine{{SKU: "ghost", Quantity: 1}}); !errors.Is(err, ErrInventoryNotFound) {
+		t.Fatalf("Reserve(unknown sku) = %v", err)
+	}
+}

@@ -144,6 +144,8 @@ var todo = []string{
 	"api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto",
 	"api/order/v1/order_event.proto",
 	"configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
+	"internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
+	"internal/biz/order_event.go",
 	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go",
 	"internal/service/todo.go", "internal/service/todo_test.go",

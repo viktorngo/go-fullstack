@@ -1,0 +1,234 @@
+package biz
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
+
+	"github.com/go-kratos/kratos/v3/errors"
+	"github.com/google/uuid"
+)
+
+var (
+	// ErrInventoryNotFound is returned when no inventory item has the sku.
+	ErrInventoryNotFound = errors.NotFound(orderv1.ErrorReason_INVENTORY_NOT_FOUND.String(), "inventory item not found")
+	// ErrInventoryInvalidAdjustment is returned when a stock adjustment is
+	// invalid: an empty sku, a negative on hand or unit price, or on hand
+	// below the reserved quantity.
+	ErrInventoryInvalidAdjustment = errors.BadRequest(orderv1.ErrorReason_INVENTORY_INVALID_ADJUSTMENT.String(), "invalid stock adjustment")
+	// ErrInventoryInvalidArgument is returned when an inventory request is
+	// invalid, such as an empty sku. Its reason is ReasonInvalidArgument.
+	ErrInventoryInvalidArgument = errors.BadRequest(ReasonInvalidArgument, "invalid inventory argument")
+)
+
+// InventoryItem is a catalog entry and its stock, keyed by SKU. UnitPrice is
+// in VNĐ minor units. Reserved counts the units held by stock reservations.
+// Version is the optimistic lock.
+type InventoryItem struct {
+	SKU       string
+	UnitPrice int64
+	OnHand    int32
+	Reserved  int32
+	Version   int64
+}
+
+// Available returns the units that can still be reserved.
+func (i *InventoryItem) Available() int32 {
+	return i.OnHand - i.Reserved
+}
+
+// Reserve holds quantity units, or returns ErrOrderOutOfStock when fewer are
+// available.
+func (i *InventoryItem) Reserve(quantity int32) error {
+	if quantity <= 0 {
+		return ErrInventoryInvalidArgument
+	}
+	if i.Available() < quantity {
+		return ErrOrderOutOfStock
+	}
+	i.Reserved += quantity
+	return nil
+}
+
+// Release returns quantity reserved units. It never takes Reserved below zero.
+func (i *InventoryItem) Release(quantity int32) {
+	i.Reserved = max(i.Reserved-quantity, 0)
+}
+
+// Adjust sets the units on hand and the unit price. On hand may not drop
+// below the reserved units.
+func (i *InventoryItem) Adjust(onHand int32, unitPrice int64) error {
+	if onHand < 0 || unitPrice < 0 || onHand < i.Reserved {
+		return ErrInventoryInvalidAdjustment
+	}
+	i.OnHand, i.UnitPrice = onHand, unitPrice
+	return nil
+}
+
+// StockReservation holds the stock of one order line. (OrderID, SKU) is
+// unique: it is the idempotency key of reserving and releasing. A released
+// reservation keeps its row with ReleasedAt set.
+type StockReservation struct {
+	OrderID    uuid.UUID
+	SKU        string
+	Quantity   int32
+	CreatedAt  time.Time
+	ReleasedAt *time.Time
+}
+
+// InventoryRepo is an inventory repo. Calls join the transaction carried by
+// ctx.
+type InventoryRepo interface {
+	// FindItem returns the item, or ErrInventoryNotFound.
+	FindItem(ctx context.Context, sku string) (*InventoryItem, error)
+	ListItems(context.Context, ...ListOption) ([]*InventoryItem, error)
+	// CreateItem inserts a new item with Version 1.
+	CreateItem(context.Context, *InventoryItem) (*InventoryItem, error)
+	// UpdateItem persists UnitPrice, OnHand and Reserved when the stored
+	// version still equals item.Version, and increments it. Otherwise it
+	// returns ErrOrderVersionConflict.
+	UpdateItem(context.Context, *InventoryItem) (*InventoryItem, error)
+	// ListReservations returns every reservation of the order, released
+	// ones included.
+	ListReservations(ctx context.Context, orderID uuid.UUID) ([]*StockReservation, error)
+	// CreateReservation inserts a reservation.
+	CreateReservation(context.Context, *StockReservation) error
+	// ReleaseReservation sets ReleasedAt on the reservation of
+	// (OrderID, SKU).
+	ReleaseReservation(context.Context, *StockReservation) error
+}
+
+// InventoryUsecase is an Inventory usecase. Reserve and Release are the only
+// places that change Reserved.
+type InventoryUsecase struct {
+	repo InventoryRepo
+	tx   Transaction
+	now  func() time.Time
+}
+
+// NewInventoryUsecase creates an InventoryUsecase.
+func NewInventoryUsecase(repo InventoryRepo, tx Transaction) *InventoryUsecase {
+	return &InventoryUsecase{repo: repo, tx: tx, now: time.Now}
+}
+
+// Get returns an inventory item by SKU.
+func (uc *InventoryUsecase) Get(ctx context.Context, sku string) (*InventoryItem, error) {
+	if strings.TrimSpace(sku) == "" {
+		return nil, ErrInventoryInvalidArgument
+	}
+	return uc.repo.FindItem(ctx, sku)
+}
+
+// List lists inventory items.
+func (uc *InventoryUsecase) List(ctx context.Context, opts ...ListOption) ([]*InventoryItem, error) {
+	return uc.repo.ListItems(ctx, opts...)
+}
+
+// Adjust sets the units on hand and the unit price of a SKU, creating the
+// item when it does not exist yet.
+func (uc *InventoryUsecase) Adjust(ctx context.Context, sku string, onHand int32, unitPrice int64) (*InventoryItem, error) {
+	if strings.TrimSpace(sku) == "" {
+		return nil, ErrInventoryInvalidAdjustment
+	}
+	var adjusted *InventoryItem
+	err := uc.tx.InTx(ctx, func(ctx context.Context) error {
+		item, err := uc.repo.FindItem(ctx, sku)
+		if errors.Is(err, ErrInventoryNotFound) {
+			item = &InventoryItem{SKU: sku}
+			if err := item.Adjust(onHand, unitPrice); err != nil {
+				return err
+			}
+			adjusted, err = uc.repo.CreateItem(ctx, item)
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		if err := item.Adjust(onHand, unitPrice); err != nil {
+			return err
+		}
+		adjusted, err = uc.repo.UpdateItem(ctx, item)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return adjusted, nil
+}
+
+// Reserve holds the stock of every line for the order in one transaction:
+// when a line is short it returns ErrOrderOutOfStock and holds nothing. It
+// is idempotent on (order, sku): a line that already has a reservation,
+// released or not, is skipped.
+func (uc *InventoryUsecase) Reserve(ctx context.Context, orderID uuid.UUID, lines []OrderLine) error {
+	if orderID == uuid.Nil || len(lines) == 0 {
+		return ErrInventoryInvalidArgument
+	}
+	// Lock items in sku order so concurrent reservations cannot deadlock.
+	lines = slices.Clone(lines)
+	slices.SortFunc(lines, func(a, b OrderLine) int { return strings.Compare(a.SKU, b.SKU) })
+	return uc.tx.InTx(ctx, func(ctx context.Context) error {
+		existing, err := uc.repo.ListReservations(ctx, orderID)
+		if err != nil {
+			return err
+		}
+		for _, line := range lines {
+			if slices.ContainsFunc(existing, func(r *StockReservation) bool { return r.SKU == line.SKU }) {
+				continue
+			}
+			item, err := uc.repo.FindItem(ctx, line.SKU)
+			if err != nil {
+				return err
+			}
+			if err := item.Reserve(line.Quantity); err != nil {
+				return err
+			}
+			if _, err := uc.repo.UpdateItem(ctx, item); err != nil {
+				return err
+			}
+			reservation := &StockReservation{OrderID: orderID, SKU: line.SKU, Quantity: line.Quantity, CreatedAt: uc.now()}
+			if err := uc.repo.CreateReservation(ctx, reservation); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Release returns the stock of every unreleased reservation of the order and
+// marks each released, in one transaction. It is idempotent: released
+// reservations are skipped, and an order without reservations is a no-op.
+func (uc *InventoryUsecase) Release(ctx context.Context, orderID uuid.UUID) error {
+	if orderID == uuid.Nil {
+		return ErrInventoryInvalidArgument
+	}
+	return uc.tx.InTx(ctx, func(ctx context.Context) error {
+		reservations, err := uc.repo.ListReservations(ctx, orderID)
+		if err != nil {
+			return err
+		}
+		slices.SortFunc(reservations, func(a, b *StockReservation) int { return strings.Compare(a.SKU, b.SKU) })
+		for _, reservation := range reservations {
+			if reservation.ReleasedAt != nil {
+				continue
+			}
+			item, err := uc.repo.FindItem(ctx, reservation.SKU)
+			if err != nil {
+				return err
+			}
+			item.Release(reservation.Quantity)
+			if _, err := uc.repo.UpdateItem(ctx, item); err != nil {
+				return err
+			}
+			releasedAt := uc.now()
+			reservation.ReleasedAt = &releasedAt
+			if err := uc.repo.ReleaseReservation(ctx, reservation); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
