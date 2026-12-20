@@ -34,6 +34,24 @@ before starting Compose, or run the REST API on the host at port `8000`.
 With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
 call `GET /v1/orders/list`. [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
 
+The database starts with no stock, so the apps show "No stock yet" until you
+add an item with `AdjustStock`. With `rest` installed and OAuth2 off, add ten
+shirts with a `unitPrice` of `250000` VNĐ minor units, then place an order for
+two. Int64 fields such as `unitPrice` travel as JSON strings.
+
+```sh
+curl -X POST http://127.0.0.1:8000/v1/inventory-items/SHIRT/adjust \
+  -H 'Content-Type: application/json' \
+  -d '{"sku":"SHIRT","onHand":10,"unitPrice":"250000"}'
+curl -X POST http://127.0.0.1:8000/v1/orders/create \
+  -H 'Content-Type: application/json' \
+  -d '{"lines":[{"sku":"SHIRT","quantity":2}]}'
+```
+
+With OAuth2 on, add an `Authorization: Bearer` header: `AdjustStock` needs the
+`inventory.write` scope and `CreateOrder` needs `orders.write` (see
+[OAuth2](#oauth2-for-rest-and-grpc)).
+
 For `cronjob`, see its output with `docker compose logs cronjob`. Run
 `docker compose down` to stop the stack.
 
@@ -103,8 +121,9 @@ effect when the token expires.
 | `inventory.read` | GetInventoryItem, ListInventoryItems |
 | `inventory.write` | AdjustStock |
 
-A caller sees only its own orders. The `orders.admin` scope lists and
-cancels every customer's orders. With OAuth2 off, every request acts as the
+A caller sees only its own orders. The `orders.admin` scope lists, gets,
+watches and cancels every customer's orders; only the customer who placed an
+order can pay it. With OAuth2 off, every request acts as the
 fixed development customer `local-customer`.
 
 Send an access token from your authorization server. For gRPC, use
@@ -215,7 +234,7 @@ the YAML value. Restart REST to apply config changes.
 
 When the consumer is configured, every order state change writes an event to the `outbox` table in the same transaction. The consumer relays the events to Kafka and invokes the event handler. When Temporal is also configured, the handler starts the `OrderFulfillment` workflow for an `order.placed` event; the workflow ID is the order ID, so a redelivered event does not start a second workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
 
-Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. `ORDER_PAYMENT_TIMEOUT` (default `900s`) sets how long the workflow waits for payment before it cancels the order.
+Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. `KRATOS_ORDER_PAYMENT_TIMEOUT` (default `900s`) sets how long the workflow waits for payment before it cancels the order; a zero or negative value falls back to the default.
 
 ## Build and serve the Order SPA
 
