@@ -271,11 +271,16 @@ func (uc *OrderUsecase) Pay(ctx context.Context, id uuid.UUID) (*Order, error) {
 	return order, nil
 }
 
-// Fulfill moves the order from PAID to FULFILLED. An order already FULFILLED
-// is returned unchanged.
+// Fulfill moves the order from PAID to FULFILLED and consumes its stock (on
+// hand and reserved drop by each line's quantity) in the same transaction.
+// An order already FULFILLED is returned unchanged, so its stock is consumed
+// once however often a retried activity calls Fulfill.
 func (uc *OrderUsecase) Fulfill(ctx context.Context, id uuid.UUID) (*Order, error) {
-	return uc.change(ctx, id, OrderStatusFulfilled, func(_ context.Context, order *Order) error {
-		return order.Fulfill()
+	return uc.change(ctx, id, OrderStatusFulfilled, func(ctx context.Context, order *Order) error {
+		if err := order.Fulfill(); err != nil {
+			return err
+		}
+		return uc.stock.Consume(ctx, order.ID, order.Lines)
 	})
 }
 

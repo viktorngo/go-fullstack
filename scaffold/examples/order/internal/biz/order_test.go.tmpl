@@ -412,19 +412,49 @@ func TestOrderPay(t *testing.T) {
 	}
 }
 
-func TestOrderFulfill(t *testing.T) {
-	store := newMemStore()
+// TestOrderFulfillConsumesStock: fulfilling takes each line out of on hand
+// and reserved once, in the transaction that records FULFILLED.
+func TestOrderFulfillConsumesStock(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10}, InventoryItem{SKU: "hat", OnHand: 3})
 	uc, _ := newOrderUsecase(store)
-	paid := store.putOrder(OrderStatusPaid, time.Now())
+	lines := []OrderLine{{SKU: "shirt", Quantity: 2}, {SKU: "hat", Quantity: 1}}
+	paid := store.putOrder(OrderStatusPaid, time.Now(), lines...)
+	if err := uc.stock.Reserve(t.Context(), paid, lines); err != nil {
+		t.Fatal(err)
+	}
+
 	if got, err := uc.Fulfill(t.Context(), paid); err != nil || got.Status != OrderStatusFulfilled {
 		t.Fatalf("Fulfill = %+v, %v", got, err)
 	}
-	if _, err := uc.Fulfill(t.Context(), paid); err != nil || len(store.events) != 1 {
-		t.Fatalf("second Fulfill = %v, events %d", err, len(store.events))
+	if shirt, hat := store.items["shirt"], store.items["hat"]; shirt.OnHand != 8 || shirt.Reserved != 0 || hat.OnHand != 2 || hat.Reserved != 0 {
+		t.Fatalf("stock after Fulfill = %+v", store.items)
 	}
-	reserved := store.putOrder(OrderStatusReserved, time.Now())
-	if _, err := uc.Fulfill(t.Context(), reserved); !errors.Is(err, ErrOrderInvalidTransition) {
-		t.Fatalf("Fulfill(RESERVED) = %v", err)
+	// A retried activity finds the order FULFILLED: no second consumption.
+	if _, err := uc.Fulfill(t.Context(), paid); err != nil || len(store.events) != 1 || store.items["shirt"].OnHand != 8 {
+		t.Fatalf("second Fulfill = %v, events %d, stock %+v", err, len(store.events), store.items)
+	}
+	// The reservations no longer hold stock, so a late Release returns none.
+	if err := uc.stock.Release(t.Context(), paid); err != nil || store.items["shirt"].Reserved != 0 || store.items["shirt"].OnHand != 8 {
+		t.Fatalf("Release after Fulfill = %v, stock %+v", err, store.items)
+	}
+
+	reserved := store.putOrder(OrderStatusReserved, time.Now(), lines...)
+	if _, err := uc.Fulfill(t.Context(), reserved); !errors.Is(err, ErrOrderInvalidTransition) || store.items["shirt"].OnHand != 8 {
+		t.Fatalf("Fulfill(RESERVED) = %v, stock %+v", err, store.items)
+	}
+}
+
+func TestOrderFulfillShortStockRollsBack(t *testing.T) {
+	// "shirt" holds no reservation, so consuming it would make reserved
+	// negative.
+	store := newMemStore(InventoryItem{SKU: "hat", OnHand: 3, Reserved: 1}, InventoryItem{SKU: "shirt", OnHand: 10})
+	uc, _ := newOrderUsecase(store)
+	paid := store.putOrder(OrderStatusPaid, time.Now(), OrderLine{SKU: "hat", Quantity: 1}, OrderLine{SKU: "shirt", Quantity: 2})
+	if _, err := uc.Fulfill(t.Context(), paid); !errors.Is(err, ErrOrderOutOfStock) {
+		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
+	}
+	if store.orders[paid].Status != OrderStatusPaid || store.items["hat"].OnHand != 3 || store.items["hat"].Reserved != 1 || len(store.events) != 0 {
+		t.Fatalf("failed Fulfill left a change: %v %+v %d events", store.orders[paid].Status, store.items, len(store.events))
 	}
 }
 

@@ -41,6 +41,49 @@ func TestInventoryItemReserveAndRelease(t *testing.T) {
 	}
 }
 
+func TestInventoryItemConsume(t *testing.T) {
+	item := &InventoryItem{OnHand: 5, Reserved: 3}
+	if err := item.Consume(4); !errors.Is(err, ErrOrderOutOfStock) || item.OnHand != 5 || item.Reserved != 3 {
+		t.Fatalf("Consume(4) = %v, item %+v", err, item)
+	}
+	if err := item.Consume(0); !errors.Is(err, ErrInventoryInvalidArgument) {
+		t.Fatalf("Consume(0) = %v", err)
+	}
+	if err := item.Consume(3); err != nil || item.OnHand != 2 || item.Reserved != 0 || item.Available() != 2 {
+		t.Fatalf("Consume(3) = %v, item %+v", err, item)
+	}
+	// on_hand can never go negative either.
+	broken := &InventoryItem{OnHand: 1, Reserved: 2}
+	if err := broken.Consume(2); !errors.Is(err, ErrOrderOutOfStock) || broken.OnHand != 1 {
+		t.Fatalf("Consume over on hand = %v, item %+v", err, broken)
+	}
+}
+
+func TestInventoryConsumeIsAllOrNothing(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "hat", OnHand: 5}, InventoryItem{SKU: "shirt", OnHand: 5})
+	uc := NewInventoryUsecase(store, store)
+	order := uuid.Must(uuid.NewV7())
+	if err := uc.Reserve(t.Context(), order, []OrderLine{{SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	// "shirt" asks for more than it reserved: nothing is consumed.
+	err := uc.Consume(t.Context(), order, []OrderLine{{SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 2}})
+	if !errors.Is(err, ErrOrderOutOfStock) {
+		t.Fatalf("err = %v, want ErrOrderOutOfStock", err)
+	}
+	if store.items["hat"].OnHand != 5 || store.items["hat"].Reserved != 1 {
+		t.Fatalf("partial consumption left behind: %+v", store.items)
+	}
+	for _, r := range store.reservations {
+		if r.ReleasedAt != nil {
+			t.Fatalf("reservation %+v marked released by a failed Consume", r)
+		}
+	}
+	if err := uc.Consume(t.Context(), uuid.Nil, []OrderLine{{SKU: "hat", Quantity: 1}}); !errors.Is(err, ErrInventoryInvalidArgument) {
+		t.Fatalf("Consume(nil order) = %v", err)
+	}
+}
+
 func TestInventoryItemAdjust(t *testing.T) {
 	item := &InventoryItem{OnHand: 10, Reserved: 4, UnitPrice: 100}
 	for _, tc := range []struct {
