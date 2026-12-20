@@ -13,15 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Header keys set on every todo event record.
-const (
-	headerContentType = "content-type"
-	headerEventID     = "event-id"
-	headerEventSeq    = "event-sequence"
-	headerEventType   = "event-type"
-	contentTypeProto  = "application/x-protobuf"
-)
-
 var _ biz.TodoEventPublisher = todoOutboxWriter{}
 
 type todoOutboxWriter struct {

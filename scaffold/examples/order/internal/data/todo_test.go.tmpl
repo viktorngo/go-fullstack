@@ -2,46 +2,24 @@ package data
 
 import (
 	"context"
-	stdsql "database/sql"
 	"errors"
 	"testing"
 
 	"github.com/viktorngo/go-fullstack/internal/biz"
 	"github.com/viktorngo/go-fullstack/internal/data/ent"
 
-	"entgo.io/ent/dialect"
-	entsql "entgo.io/ent/dialect/sql"
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/google/uuid"
 	"go.einride.tech/aip/filtering"
 	"go.einride.tech/aip/ordering"
-	_ "modernc.org/sqlite"
 )
 
-// newTestRepo opens an in-memory SQLite database with the schema applied, so
-// repo tests exercise real ent queries at the storage boundary. The modernc
-// driver registers itself as "sqlite", so the ent dialect is set explicitly.
+// newTestRepo returns a TodoRepo on a fresh in-memory SQLite database (see
+// newTestData).
 func newTestRepo(t *testing.T) (biz.TodoRepo, *ent.Client) {
 	t.Helper()
 	d := newTestData(t)
 	return NewTodoRepo(d), d.db
-}
-
-func newTestData(t *testing.T) *Data {
-	t.Helper()
-	db, err := stdsql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	driver := entsql.OpenDB(dialect.SQLite, db)
-	client := ent.NewClient(ent.Driver(driver))
-	t.Cleanup(func() {
-		client.Close()
-	})
-	if err := client.Schema.Create(context.Background()); err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-	return &Data{db: client, driver: driver}
 }
 
 func TestConfiguredTodoReadinessWithoutOutbox(t *testing.T) {

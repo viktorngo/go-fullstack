@@ -147,7 +147,10 @@ var todo = []string{
 	"internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
 	"internal/biz/order_event.go",
 	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
-	"internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go",
+	"internal/data/ent", "internal/data/todo_test.go", "internal/data/transaction.go", "internal/data/order.go",
+	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
+	"internal/data/order_event.go",
+	"internal/observability/operation.go",
 	"internal/service/todo.go", "internal/service/todo_test.go",
 }
 
