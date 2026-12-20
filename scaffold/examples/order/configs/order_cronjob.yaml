@@ -1,0 +1,6 @@
+server:
+  cronjob:
+    # A PENDING order older than this never had a fulfillment workflow (its
+    # PLACED event was lost); the cronjob mode cancels it as EXPIRED. Run the
+    # mode on a schedule, e.g. every 10 minutes from a Kubernetes CronJob.
+    order_pending_ttl: ${ORDER_PENDING_TTL:3600s}

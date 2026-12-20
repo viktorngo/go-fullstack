@@ -1,0 +1,47 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+)
+
+// defaultOrderPendingTTL is the age after which a PENDING order counts as
+// stale when server.cronjob.order_pending_ttl is unset.
+const defaultOrderPendingTTL = time.Hour
+
+// OrderExpiryJob is the cronjob task that cancels stale PENDING orders. It
+// is the safety net for a lost PLACED event: the fulfillment workflow moves
+// an order out of PENDING moments after the event, so an order still PENDING
+// after the TTL never had a workflow. The mode runs the task once per start;
+// how often it starts is up to the scheduler that runs it.
+type OrderExpiryJob struct {
+	uc  *biz.OrderUsecase
+	ttl time.Duration
+	log *slog.Logger
+}
+
+// NewOrderExpiryJob creates an OrderExpiryJob with the TTL from
+// server.cronjob.order_pending_ttl.
+func NewOrderExpiryJob(uc *biz.OrderUsecase, c *conf.Server, logger *slog.Logger) *OrderExpiryJob {
+	ttl := defaultOrderPendingTTL
+	if d := c.GetCronjob().GetOrderPendingTtl(); d != nil && d.AsDuration() > 0 {
+		ttl = d.AsDuration()
+	}
+	return &OrderExpiryJob{uc: uc, ttl: ttl, log: logger}
+}
+
+// ExpireStaleOrders cancels, with the EXPIRED reason, every PENDING order
+// older than the TTL. Orders that moved on are left alone, so running it
+// again changes nothing.
+func (j *OrderExpiryJob) ExpireStaleOrders(ctx context.Context) error {
+	expired, err := j.uc.ExpireStale(ctx, j.ttl)
+	if err != nil {
+		return err
+	}
+	j.log.InfoContext(ctx, "expired stale orders", "count", expired, "ttl", j.ttl)
+	return nil
+}

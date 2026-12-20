@@ -260,7 +260,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		return slices.Contains(previous, name)
 	})
 	withMigrations := false
-	if state.Example != exampleNone && slices.ContainsFunc(names, usesDatabase) {
+	if state.Example != exampleNone && slices.ContainsFunc(names, func(name string) bool { return exampleUsesDatabase(name, state.Example) }) {
 		mainSource, err := root.ReadFile("cmd/server/main.go")
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err

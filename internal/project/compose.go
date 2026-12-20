@@ -41,6 +41,13 @@ func usesDatabase(name string) bool {
 	}
 }
 
+// exampleUsesDatabase reports whether a mode reads the database in a project
+// of example: besides the long-running modes, the order example's cronjob
+// expires stale orders. The skeleton's cronjob job needs no database.
+func exampleUsesDatabase(name, example string) bool {
+	return usesDatabase(name) || (example != exampleNone && name == "cronjob")
+}
+
 func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 	return renderComposeFor(names, withMigrations, exampleOrder, templateModule)
 }
@@ -66,12 +73,16 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	}
 
 	model := composeModel{Services: make(map[string]map[string]any)}
+	modeUsesDatabase := func(name string) bool { return exampleUsesDatabase(name, example) }
+	hasDatabase := slices.ContainsFunc(names, modeUsesDatabase)
+	// Without the migrate job the other modes wait for the first long-running
+	// one; the one-shot cronjob has no readiness check to wait for.
 	firstDatabaseMode := slices.IndexFunc(names, usesDatabase)
-	if firstDatabaseMode >= 0 {
+	if hasDatabase {
 		model.Services["mysql"] = template.Services["mysql"]
 		model.Volumes = map[string]any{"mysql-data": template.Volumes["mysql-data"]}
 	}
-	if firstDatabaseMode >= 0 && withMigrations {
+	if hasDatabase && withMigrations {
 		migration := template.Services["migrate"]
 		migration["build"] = map[string]string{"context": ".", "target": "migration"}
 		migration["command"] = []string{"migrate"}
@@ -89,11 +100,11 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	hasWorker := slices.Contains(names, "worker")
 	// usesTemporal reports whether a mode builds a Temporal client. In the
 	// skeleton only the worker does, and the consumer alongside one. In the
-	// example every mode with a database does: REST and gRPC signal the
-	// order fulfillment workflow.
+	// example every mode with a database does: REST, gRPC and the cronjob
+	// build the order usecase, which signals the fulfillment workflow.
 	usesTemporal := func(name string) bool {
 		if !skeleton {
-			return usesDatabase(name)
+			return modeUsesDatabase(name)
 		}
 		return name == "worker" || (name == "consumer" && hasWorker)
 	}
@@ -124,14 +135,14 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		}
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]
-		if usesDatabase(name) {
+		if modeUsesDatabase(name) {
 			env["KRATOS_DATABASE_SOURCE"] = template.AppEnv["KRATOS_DATABASE_SOURCE"]
 			if withMigrations {
 				deps["migrate"] = serviceDependency{Condition: "service_completed_successfully"}
 			} else {
 				deps["mysql"] = healthy
-				if firstMode := names[firstDatabaseMode]; name != firstMode {
-					deps[firstMode] = healthy
+				if firstDatabaseMode >= 0 && name != names[firstDatabaseMode] {
+					deps[names[firstDatabaseMode]] = healthy
 				}
 			}
 			if hasConsumer {

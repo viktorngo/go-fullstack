@@ -48,6 +48,14 @@ message Server {
   message Temporal {
     string task_queue = 1;
   }
+  // Cronjob configures the one-shot jobs of the cronjob mode. The schedule
+  // belongs to whatever runs the mode (a Kubernetes CronJob, cron).
+  message Cronjob {
+    // Age after which ExpireStaleOrders cancels a PENDING order: its PLACED
+    // event was lost, so no fulfillment workflow ever reserved it. Keep it
+    // well above the delay between placing an order and its reservation.
+    google.protobuf.Duration order_pending_ttl = 1;
+  }
   HTTP http = 1;
   GRPC grpc = 2;
   Kafka kafka = 3;
@@ -56,6 +64,7 @@ message Server {
   string health_addr = 5;
   // Transport drain budget. Allow extra time for cleanup and telemetry in the pod.
   google.protobuf.Duration stop_timeout = 6;
+  Cronjob cronjob = 7;
 }
 
 message Data {

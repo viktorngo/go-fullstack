@@ -699,6 +699,24 @@ func TestSourcePathsTodoMatchesLegacy(t *testing.T) {
 	}
 }
 
+// TestSourcePathsCronjobByExample checks the order example's cronjob brings
+// the order data layer its expiry job needs, while for example none it adds
+// nothing and keeps the shared files another component brings.
+func TestSourcePathsCronjobByExample(t *testing.T) {
+	order := sourcePaths([]string{"cronjob"}, exampleOrder)
+	for _, want := range []string{"internal/service/order_cronjob.go", "configs/order_cronjob.yaml", "internal/data/order.go", "internal/data/temporal.go", "deploy/migrations"} {
+		if !slices.Contains(order, want) {
+			t.Errorf("sourcePaths([cronjob], order) lacks %s", want)
+		}
+	}
+	none := sourcePaths([]string{"rest", "cronjob"}, exampleNone)
+	for _, want := range noneSharedFiles {
+		if !slices.Contains(none, want) {
+			t.Errorf("sourcePaths([rest cronjob], none) lacks shared file %s", want)
+		}
+	}
+}
+
 func TestSourcePathsNoneOmitsTodo(t *testing.T) {
 	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend"}, {"frontend-react"}, {"frontend-vue"}} {
 		for _, name := range sourcePaths(names, "none") {

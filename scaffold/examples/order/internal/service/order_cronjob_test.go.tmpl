@@ -1,0 +1,89 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+func TestExpireStaleOrdersCancelsOnlyStalePendingOrders(t *testing.T) {
+	f := newOrderFixture(t)
+	c := &conf.Server{Cronjob: &conf.Server_Cronjob{OrderPendingTtl: durationpb.New(time.Minute)}}
+	job := NewOrderExpiryJob(f.orders, c, slog.New(slog.DiscardHandler))
+
+	stale := uuid.MustParse(f.place(t, customerA).GetId())
+	fresh := uuid.MustParse(f.place(t, customerA).GetId())
+	reserved := uuid.MustParse(f.place(t, customerA).GetId())
+	f.reserve(t, reserved.String())
+	f.repo.age(stale, time.Hour)
+	f.repo.age(reserved, time.Hour)
+
+	want := map[uuid.UUID]biz.OrderStatus{
+		stale:    biz.OrderStatusCancelled,
+		fresh:    biz.OrderStatusPending,  // newer than the TTL
+		reserved: biz.OrderStatusReserved, // its workflow runs
+	}
+	// A second run finds nothing left to do and changes nothing.
+	for run := 1; run <= 2; run++ {
+		if err := job.ExpireStaleOrders(context.Background()); err != nil {
+			t.Fatalf("run %d: ExpireStaleOrders() = %v", run, err)
+		}
+		for id, status := range want {
+			order, err := f.orders.Get(context.Background(), id)
+			if err != nil || order.Status != status {
+				t.Fatalf("run %d: order %s = %+v, %v; want %v", run, id, order, err, status)
+			}
+		}
+		order, _ := f.orders.Get(context.Background(), stale)
+		if order.CancelReason != biz.CancelReasonExpired || order.Version != 2 {
+			t.Fatalf("run %d: stale order reason %v version %d; want EXPIRED, cancelled once", run, v1.CancelReason(order.CancelReason), order.Version)
+		}
+	}
+	// An expired order was never reserved, so nobody signals a workflow.
+	if sent := f.signals.calls(); len(sent) != 0 {
+		t.Fatalf("expiry sent workflow signals %v, want none", sent)
+	}
+}
+
+func TestNewOrderExpiryJobTTL(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	if got := NewOrderExpiryJob(nil, &conf.Server{}, logger).ttl; got != defaultOrderPendingTTL {
+		t.Fatalf("default TTL = %v, want %v", got, defaultOrderPendingTTL)
+	}
+	c := &conf.Server{Cronjob: &conf.Server_Cronjob{OrderPendingTtl: durationpb.New(30 * time.Minute)}}
+	if got := NewOrderExpiryJob(nil, c, logger).ttl; got != 30*time.Minute {
+		t.Fatalf("configured TTL = %v, want 30m", got)
+	}
+}
+
+func TestExpireStaleOrdersPropagatesTrace(t *testing.T) {
+	f := newOrderFixture(t)
+	stale := uuid.MustParse(f.place(t, customerA).GetId())
+	f.repo.age(stale, 2*time.Hour)
+	repo := &traceRecordingRepo{fakeOrderRepo: f.repo}
+	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, slog.New(slog.DiscardHandler))
+	job := NewOrderExpiryJob(orders, &conf.Server{}, slog.New(slog.DiscardHandler))
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: trace.TraceID{9}, SpanID: trace.SpanID{10}, TraceFlags: trace.FlagsSampled,
+	})
+	if err := job.ExpireStaleOrders(trace.ContextWithSpanContext(context.Background(), spanContext)); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.ctxs) == 0 {
+		t.Fatal("expiry never loaded the stale order")
+	}
+	for i, got := range repo.ctxs {
+		if !trace.SpanContextFromContext(got).Equal(spanContext) {
+			t.Fatalf("repo call %d lost the job's trace context", i)
+		}
+	}
+}

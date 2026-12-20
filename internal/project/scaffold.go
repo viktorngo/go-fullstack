@@ -73,7 +73,10 @@ var catalog = []component{
 		"configs/worker.yaml", "internal/service/todo_workflow.go", "internal/service/order_workflow.go",
 		"internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
-	{"cronjob", "One-shot scheduled job", []string{"internal/biz/maintenance.go"}},
+	{"cronjob", "One-shot scheduled job", []string{
+		"internal/biz/maintenance.go", "internal/service/order_cronjob.go", "internal/service/order_cronjob_test.go",
+		"configs/order_cronjob.yaml",
+	}},
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
@@ -234,6 +237,12 @@ func sourcePaths(names []string, example string) []string {
 			hasTodo = true
 		case "rest", "grpc":
 			hasTodo = true
+		case "cronjob":
+			// The example's job expires stale orders, so it needs the order
+			// data layer; the skeleton's placeholder job needs nothing.
+			if withTodo {
+				hasTodo = true
+			}
 		}
 	}
 	if hasTodo && withTodo {

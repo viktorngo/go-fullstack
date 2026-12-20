@@ -15,8 +15,9 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		modes []string
 		want  []string
 	}{
-		{"cronjob", []string{"cronjob"}, []string{"cronjob"}},
-		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob"}},
+		// The order example's cronjob expires stale orders in the database.
+		{"cronjob", []string{"cronjob"}, []string{"cronjob", "migrate", "mysql", "temporal"}},
+		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob", "migrate", "mysql", "temporal"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
 		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
 		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest", "temporal"}},
@@ -71,7 +72,8 @@ func TestComposeTemporalByExample(t *testing.T) {
 	}{
 		{exampleOrder, []string{"rest"}, []string{"rest"}},
 		{exampleOrder, []string{"grpc", "frontend"}, []string{"grpc"}},
-		{exampleOrder, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "grpc", "rest", "worker"}},
+		{exampleOrder, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "cronjob", "grpc", "rest", "worker"}},
+		{exampleNone, []string{"worker", "cronjob"}, []string{"worker"}},
 		{exampleNone, []string{"rest", "grpc", "consumer"}, nil},
 		{exampleNone, []string{"rest", "grpc", "consumer", "worker"}, []string{"consumer", "worker"}},
 	} {
@@ -181,5 +183,45 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 	}
 	if strings.Contains(compose, "TODO_") {
 		t.Errorf("compose still has a TODO_ name:\n%s", compose)
+	}
+}
+
+// TestComposeCronjobDatabaseByExample checks the order example's cronjob
+// reaches the database while the skeleton's needs none, and that without the
+// migrate job no mode waits for the one-shot cronjob, which has no readiness
+// check.
+func TestComposeCronjobDatabaseByExample(t *testing.T) {
+	data, err := renderComposeFor([]string{"cronjob"}, true, exampleNone, "example.com/acme/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skeleton composeModel
+	if err := yaml.Unmarshal(data, &skeleton); err != nil {
+		t.Fatal(err)
+	}
+	if services := slices.Sorted(maps.Keys(skeleton.Services)); !slices.Equal(services, []string{"cronjob"}) {
+		t.Fatalf("skeleton cronjob services = %v, want [cronjob]", services)
+	}
+
+	data, err = renderComposeFor([]string{"cronjob", "rest"}, false, exampleOrder, "example.com/acme/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model composeModel
+	if err := yaml.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	for service, want := range map[string][]string{
+		"cronjob": {"mysql", "rest", "temporal"},
+		"rest":    {"mysql", "temporal"},
+	} {
+		deps, _ := model.Services[service]["depends_on"].(map[string]any)
+		if got := slices.Sorted(maps.Keys(deps)); !slices.Equal(got, want) {
+			t.Errorf("%s depends_on %v, want %v", service, got, want)
+		}
+		env, _ := model.Services[service]["environment"].(map[string]any)
+		if env["KRATOS_DATABASE_SOURCE"] == nil {
+			t.Errorf("%s has no KRATOS_DATABASE_SOURCE", service)
+		}
 	}
 }
