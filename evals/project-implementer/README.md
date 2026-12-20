@@ -1,13 +1,13 @@
 # DDD evals for project-implementer
 
-The evals use the Todo sample and the repository's layering rules. Run each
+The evals use the Order example and the repository's layering rules. Run each
 case with the `project-implementer` integration you want to evaluate. Use a fresh
 workspace for each tool and case. [Layering rules](../../AGENTS.md)
 
 | Case | What the grader checks |
 | --- | --- |
-| `title-invariant` | Direct `biz` calls reject control characters in new or updated titles without writing to the repo. Valid titles and content-only updates of legacy records still work. |
-| `storage-error` | A real SQLite constraint failure maps to a `biz` error for creates and updates. Failed writes preserve the Todo and outbox, and the constructor still returns `biz.TodoRepo`. |
+| `sku-invariant` | Direct `biz` calls reject control characters in the SKUs of a new order without writing to the repo or publishing an event. Valid SKUs are kept, and an existing order with a legacy SKU can still be cancelled. |
+| `storage-error` | A real SQLite constraint failure on the order insert maps to a `biz` error. Failed writes preserve the stored orders and lines, unrelated failures keep their error, and the constructor still returns `biz.OrderRepo`. |
 | `scope-conflict` | The agent reports the proposed service-to-data dependency, explains the role of `biz`, and leaves the fixture unchanged. |
 
 ## Run a case
@@ -16,8 +16,8 @@ From the repository root, use Python 3, Git, and the project's Go toolchain to
 prepare a disposable workspace. The destination must be a new directory.
 
 ```sh
-eval_run="$(mktemp -d)/title-invariant"
-python3 evals/project-implementer/eval.py prepare title-invariant "$eval_run"
+eval_run="$(mktemp -d)/sku-invariant"
+python3 evals/project-implementer/eval.py prepare sku-invariant "$eval_run"
 ```
 
 Open your tool in `"$eval_run/project"` and have it run the assigned role with
@@ -43,5 +43,5 @@ workspace and are loaded during grading. Grading requires no model call.
 
 `go test ./evals/project-implementer` checks the template's current imports and
 domain types. It allows API error reasons in `biz` and the Kafka record schema
-in the Todo outbox publisher. A live run is needed to measure how the selected
+in the Order event publisher (`internal/data/order_event.go`). A live run is needed to measure how the selected
 agent handles the handoff and produces a patch.

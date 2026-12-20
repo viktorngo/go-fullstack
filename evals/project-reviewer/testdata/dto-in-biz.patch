@@ -1,20 +1,26 @@
---- a/internal/biz/todo.go
-+++ b/internal/biz/todo.go
-@@ -47,6 +47,7 @@
- 	Status    TodoStatus
- 	CreatedAt time.Time
- 	UpdatedAt time.Time
-+	Source    *v1.Todo
+diff --git a/internal/biz/order.go b/internal/biz/order.go
+index b7d7aad..dbe9b9b 100644
+--- a/internal/biz/order.go
++++ b/internal/biz/order.go
+@@ -112,6 +112,8 @@ type Order struct {
+ 	CreatedAt    time.Time
+ 	UpdatedAt    time.Time
+ 	Version      int64
++	// Source keeps the create request for auditing.
++	Source *orderv1.Order
  }
  
- // TodoUpdateFields selects which mutable values to persist from a Todo.
---- a/internal/service/todo.go
-+++ b/internal/service/todo.go
-@@ -271,6 +271,7 @@
- 		Title:     in.GetTitle(),
- 		Content:   in.GetContent(),
- 		Completed: in.GetCompleted(),
-+		Source:    in,
+ // LinesTotal returns the sum of quantity * unit price over the lines.
+diff --git a/internal/service/order.go b/internal/service/order.go
+index 089fa18..1b38386 100644
+--- a/internal/service/order.go
++++ b/internal/service/order.go
+@@ -209,7 +209,7 @@ func convertOrder(order *v1.Order) *biz.Order {
+ 	for _, line := range order.GetLines() {
+ 		lines = append(lines, biz.OrderLine{SKU: line.GetSku(), Quantity: line.GetQuantity()})
  	}
+-	return &biz.Order{Lines: lines}
++	return &biz.Order{Lines: lines, Source: order}
  }
  
+ func convertOrderReply(order *biz.Order) *v1.Order {

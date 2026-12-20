@@ -1,21 +1,25 @@
---- a/internal/data/todo.go
-+++ b/internal/data/todo.go
-@@ -188,14 +188,14 @@
+diff --git a/internal/biz/order.go b/internal/biz/order.go
+index b7d7aad..e7329c3 100644
+--- a/internal/biz/order.go
++++ b/internal/biz/order.go
+@@ -286,14 +286,16 @@ func (uc *OrderUsecase) Create(ctx context.Context, order *Order) (*Order, error
+ 	var created *Order
+ 	err := uc.tx.InTx(ctx, func(ctx context.Context) error {
+ 		var err error
+-		if created, err = uc.repo.CreateOrder(ctx, placed); err != nil {
+-			return err
+-		}
+-		return uc.publish(ctx, OrderEventPlaced, created)
++		created, err = uc.repo.CreateOrder(ctx, placed)
++		return err
+ 	})
  	if err != nil {
  		return nil, err
  	}
-+	if err := tx.Commit(); err != nil {
-+		return nil, fmt.Errorf("commit todo transaction: %w", err)
++	// Enqueue the event after the commit to keep the transaction short.
++	if err := uc.publish(ctx, OrderEventPlaced, created); err != nil {
++		return nil, err
 +	}
- 	if r.outbox {
--		publisher := todoOutboxWriter{table: tx.TodoOutbox}
-+		publisher := todoOutboxWriter{table: r.data.db.TodoOutbox}
- 		if err := publisher.PublishTodoEvent(ctx, &biz.TodoEvent{Action: action, Todo: updated, OccurredAt: time.Now()}); err != nil {
- 			return nil, fmt.Errorf("enqueue todo event: %w", err)
- 		}
- 	}
--	if err := tx.Commit(); err != nil {
--		return nil, fmt.Errorf("commit todo transaction: %w", err)
--	}
- 	return updated, nil
+ 	return created, nil
  }
+ 

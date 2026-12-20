@@ -94,7 +94,7 @@ func checkFile(t *testing.T, filename, layer, api string, forbidden []string) {
 			apiAliases[alias] = true
 		case "data":
 			// The outbox publisher builds the protobuf record for Kafka.
-			if filepath.Base(filename) != "todo_event.go" || importPath != api+"todo/v1" {
+			if filepath.Base(filename) != "order_event.go" || importPath != api+"order/v1" {
 				t.Errorf("%s imports DTOs into data", files.Position(spec.Pos()))
 			}
 		}

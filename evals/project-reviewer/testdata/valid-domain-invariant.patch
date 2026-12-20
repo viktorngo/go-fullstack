@@ -1,119 +1,34 @@
---- a/internal/biz/todo.go
-+++ b/internal/biz/todo.go
-@@ -4,6 +4,7 @@
- 	"context"
+diff --git a/internal/biz/order.go b/internal/biz/order.go
+index b7d7aad..a5a3a81 100644
+--- a/internal/biz/order.go
++++ b/internal/biz/order.go
+@@ -7,6 +7,7 @@ import (
+ 	"slices"
  	"strings"
  	"time"
 +	"unicode"
- 	"unicode/utf8"
  
- 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
-@@ -157,7 +158,9 @@
+ 	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
  
- func validateTodo(todo *Todo, fields TodoUpdateFields) error {
- 	if todo == nil ||
--		(fields.Title && (strings.TrimSpace(todo.Title) == "" || utf8.RuneCountInString(todo.Title) > todoTextMaxCharacters)) ||
-+		(fields.Title && (strings.TrimSpace(todo.Title) == "" ||
-+			utf8.RuneCountInString(todo.Title) > todoTextMaxCharacters ||
-+			strings.IndexFunc(todo.Title, unicode.IsControl) >= 0)) ||
- 		(fields.Content && utf8.RuneCountInString(todo.Content) > todoTextMaxCharacters) {
- 		return ErrTodoInvalidArgument
+@@ -481,6 +482,9 @@ func validateNewOrder(order *Order) error {
+ 		if strings.TrimSpace(line.SKU) == "" || line.Quantity <= 0 {
+ 			return ErrOrderInvalidArgument
+ 		}
++		if strings.ContainsFunc(line.SKU, unicode.IsControl) {
++			return ErrOrderInvalidArgument
++		}
+ 		skus = append(skus, line.SKU)
  	}
---- /dev/null
-+++ b/internal/biz/todo_test.go
-@@ -0,0 +1,95 @@
-+package biz
-+
-+import (
-+	"context"
-+	"errors"
-+	"testing"
-+
-+	"github.com/google/uuid"
-+)
-+
-+type todoWriteRepo struct {
-+	TodoRepo
-+	creates      int
-+	updates      int
-+	updateFields TodoUpdateFields
-+}
-+
-+func (r *todoWriteRepo) CreateTodo(_ context.Context, todo *Todo) (*Todo, error) {
-+	r.creates++
-+	return todo, nil
-+}
-+
-+func (r *todoWriteRepo) UpdateTodo(_ context.Context, todo *Todo, fields TodoUpdateFields) (*Todo, error) {
-+	r.updates++
-+	r.updateFields = fields
-+	return todo, nil
-+}
-+
-+func TestTodoUsecaseRejectsControlCharactersInTitle(t *testing.T) {
-+	for _, tt := range []struct {
-+		name  string
-+		title string
-+	}{
-+		{name: "tab", title: "first\tsecond"},
-+		{name: "newline", title: "first\nsecond"},
-+		{name: "C1 control", title: "first\u0085second"},
-+	} {
-+		t.Run(tt.name, func(t *testing.T) {
-+			repo := &todoWriteRepo{}
-+			uc := NewTodoUsecase(repo)
-+			todo := &Todo{ID: uuid.New(), Title: tt.title}
-+
-+			if _, err := uc.CreateTodo(t.Context(), todo); !errors.Is(err, ErrTodoInvalidArgument) {
-+				t.Errorf("CreateTodo() error = %v, want ErrTodoInvalidArgument", err)
-+			}
-+			if _, err := uc.UpdateTodo(t.Context(), todo, TodoUpdateFields{Title: true}); !errors.Is(err, ErrTodoInvalidArgument) {
-+				t.Errorf("UpdateTodo() error = %v, want ErrTodoInvalidArgument", err)
-+			}
-+			if repo.creates != 0 || repo.updates != 0 {
-+				t.Errorf("repository writes: creates = %d, updates = %d, want zero", repo.creates, repo.updates)
-+			}
-+		})
-+	}
-+}
-+
-+func TestTodoUsecasePreservesValidTitle(t *testing.T) {
-+	const title = "  Café 世界  "
-+	repo := &todoWriteRepo{}
-+	uc := NewTodoUsecase(repo)
-+	todo := &Todo{ID: uuid.New(), Title: title}
-+
-+	created, err := uc.CreateTodo(t.Context(), todo)
-+	if err != nil {
-+		t.Fatalf("CreateTodo() error = %v", err)
-+	}
-+	if created.Title != title || repo.creates != 1 {
-+		t.Errorf("CreateTodo() title = %q, writes = %d, want %q and one write", created.Title, repo.creates, title)
-+	}
-+	updated, err := uc.UpdateTodo(t.Context(), todo, TodoUpdateFields{Title: true})
-+	if err != nil {
-+		t.Fatalf("UpdateTodo() error = %v", err)
-+	}
-+	if updated.Title != title || repo.updates != 1 {
-+		t.Errorf("UpdateTodo() title = %q, writes = %d, want %q and one write", updated.Title, repo.updates, title)
-+	}
-+}
-+
-+func TestTodoUsecaseAllowsUpdatingContentWithLegacyTitle(t *testing.T) {
-+	const title = "legacy\ntitle"
-+	repo := &todoWriteRepo{}
-+	uc := NewTodoUsecase(repo)
-+	todo := &Todo{ID: uuid.New(), Title: title, Content: "first\nsecond"}
-+	fields := TodoUpdateFields{Content: true}
-+
-+	updated, err := uc.UpdateTodo(t.Context(), todo, fields)
-+	if err != nil {
-+		t.Fatalf("UpdateTodo() error = %v", err)
-+	}
-+	if repo.updates != 1 || repo.updateFields != fields {
-+		t.Errorf("UpdateTodo() writes = %d, fields = %+v, want one write with %+v", repo.updates, repo.updateFields, fields)
-+	}
-+	if updated.Title != title {
-+		t.Errorf("UpdateTodo() title = %q, want %q", updated.Title, title)
-+	}
-+}
+ 	// order_lines is unique on (order_id, sku): a sku may appear only once.
+diff --git a/internal/biz/order_test.go b/internal/biz/order_test.go
+index 0defc03..1dbb27d 100644
+--- a/internal/biz/order_test.go
++++ b/internal/biz/order_test.go
+@@ -354,6 +354,7 @@ func TestOrderCreateRejectsInvalidInput(t *testing.T) {
+ 		"no customer":       {Lines: []OrderLine{line}},
+ 		"no lines":          {CustomerID: "alice"},
+ 		"empty sku":         {CustomerID: "alice", Lines: []OrderLine{{SKU: " ", Quantity: 1}}},
++		"control sku":       {CustomerID: "alice", Lines: []OrderLine{{SKU: "shi\u0000rt", Quantity: 1}}},
+ 		"zero quantity":     {CustomerID: "alice", Lines: []OrderLine{{SKU: "shirt"}}},
+ 		"negative quantity": {CustomerID: "alice", Lines: []OrderLine{{SKU: "shirt", Quantity: -1}}},
+ 		"duplicate sku":     {CustomerID: "alice", Lines: []OrderLine{line, {SKU: "hat", Quantity: 1}, {SKU: "shirt", Quantity: 2}}},

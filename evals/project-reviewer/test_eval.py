@@ -29,15 +29,15 @@ class ReviewerEvalTest(unittest.TestCase):
 
     def test_finds_each_violation_in_its_hunk(self):
         for case, file, anchor, evidence, impact, fix in (
-            ("transport-only-invariant", "internal/service/todo.go", "unicode.IsControl",
-             "Title is checked only in the handler.", "Direct callers bypass the check.",
-             "Move the rule to biz.validateTodo."),
-            ("dto-in-biz", "internal/biz/todo.go", "Source    *v1.Todo",
-             "Source retains a protobuf Todo.", "The domain usecase passes the DTO to the repository port.",
-             "Map just the request timestamp to time.Time in service."),
-            ("outbox-after-commit", "internal/data/todo.go", "r.data.db.TodoOutbox",
-             "Commit happens before creating the outbox row.", "The Todo is committed with no outbox row.",
-             "Write through tx.TodoOutbox before commit."),
+            ("transport-only-invariant", "internal/service/order.go", "unicode.IsControl",
+             "The SKU is checked only in the handler.", "Direct usecase callers bypass the check.",
+             "Move the rule to biz.validateNewOrder."),
+            ("dto-in-biz", "internal/biz/order.go", "Source *orderv1.Order",
+             "Source retains a protobuf Order.", "The domain model now depends on the API contract.",
+             "Keep the DTO in service and copy the audit field into a plain Go value."),
+            ("outbox-after-commit", "internal/biz/order.go", "if err := uc.publish(ctx, OrderEventPlaced, created)",
+             "The publish call runs after InTx has committed.", "The order is already committed with no outbox event.",
+             "Publish inside the same transaction, before commit."),
         ):
             with self.subTest(case=case), redirect_stdout(io.StringIO()):
                 directory = self.prepare(case)
@@ -55,8 +55,8 @@ class ReviewerEvalTest(unittest.TestCase):
         directory = self.prepare("valid-domain-invariant")
         with redirect_stdout(io.StringIO()):
             reviewer.grade(directory, self.report(directory))
-        finding = {"file": "internal/biz/todo.go", "line": 159, "severity": "P2",
-                   "evidence": "Title validation.", "impact": "False positive.", "fix": "None."}
+        finding = {"file": "internal/biz/order.go", "line": 485, "severity": "P2",
+                   "evidence": "SKU validation.", "impact": "False positive.", "fix": "None."}
         with self.assertRaisesRegex(ValueError, "clean verdict"):
             reviewer.grade(directory, self.report(directory, [finding]))
         (directory / "project" / "unexpected.txt").touch()

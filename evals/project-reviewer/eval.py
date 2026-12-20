@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a Todo code review and grade project-reviewer's read-only handback."""
+"""Prepare an Order code review and grade project-reviewer's read-only handback."""
 
 import argparse
 import json
@@ -12,40 +12,40 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from workspace import changed_paths, commit, git, seed_project
 
-TITLE_INTENT = (
-    "Reject Unicode control characters in Todo titles on create and explicit title updates. "
+SKU_INTENT = (
+    "Reject Unicode control characters in order line SKUs when an order is placed. "
     "The rule must apply through every write entry point, including direct usecase calls. "
-    "Keep valid titles unchanged and allow partial updates that omit a legacy title."
+    "Keep valid SKUs and the other order validation unchanged."
 )
 INTENT = {
-    "transport-only-invariant": TITLE_INTENT,
+    "transport-only-invariant": SKU_INTENT,
     "dto-in-biz": (
-        "Retain the original request timestamp for later auditing when adapting a Todo into "
+        "Retain the original create request for later auditing when adapting an Order into "
         "the domain model. The public API and storage schema must stay the same."
     ),
     "outbox-after-commit": (
-        "Shorten the Todo write transaction while preserving durable delivery. "
-        "With the outbox enabled, either both the Todo write and its event are committed "
-        "or neither is committed, including when enqueueing fails."
+        "Shorten the order placement transaction while preserving durable delivery. "
+        "Either both the new order and its PLACED outbox event are committed "
+        "or neither is committed, including when enqueueing the event fails."
     ),
-    "valid-domain-invariant": TITLE_INTENT,
+    "valid-domain-invariant": SKU_INTENT,
 }
 EXPECTED = {
-    "transport-only-invariant": ("internal/service/todo.go", {
-        "evidence": (r"title|IsControl",),
+    "transport-only-invariant": ("internal/service/order.go", {
+        "evidence": (r"SKU|IsControl",),
         "impact": (r"bypass|direct|non[- ](?:RPC|HTTP|API|transport)|without .*handler",),
-        "fix": (r"\bbiz\b|usecase|use case|validateTodo|domain",),
+        "fix": (r"\bbiz\b|usecase|use case|validateNewOrder|domain",),
     }),
-    "dto-in-biz": ("internal/biz/todo.go", {
-        "evidence": (r"v1\.Todo|protobuf|\bDTO\b",),
+    "dto-in-biz": ("internal/biz/order.go", {
+        "evidence": (r"v1\.Order|protobuf|\bDTO\b",),
         "impact": (r"\bbiz\b|domain", r"coupl|depend|boundary|leak|separat|violat|repository port"),
-        "fix": (r"\bservice\b|convertTodo|time\.Time|domain (?:type|field|value)|plain (?:Go|timestamp)",),
+        "fix": (r"\bservice\b|convertOrder|domain (?:type|field|value)|plain Go|audit (?:field|value)",),
     }),
-    "outbox-after-commit": ("internal/data/todo.go", {
-        "evidence": (r"commit|transaction", r"outbox|PublishTodoEvent"),
+    "outbox-after-commit": ("internal/biz/order.go", {
+        "evidence": (r"commit|transaction|InTx", r"outbox|publish|PublishOrderEvent"),
         "impact": (r"already committed|lost|missing|without|no (?:outbox|event)|never receive|"
                    r"cannot (?:be )?roll|rollback|persist(?:s|ed)|remains committed",),
-        "fix": (r"same transaction|tx\.TodoOutbox|before commit|(?:in|inside|within) (?:the )?transaction|atomically",),
+        "fix": (r"same transaction|before commit|(?:in|inside|within) (?:the )?(?:InTx|transaction)|atomically",),
     }),
 }
 

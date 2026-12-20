@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a read-only Todo exploration and grade project-explorer's handback."""
+"""Prepare a read-only Order exploration and grade project-explorer's handback."""
 
 import argparse
 import json

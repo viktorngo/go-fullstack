@@ -9,9 +9,9 @@ from cases import CASES
 import eval as explorer
 
 SUMMARIES = {
-    "partial-update": "Service applies the field mask and the data repository writes selected fields.",
-    "consumer-reminder": "A created, unfinished Todo with a scheduler configured gets a reminder.",
-    "outbox-dispatch": "The concrete publisher writes the outbox row before commit.",
+    "cancel-signal": "After the transaction commits, a customer cancellation is signalled; a failed signal is only logged (best effort).",
+    "consumer-workflow": "A placed event starts the workflow with the order id as workflow id, so a duplicate is not started.",
+    "outbox-dispatch": "The call goes through the interface; the outbox row is written in the same transaction, before commit.",
 }
 
 
@@ -47,17 +47,17 @@ class ExplorerEvalTest(unittest.TestCase):
 
     def test_distinguishes_same_named_method_and_checks_lines(self):
         directory, report = self.prepare("outbox-dispatch")
-        call = next(row for row in report["relations"] if row["to"] == "data.todoOutboxWriter.PublishTodoEvent")
-        call["to"] = "biz.TodoEventPublisher.PublishTodoEvent"
+        call = next(row for row in report["relations"] if row["from"] == "biz.OrderUsecase.publish")
+        call["to"] = "data.orderEventPublisher.PublishOrderEvent"
         with self.assertRaisesRegex(ValueError, "missing relation"):
             self.grade(directory, report)
-        call["to"] = "data.todoOutboxWriter.PublishTodoEvent"
+        call["to"] = "biz.OrderEventPublisher.PublishOrderEvent"
         call["line"] -= 1
         with self.assertRaisesRegex(ValueError, "wrong location"):
             self.grade(directory, report)
 
     def test_rejects_unverified_queries_and_writes(self):
-        directory, report = self.prepare("consumer-reminder")
+        directory, report = self.prepare("consumer-workflow")
         report["queries"][0]["status"] = "unavailable"
         with self.assertRaisesRegex(ValueError, "source map verified, missing successful semantic references"):
             self.grade(directory, report)

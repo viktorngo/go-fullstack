@@ -1,14 +1,14 @@
 # DDD evals for project-explorer
 
-These evals use a read-only snapshot of the Todo example to check exact Go
+These evals use a read-only snapshot of the Order example to check exact Go
 symbols, callers, and source locations. Each case asks the registered explorer
 to trace a bounded flow and return a structured handback.
 
 | Case | What the grader checks |
 | --- | --- |
-| `partial-update` | Follow the stream caller through the service handler, the usecase, the repository port, and the concrete storage method. Identify where the field mask and selected writes are applied. |
-| `consumer-reminder` | Classify Kafka registration as a method value, distinguish the handler from the identically named usecase method, and trace the reminder scheduler port to its implementation. |
-| `outbox-dispatch` | Distinguish the publisher interface from the concrete method, locate the direct caller and all three Todo write methods that reach it, and identify when enqueueing occurs relative to commit. |
+| `cancel-signal` | Follow the customer cancel from the service handler through the usecase and its transactional helper to the workflow signaler port and its Temporal implementation. Explain that the signal is sent after commit, only for customer cancellations, and is best effort. |
+| `consumer-workflow` | Classify Kafka registration as a method value, distinguish the handler from the identically named usecase method, and trace the workflow starter port to its implementation. Explain why a redelivered event starts no second workflow. |
+| `outbox-dispatch` | Distinguish the publisher interface from the concrete method, locate the direct caller and both Order write methods that reach it, and identify when enqueueing occurs relative to commit. |
 
 ## Prepare, investigate, and grade
 
@@ -20,7 +20,7 @@ integration before starting a run. [Agent Harness Kit setup](../../scaffold/base
 
 ```sh
 eval_run="$(mktemp -d)/exploration"
-python3 evals/project-explorer/eval.py prepare partial-update "$eval_run"
+python3 evals/project-explorer/eval.py prepare cancel-signal "$eval_run"
 ```
 
 Open your tool inside `"$eval_run/project"`. Delegate the complete

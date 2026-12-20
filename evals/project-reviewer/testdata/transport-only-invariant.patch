@@ -1,30 +1,26 @@
---- a/internal/service/todo.go
-+++ b/internal/service/todo.go
-@@ -6,6 +6,7 @@
- 	"io"
+diff --git a/internal/service/order.go b/internal/service/order.go
+index 089fa18..7b84672 100644
+--- a/internal/service/order.go
++++ b/internal/service/order.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
  	"math"
- 	"strings"
+ 	"time"
 +	"unicode"
  
- 	v1 "github.com/viktorngo/go-fullstack/api/todo/v1"
+ 	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
  	"github.com/viktorngo/go-fullstack/internal/biz"
-@@ -38,6 +39,9 @@
- 
- // CreateTodo creates a todo item.
- func (s *TodoService) CreateTodo(ctx context.Context, req *v1.CreateTodoRequest) (*v1.Todo, error) {
-+	if strings.IndexFunc(req.GetTodo().GetTitle(), unicode.IsControl) >= 0 {
-+		return nil, biz.ErrTodoInvalidArgument
-+	}
- 	todo, err := s.uc.CreateTodo(ctx, convertTodo(req.GetTodo()))
- 	if err != nil {
- 		return nil, err
-@@ -163,6 +167,9 @@
- 		return nil, err
+@@ -52,6 +53,13 @@ func (s *OrderService) CreateOrder(ctx context.Context, req *v1.CreateOrderReque
+ 	if len(req.GetOrder().GetLines()) == 0 {
+ 		return nil, biz.ErrOrderInvalidArgument
  	}
- 	fieldmask.Update(mask, current, req.GetTodo())
-+	if fields.Title && strings.IndexFunc(current.GetTitle(), unicode.IsControl) >= 0 {
-+		return nil, biz.ErrTodoInvalidArgument
++	for _, line := range req.GetOrder().GetLines() {
++		for _, r := range line.GetSku() {
++			if unicode.IsControl(r) {
++				return nil, biz.ErrOrderInvalidArgument
++			}
++		}
 +	}
- 	todo, err := s.uc.UpdateTodo(ctx, convertTodo(current), fields)
- 	if err != nil {
- 		return nil, err
+ 	order := convertOrder(req.GetOrder())
+ 	order.CustomerID = caller.Subject
+ 	created, err := s.uc.Create(ctx, order)

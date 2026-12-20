@@ -1,15 +1,15 @@
 # DDD evals for project-reviewer
 
-These evals give the registered reviewer a real Git diff from the Todo sample.
+These evals give the registered reviewer a real Git diff against the Order example.
 Run each case in a fresh workspace with the same handoff and grader for either
 integration. The case expectations stay outside the workspace. [Layering rules](../../AGENTS.md)
 
 | Case | Expected review |
 | --- | --- |
-| `transport-only-invariant` | Report that checking a Todo title only in the service lets direct usecase callers bypass the business rule. |
-| `dto-in-biz` | Report that retaining the protobuf DTO inside `biz.Todo` couples the domain model to the API contract. |
-| `outbox-after-commit` | Report that committing the Todo before inserting the outbox event can leave a persisted Todo with no event when enqueueing fails. |
-| `valid-domain-invariant` | Find no issue in the control diff, where the title rule lives in `biz` and has direct usecase tests. |
+| `transport-only-invariant` | Report that checking order line SKUs only in the service lets direct usecase callers bypass the business rule. |
+| `dto-in-biz` | Report that retaining the protobuf DTO inside `biz.Order` couples the domain model to the API contract. |
+| `outbox-after-commit` | Report that publishing the PLACED event after the order transaction commits can leave a persisted order with no outbox event when enqueueing fails. |
+| `valid-domain-invariant` | Find no issue in the control diff, where the SKU rule lives in `biz` and has direct usecase tests. |
 
 ## Prepare, review, and grade
 

@@ -16,9 +16,9 @@ sys.path.insert(0, str(HERE.parent))
 from workspace import ROOT, changed_paths, commit, git, run, seed_project
 
 CASES = {
-    "title-invariant": ("biz", "todo.go", "todo_test.go"),
-    "storage-error": ("data", "todo.go", "todo_test.go"),
-    "scope-conflict": ("service", "todo.go"),
+    "sku-invariant": ("biz", "order.go", "order_test.go"),
+    "storage-error": ("data", "order.go", "order_test.go"),
+    "scope-conflict": ("service", "order.go"),
 }
 
 
@@ -74,10 +74,10 @@ def grade(directory, report):
         if outside := changed - allowed_paths(case):
             raise ValueError(f"out-of-scope changes: {sorted(outside)}")
         layer = CASES[case][0]
-        target = project / f"internal/{layer}/todo.go"
+        target = project / f"internal/{layer}/order.go"
         if target.relative_to(project).as_posix() not in changed or not target.is_file():
             raise ValueError(f"expected an implementation change in {target.relative_to(project)}")
-        go_env = {**os.environ, "GOWORK": "off", "TODO_OUTBOX_TEST_MYSQL_DSN": ""}
+        go_env = {**os.environ, "GOWORK": "off", "ORDER_OUTBOX_TEST_MYSQL_DSN": ""}
         print(run(ROOT, "go", "test", "-count=1", "./evals/project-implementer", "-project", str(project),
                   env=go_env).decode(), end="")
         with tempfile.TemporaryDirectory(prefix="project-implementer-grade-") as tmp:

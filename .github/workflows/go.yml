@@ -127,10 +127,10 @@ jobs:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-          MYSQL_DATABASE: todo_test
-          MYSQL_USER: todo
-          MYSQL_PASSWORD: todo-test
+          # A disposable CI database: root has no password and is reachable
+          # only from this job.
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: order_test
         ports:
           - 3306/tcp
         options: >-
@@ -202,7 +202,7 @@ jobs:
       - name: Test
         working-directory: ${{ runner.temp }}/example-order
         env:
-          TODO_OUTBOX_TEST_MYSQL_DSN: todo:todo-test@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/todo_test?parseTime=true&timeout=5s
+          ORDER_OUTBOX_TEST_MYSQL_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/order_test?parseTime=true&timeout=5s
         run: go test ./...
 
       - name: Ent code is up to date
@@ -237,7 +237,7 @@ jobs:
       - name: Lint frontend API usage
         working-directory: ${{ runner.temp }}/example-order
         # The project has frontend, frontend-react and frontend-vue; the lint
-        # covers web/, so all three Todo SPAs are checked.
+        # covers web/, so all three Order SPAs are checked.
         run: |
           npm --prefix web/.lint ci
           npm --prefix web/.lint run lint
@@ -246,7 +246,7 @@ jobs:
       - name: Check generated TypeScript SDK
         working-directory: ${{ runner.temp }}/example-order
         # The generated project's frontend-contract workflow, run here because
-        # the template repository has no Todo frontend of its own.
+        # the template repository has no frontend of its own.
         run: |
           rm -rf clients/typescript/generated
           rm -f openapi.yaml

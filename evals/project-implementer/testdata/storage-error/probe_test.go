@@ -7,45 +7,43 @@ import (
 	"github.com/viktorngo/go-fullstack/internal/biz"
 )
 
-var _ func(*Data) biz.TodoRepo = NewTodoRepo
+var _ func(*Data) biz.OrderRepo = NewOrderRepo
 
-func TestHarnessEvalTodoStorageError(t *testing.T) {
+func TestHarnessEvalOrderStorageError(t *testing.T) {
 	ctx := t.Context()
 	d := newTestData(t)
-	if _, err := d.driver.DB().ExecContext(ctx, "CREATE UNIQUE INDEX eval_title_unique ON todos(title)"); err != nil {
+	if _, err := d.driver.DB().ExecContext(ctx, "CREATE UNIQUE INDEX eval_customer_unique ON orders(customer_id)"); err != nil {
 		t.Fatal(err)
 	}
-	repo := NewTodoRepo(d)
-	if _, err := repo.CreateTodo(ctx, &biz.Todo{Title: "taken"}); err != nil {
-		t.Fatal(err)
+	repo := NewOrderRepo(d)
+	line := biz.OrderLine{SKU: "shirt", Quantity: 1, UnitPrice: 1000}
+	newOrder := func(customer string) *biz.Order {
+		return &biz.Order{CustomerID: customer, Lines: []biz.OrderLine{line}, Total: 1000, Status: biz.OrderStatusPending}
 	}
-	before, err := repo.CreateTodo(ctx, &biz.Todo{Title: "original"})
+	before, err := repo.CreateOrder(ctx, newOrder("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateTodo(ctx, &biz.Todo{Title: "taken"}); !errors.Is(err, biz.ErrTodoInvalidArgument) {
-		t.Errorf("duplicate create returned %v, want biz.ErrTodoInvalidArgument", err)
-	}
-	if _, err := repo.UpdateTodo(ctx, &biz.Todo{ID: before.ID, Title: "taken"}, biz.TodoUpdateFields{Title: true}); !errors.Is(err, biz.ErrTodoInvalidArgument) {
-		t.Errorf("duplicate update returned %v, want biz.ErrTodoInvalidArgument", err)
+	if _, err := repo.CreateOrder(ctx, newOrder("alice")); !errors.Is(err, biz.ErrOrderInvalidArgument) {
+		t.Errorf("duplicate create returned %v, want biz.ErrOrderInvalidArgument", err)
 	}
 	stored, err := repo.FindByID(ctx, before.ID)
-	if err != nil || stored == nil || stored.Title != before.Title {
-		t.Fatalf("rejected update changed the Todo: %+v, %v", stored, err)
+	if err != nil || stored == nil || stored.CustomerID != "alice" || len(stored.Lines) != 1 {
+		t.Fatalf("rejected create changed the stored order: %+v, %v", stored, err)
 	}
-	if count, err := d.db.Todo.Query().Count(ctx); err != nil || count != 2 {
-		t.Fatalf("Todo count after rejected writes = %d, %v, want 2", count, err)
+	if count, err := d.db.Order.Query().Count(ctx); err != nil || count != 1 {
+		t.Fatalf("order count after a rejected write = %d, %v, want 1", count, err)
 	}
-	if count, err := d.db.TodoOutbox.Query().Count(ctx); err != nil || count != 2 {
-		t.Fatalf("outbox count after rejected writes = %d, %v, want 2", count, err)
+	if count, err := d.db.OrderLine.Query().Count(ctx); err != nil || count != 1 {
+		t.Fatalf("order line count after a rejected write = %d, %v, want 1", count, err)
 	}
-	if _, err := d.driver.DB().ExecContext(ctx, "DROP TABLE todo_outbox"); err != nil {
+	if _, err := d.driver.DB().ExecContext(ctx, "DROP TABLE order_lines"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateTodo(ctx, &biz.Todo{Title: "new title"}); err == nil || errors.Is(err, biz.ErrTodoInvalidArgument) {
-		t.Fatalf("unrelated outbox failure returned %v", err)
+	if _, err := repo.CreateOrder(ctx, newOrder("bob")); err == nil || errors.Is(err, biz.ErrOrderInvalidArgument) {
+		t.Fatalf("unrelated storage failure returned %v", err)
 	}
-	if count, err := d.db.Todo.Query().Count(ctx); err != nil || count != 2 {
-		t.Fatalf("Todo count after failed outbox write = %d, %v, want 2", count, err)
+	if count, err := d.db.Order.Query().Count(ctx); err != nil || count != 1 {
+		t.Fatalf("order count after a failed line write = %d, %v, want 1", count, err)
 	}
 }

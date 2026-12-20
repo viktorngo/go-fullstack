@@ -1,4 +1,4 @@
-"""Build disposable Git snapshots with the template and both agent integrations."""
+"""Build disposable Git snapshots of the Order example with both agent integrations."""
 
 import os
 from pathlib import Path
@@ -16,26 +16,25 @@ def git(project, *args):
     return run(project, "git", "-c", "core.hooksPath=/dev/null", *args)
 
 
+# The Order example is rendered with the template module, like
+# `make example-order`, so its imports match the repository's go.mod.
+TEMPLATE_MODULE = "github.com/viktorngo/go-fullstack"
+# Backend components only: the evals read and change Go code, not the SPAs.
+COMPONENTS = "rest,grpc,consumer,worker,cronjob,agent-harness"
+
+
 def seed_project(directory):
+    """Render the Order example into directory/project with the CLI and git init it."""
     directory.mkdir()
     project = directory / "project"
-    project.mkdir()
-    for name in ("AGENTS.md", "go.mod", "go.sum"):
-        shutil.copyfile(ROOT / name, project / name)
-    # The skeleton lives in scaffold/base; Go sources there end in .tmpl.
-    base = "scaffold/base/"
-    for raw in git(ROOT, "ls-files", "-z", "--", base + "api/", base + "internal/").split(b"\0"):
-        if raw:
-            name = os.fsdecode(raw)
-            target = project / name.removeprefix(base).removesuffix(".tmpl")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, target)
-
-    harness = ROOT / "scaffold/agent-harness"
-    for name in (".agents", ".claude", ".codex"):
-        shutil.copytree(harness / name, project / name)
-    shutil.copyfile(project / ".claude/agent-harness/scripts/commit-gate.sh",
-                    project / ".codex/agent-harness/commit-gate.sh")
+    subprocess.run(
+        ("go", "run", ".", "new", str(project), "--module", TEMPLATE_MODULE,
+         "--example", "order", "--components", COMPONENTS),
+        cwd=ROOT, env={**os.environ, "GOWORK": "off"}, stdin=subprocess.DEVNULL,
+        check=True, capture_output=True, timeout=300,
+    )
+    # The layering contract the roles follow.
+    shutil.copyfile(ROOT / "AGENTS.md", project / "AGENTS.md")
     git(project, "init", "-q")
     return project
 
