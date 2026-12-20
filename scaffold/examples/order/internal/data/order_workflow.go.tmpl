@@ -1,0 +1,91 @@
+package data
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"github.com/google/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
+)
+
+// defaultPaymentTimeout is how long a reserved order waits for payment when
+// data.temporal.payment_timeout is unset.
+const defaultPaymentTimeout = 15 * time.Minute
+
+type orderWorkflowStarter struct {
+	client         client.Client
+	taskQueue      string
+	paymentTimeout time.Duration
+}
+
+// NewOrderWorkflowStarter creates the Temporal-backed
+// biz.OrderWorkflowStarter.
+func NewOrderWorkflowStarter(c *conf.Data, tc client.Client) biz.OrderWorkflowStarter {
+	timeout := defaultPaymentTimeout
+	if d := c.GetTemporal().GetPaymentTimeout(); d != nil {
+		timeout = d.AsDuration()
+	}
+	return &orderWorkflowStarter{
+		client:         tc,
+		taskQueue:      c.GetTemporal().GetTaskQueue(),
+		paymentTimeout: timeout,
+	}
+}
+
+// StartOrderFulfillment starts the fulfillment workflow of the order with
+// the order id as workflow id and the arguments (order id, payment timeout).
+// A re-delivered event finds the running or finished workflow of that id
+// instead of starting a second one.
+func (s *orderWorkflowStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error {
+	_, err := s.client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       orderID.String(),
+		TaskQueue:                s.taskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+		WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+	}, biz.OrderFulfillmentWorkflowName, orderID.String(), s.paymentTimeout)
+	var started *serviceerror.WorkflowExecutionAlreadyStarted
+	if errors.As(err, &started) {
+		return nil
+	}
+	return err
+}
+
+type orderWorkflowSignaler struct {
+	client client.Client
+}
+
+// NewOrderWorkflowSignaler creates the Temporal-backed
+// biz.OrderWorkflowSignaler.
+func NewOrderWorkflowSignaler(tc client.Client) biz.OrderWorkflowSignaler {
+	return &orderWorkflowSignaler{client: tc}
+}
+
+// SignalPaymentReceived sends biz.OrderPaymentReceivedSignal to the
+// fulfillment workflow of the order.
+func (s *orderWorkflowSignaler) SignalPaymentReceived(ctx context.Context, orderID uuid.UUID) error {
+	return s.signal(ctx, orderID, biz.OrderPaymentReceivedSignal)
+}
+
+// SignalOrderCancelled sends biz.OrderCancelledSignal to the fulfillment
+// workflow of the order.
+func (s *orderWorkflowSignaler) SignalOrderCancelled(ctx context.Context, orderID uuid.UUID) error {
+	return s.signal(ctx, orderID, biz.OrderCancelledSignal)
+}
+
+// signal signals the current run of the workflow whose id is the order id. A
+// workflow that never started or already finished has nothing to tell, so
+// Temporal's not-found answer is not an error.
+func (s *orderWorkflowSignaler) signal(ctx context.Context, orderID uuid.UUID, name string) error {
+	err := s.client.SignalWorkflow(ctx, orderID.String(), "", name, nil)
+	var notFound *serviceerror.NotFound
+	if errors.As(err, &notFound) {
+		return nil
+	}
+	return err
+}

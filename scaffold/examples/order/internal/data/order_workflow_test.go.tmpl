@@ -1,0 +1,97 @@
+package data
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"github.com/google/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/client"
+	"google.golang.org/protobuf/types/known/durationpb"
+)
+
+// fakeTemporal records the starts and signals sent to Temporal. The embedded
+// interface panics on any other call.
+type fakeTemporal struct {
+	client.Client
+	startErr, signalErr error
+	options             client.StartWorkflowOptions
+	workflow            any
+	args                []any
+	signalled           []string
+}
+
+func (f *fakeTemporal) ExecuteWorkflow(_ context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error) {
+	f.options, f.workflow, f.args = options, workflow, args
+	return nil, f.startErr
+}
+
+func (f *fakeTemporal) SignalWorkflow(_ context.Context, workflowID, runID, name string, arg any) error {
+	f.signalled = append(f.signalled, workflowID+"/"+runID+" "+name)
+	return f.signalErr
+}
+
+func TestOrderWorkflowStarter(t *testing.T) {
+	orderID := uuid.Must(uuid.NewV7())
+	fake := &fakeTemporal{}
+	starter := NewOrderWorkflowStarter(&conf.Data{Temporal: &conf.Data_Temporal{
+		TaskQueue: "orders", PaymentTimeout: durationpb.New(time.Minute),
+	}}, fake)
+	if err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil {
+		t.Fatal(err)
+	}
+	if fake.options.ID != orderID.String() || fake.options.TaskQueue != "orders" ||
+		fake.options.WorkflowIDConflictPolicy != enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING ||
+		fake.options.WorkflowIDReusePolicy != enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE {
+		t.Fatalf("start options = %+v", fake.options)
+	}
+	if fake.workflow != biz.OrderFulfillmentWorkflowName || len(fake.args) != 2 ||
+		fake.args[0] != orderID.String() || fake.args[1] != time.Minute {
+		t.Fatalf("started %v with %v, want %s(%s, 1m)", fake.workflow, fake.args, biz.OrderFulfillmentWorkflowName, orderID)
+	}
+
+	fake.startErr = serviceerror.NewWorkflowExecutionAlreadyStarted("started", "", "")
+	if err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil {
+		t.Fatalf("StartOrderFulfillment(already started) = %v, want nil", err)
+	}
+	fake.startErr = errors.New("unavailable")
+	if err := starter.StartOrderFulfillment(t.Context(), orderID); !errors.Is(err, fake.startErr) {
+		t.Fatalf("StartOrderFulfillment(unavailable) = %v", err)
+	}
+
+	defaults := NewOrderWorkflowStarter(&conf.Data{}, &fakeTemporal{}).(*orderWorkflowStarter)
+	if defaults.paymentTimeout != defaultPaymentTimeout {
+		t.Fatalf("default payment timeout = %v, want %v", defaults.paymentTimeout, defaultPaymentTimeout)
+	}
+}
+
+func TestOrderWorkflowSignaler(t *testing.T) {
+	orderID := uuid.Must(uuid.NewV7())
+	fake := &fakeTemporal{}
+	signaler := NewOrderWorkflowSignaler(fake)
+	if err := signaler.SignalPaymentReceived(t.Context(), orderID); err != nil {
+		t.Fatal(err)
+	}
+	if err := signaler.SignalOrderCancelled(t.Context(), orderID); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{orderID.String() + "/ payment-received", orderID.String() + "/ cancelled"}
+	if len(fake.signalled) != 2 || fake.signalled[0] != want[0] || fake.signalled[1] != want[1] {
+		t.Fatalf("signals = %v, want %v", fake.signalled, want)
+	}
+
+	fake.signalErr = serviceerror.NewNotFound("workflow not found")
+	if err := signaler.SignalPaymentReceived(t.Context(), orderID); err != nil {
+		t.Fatalf("SignalPaymentReceived(no workflow) = %v, want nil", err)
+	}
+	fake.signalErr = errors.New("unavailable")
+	if err := signaler.SignalOrderCancelled(t.Context(), orderID); !errors.Is(err, fake.signalErr) {
+		t.Fatalf("SignalOrderCancelled(unavailable) = %v", err)
+	}
+}

@@ -85,6 +85,7 @@ var skeletonDrift = map[string]driftRule{
 			{first: "// Topic receiving todo change events.", last: "string todo_events_topic = 2;"},
 			{first: "// Topic the order outbox relay delivers order.v1.OrderEvent records to,", last: "string order_events_topic = 3;"},
 			{first: "// Delay before the reminder workflow checks an unfinished todo.", last: "google.protobuf.Duration reminder_delay = 4;"},
+			{first: "// How long the fulfillment workflow of a reserved order waits for", last: "google.protobuf.Duration payment_timeout = 5;"},
 		},
 	},
 	"internal/observability/operation.go": {

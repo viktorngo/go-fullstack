@@ -82,6 +82,9 @@ message Data {
     string task_queue = 3;
     // Delay before the reminder workflow checks an unfinished todo.
     google.protobuf.Duration reminder_delay = 4;
+    // How long the fulfillment workflow of a reserved order waits for
+    // payment before it cancels the order. Defaults to 15 minutes.
+    google.protobuf.Duration payment_timeout = 5;
   }
   Database database = 1;
   reserved 2;
