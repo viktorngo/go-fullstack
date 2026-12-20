@@ -6,8 +6,26 @@ server:
     todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
     max_poll_records: 100
-    max_retries: 3
-    retry_backoff: 0.2s
+    # A placed order needs Temporal to start its fulfillment workflow. If a
+    # PLACED event reached order.events.dlq during a short Temporal outage,
+    # the order would stay PENDING until the cronjob expires it, so the
+    # retries ride out a few minutes: the wait doubles from retry_backoff up
+    # to 10s, and 20 retries span about 3 minutes (1+2+4+8 then 10s each).
+    # A poll may spend only 3/4 of the group rebalance timeout (45s with
+    # franz-go's default 60s) on its records; a record still retrying then
+    # is rewound and fetched again, with fresh retries, so an outage longer
+    # than that holds the partition until Temporal is back rather than
+    # dead-letter the event. The same budget applies to todo.events.
+    #
+    # Replaying order.events.dlq: produce each record back to order.events
+    # with its key and value unchanged (its x-dlq-topic, x-dlq-partition and
+    # x-dlq-offset headers name the original). It is safe at any time: the
+    # workflow id is the order id, so a started workflow is not started
+    # again; an order the cronjob cancelled meanwhile reads CANCELLED when
+    # its workflow starts, which only releases stock that was never
+    # reserved (a no-op); events other than PLACED are ignored.
+    max_retries: 20
+    retry_backoff: 1s
     dlq_suffix: .dlq
 data:
   kafka:
