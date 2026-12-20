@@ -26,13 +26,31 @@ const testPaymentTimeout = 15 * time.Minute
 // scriptedOrderActivities stands in for OrderActivities in the workflow
 // tests: it has the same method names, so the workflow calls it under the
 // same activity names. Each GetOrderStatus call returns the next status of
-// the script (the last one repeats), and every call is recorded.
+// the script (the last one repeats), and every call is recorded. An
+// activity named in transient first fails that many times with a plain
+// (retryable) error; those attempts are counted in failed, not recorded.
 type scriptedOrderActivities struct {
 	mu        sync.Mutex
 	statuses  []biz.OrderStatus
 	reserve   error
 	cancelErr error
+	transient map[string]int
+	failed    int
 	calls     []string
+}
+
+// errTransient stands for an outage: a plain error Temporal retries.
+var errTransient = errors.New("database unavailable")
+
+func (a *scriptedOrderActivities) attempt(activity string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.transient[activity] > 0 {
+		a.transient[activity]--
+		a.failed++
+		return errTransient
+	}
+	return nil
 }
 
 func (a *scriptedOrderActivities) record(call string) {
@@ -42,6 +60,9 @@ func (a *scriptedOrderActivities) record(call string) {
 }
 
 func (a *scriptedOrderActivities) GetOrderStatus(_ context.Context, _ string) (biz.OrderStatus, error) {
+	if err := a.attempt("GetOrderStatus"); err != nil {
+		return biz.OrderStatusUnspecified, err
+	}
 	a.record("GetOrderStatus")
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -53,21 +74,33 @@ func (a *scriptedOrderActivities) GetOrderStatus(_ context.Context, _ string) (b
 }
 
 func (a *scriptedOrderActivities) ReserveStock(context.Context, string) error {
+	if err := a.attempt("ReserveStock"); err != nil {
+		return err
+	}
 	a.record("ReserveStock")
 	return a.reserve
 }
 
 func (a *scriptedOrderActivities) FulfillOrder(context.Context, string) error {
+	if err := a.attempt("FulfillOrder"); err != nil {
+		return err
+	}
 	a.record("FulfillOrder")
 	return nil
 }
 
 func (a *scriptedOrderActivities) CancelOrder(_ context.Context, _ string, reason biz.CancelReason) error {
+	if err := a.attempt("CancelOrder"); err != nil {
+		return err
+	}
 	a.record(fmt.Sprintf("CancelOrder(%s)", v1.CancelReason(reason)))
 	return a.cancelErr
 }
 
 func (a *scriptedOrderActivities) ReleaseStock(context.Context, string) error {
+	if err := a.attempt("ReleaseStock"); err != nil {
+		return err
+	}
 	a.record("ReleaseStock")
 	return nil
 }
@@ -76,13 +109,30 @@ func (a *scriptedOrderActivities) ReleaseStock(context.Context, string) error {
 // any) one minute in, and returns the calls and the elapsed workflow time.
 func runFulfillment(t *testing.T, activities *scriptedOrderActivities, signal string) ([]string, time.Duration) {
 	t.Helper()
+	var signals []delayedSignal
+	if signal != "" {
+		signals = append(signals, delayedSignal{signal, time.Minute})
+	}
+	return runFulfillmentSignals(t, activities, signals...)
+}
+
+// delayedSignal is a signal sent after a delay of workflow time.
+type delayedSignal struct {
+	name  string
+	after time.Duration
+}
+
+// runFulfillmentSignals runs the workflow against activities, sending each
+// signal at its delay, and returns the calls and the elapsed workflow time.
+func runFulfillmentSignals(t *testing.T, activities *scriptedOrderActivities, signals ...delayedSignal) ([]string, time.Duration) {
+	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)))
 	env := suite.NewTestWorkflowEnvironment()
 	env.RegisterWorkflowWithOptions(OrderFulfillmentWorkflow, workflow.RegisterOptions{Name: biz.OrderFulfillmentWorkflowName})
 	env.RegisterActivity(activities)
-	if signal != "" {
-		env.RegisterDelayedCallback(func() { env.SignalWorkflow(signal, nil) }, time.Minute)
+	for _, s := range signals {
+		env.RegisterDelayedCallback(func() { env.SignalWorkflow(s.name, nil) }, s.after)
 	}
 	start := env.Now()
 	env.ExecuteWorkflow(biz.OrderFulfillmentWorkflowName, uuid.Must(uuid.NewV7()).String(), testPaymentTimeout)
@@ -200,6 +250,154 @@ func TestOrderFulfillmentWorkflow(t *testing.T) {
 				t.Fatalf("workflow ran %v; payment timer fired = %v, want %v", elapsed, timedOut, tc.timedOut)
 			}
 		})
+	}
+}
+
+// TestOrderActivityRetriesAreUnlimited pins the retry policy: a finite
+// MaximumAttempts would let an outage of a few minutes fail the workflow
+// and strand a RESERVED or PAID order. The workflow test environment cannot
+// show this: it turns an unlimited policy into ten attempts.
+func TestOrderActivityRetriesAreUnlimited(t *testing.T) {
+	opts := orderActivityOptions()
+	p := opts.RetryPolicy
+	if p == nil || p.MaximumAttempts != 0 || p.MaximumInterval != time.Minute || opts.StartToCloseTimeout != 30*time.Second {
+		t.Fatalf("activity options = %+v, retry policy %+v; want unlimited attempts at most a minute apart, 30s per attempt", opts, p)
+	}
+	if len(p.NonRetryableErrorTypes) != 0 {
+		t.Fatalf("NonRetryableErrorTypes = %v; business errors are non-retryable application errors already", p.NonRetryableErrorTypes)
+	}
+}
+
+// outageAttempts is the longest outage the workflow test environment can
+// replay: it caps an unlimited retry policy at ten attempts, so nine
+// failures and a success.
+const outageAttempts = 9
+
+// TestOrderFulfillmentWorkflowRetriesTransientFailures fails one activity
+// with a retryable error outageAttempts times before it succeeds: the
+// workflow keeps retrying and completes as if nothing failed.
+func TestOrderFulfillmentWorkflowRetriesTransientFailures(t *testing.T) {
+	const (
+		pending  = biz.OrderStatusPending
+		reserved = biz.OrderStatusReserved
+		paid     = biz.OrderStatusPaid
+	)
+	for _, tc := range []struct {
+		name     string
+		activity string
+		statuses []biz.OrderStatus
+		signal   string
+		want     []string
+	}{
+		{
+			name:     "reserve",
+			activity: "ReserveStock",
+			statuses: []biz.OrderStatus{pending, paid},
+			signal:   biz.OrderPaymentReceivedSignal,
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name:     "cancel on payment timeout",
+			activity: "CancelOrder",
+			statuses: []biz.OrderStatus{pending, reserved},
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "ReleaseStock"},
+		},
+		{
+			name:     "fulfill",
+			activity: "FulfillOrder",
+			statuses: []biz.OrderStatus{pending, paid},
+			signal:   biz.OrderPaymentReceivedSignal,
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			activities := &scriptedOrderActivities{
+				statuses:  tc.statuses,
+				transient: map[string]int{tc.activity: outageAttempts},
+			}
+			calls, _ := runFulfillment(t, activities, tc.signal)
+			if !slices.Equal(calls, tc.want) {
+				t.Fatalf("activities = %v\nwant         %v", calls, tc.want)
+			}
+			if activities.failed != outageAttempts {
+				t.Fatalf("%s failed %d times, want %d", tc.activity, activities.failed, outageAttempts)
+			}
+		})
+	}
+}
+
+// TestOrderFulfillmentWorkflowSignalRaces sends a signal twice, and a
+// signal at the very moment the payment timer fires. The status read after
+// each wake-up decides, so the order is fulfilled or released exactly once.
+func TestOrderFulfillmentWorkflowSignalRaces(t *testing.T) {
+	const (
+		pending   = biz.OrderStatusPending
+		reserved  = biz.OrderStatusReserved
+		paid      = biz.OrderStatusPaid
+		cancelled = biz.OrderStatusCancelled
+	)
+	paidSignal := func(after time.Duration) delayedSignal {
+		return delayedSignal{biz.OrderPaymentReceivedSignal, after}
+	}
+	cancelSignal := func(after time.Duration) delayedSignal {
+		return delayedSignal{biz.OrderCancelledSignal, after}
+	}
+	for _, tc := range []struct {
+		name     string
+		statuses []biz.OrderStatus
+		signals  []delayedSignal
+		want     []string
+	}{
+		{
+			name:     "duplicate payment signals fulfill once",
+			statuses: []biz.OrderStatus{pending, paid},
+			signals:  []delayedSignal{paidSignal(time.Minute), paidSignal(time.Minute), paidSignal(2 * time.Minute)},
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name:     "duplicate cancel signals release once",
+			statuses: []biz.OrderStatus{pending, cancelled},
+			signals:  []delayedSignal{cancelSignal(time.Minute), cancelSignal(time.Minute)},
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "ReleaseStock"},
+		},
+		{
+			name:     "payment at timer expiry: PAID wins over the timeout",
+			statuses: []biz.OrderStatus{pending, paid},
+			signals:  []delayedSignal{paidSignal(testPaymentTimeout)},
+			want:     []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "FulfillOrder"},
+		},
+		{
+			name:     "unconfirmed payment at timer expiry still times out",
+			statuses: []biz.OrderStatus{pending, reserved},
+			signals:  []delayedSignal{paidSignal(testPaymentTimeout)},
+			// The timer wins the select; the status still reads RESERVED.
+			want: []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "ReleaseStock"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, _ := runFulfillmentSignals(t, &scriptedOrderActivities{statuses: tc.statuses}, tc.signals...)
+			if !slices.Equal(calls, tc.want) {
+				t.Fatalf("activities = %v\nwant         %v", calls, tc.want)
+			}
+		})
+	}
+}
+
+// TestOrderFulfillmentWorkflowUnexplainedCancelRefusalFails covers a cancel
+// refused while the order still reads RESERVED: the workflow fails instead
+// of completing with the order left open.
+func TestOrderFulfillmentWorkflowUnexplainedCancelRefusalFails(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(OrderFulfillmentWorkflow, workflow.RegisterOptions{Name: biz.OrderFulfillmentWorkflowName})
+	env.RegisterActivity(&scriptedOrderActivities{
+		statuses:  []biz.OrderStatus{biz.OrderStatusPending, biz.OrderStatusReserved},
+		cancelErr: activityError(biz.ErrOrderInvalidTransition),
+	})
+	env.ExecuteWorkflow(biz.OrderFulfillmentWorkflowName, uuid.Must(uuid.NewV7()).String(), testPaymentTimeout)
+	if !env.IsWorkflowCompleted() || env.GetWorkflowError() == nil {
+		t.Fatalf("workflow completed = %v, error = %v; want a failed workflow", env.IsWorkflowCompleted(), env.GetWorkflowError())
 	}
 }
 

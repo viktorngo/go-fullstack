@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/viktorngo/go-fullstack/internal/biz"
@@ -35,15 +36,7 @@ const (
 // It is registered as biz.OrderFulfillmentWorkflowName and started with the
 // order id as workflow id.
 func OrderFulfillmentWorkflow(ctx workflow.Context, orderID string, paymentTimeout time.Duration) error {
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 30 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    10,
-		},
-	})
+	ctx = workflow.WithActivityOptions(ctx, orderActivityOptions())
 	// Take the channels before the first activity, so a signal that comes
 	// while it runs waits in its channel.
 	paid := workflow.GetSignalChannel(ctx, biz.OrderPaymentReceivedSignal)
@@ -100,6 +93,28 @@ func OrderFulfillmentWorkflow(ctx workflow.Context, orderID string, paymentTimeo
 	}
 }
 
+// orderActivityOptions returns the options of every order activity. The
+// activities are idempotent, so a transient failure (the database or the
+// network down) is retried without limit, at most a minute apart, until it
+// passes: giving up would leave a RESERVED or PAID order with nobody to
+// finish it. Business outcomes (OutOfStock, InvalidTransition, NotFound,
+// InvalidArgument) are non-retryable application errors and stop the
+// retries at once. Each attempt still times out after 30 seconds.
+//
+// It returns a fresh value each call: the retry policy is a pointer, and
+// nothing may share or change it between runs.
+func orderActivityOptions() workflow.ActivityOptions {
+	return workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    time.Second,
+			BackoffCoefficient: 2,
+			MaximumInterval:    time.Minute,
+			MaximumAttempts:    0, // unlimited
+		},
+	}
+}
+
 // orderFulfillment holds the activity calls of one workflow run.
 type orderFulfillment struct {
 	orderID string
@@ -135,7 +150,9 @@ func (f orderFulfillment) settle(ctx workflow.Context, status biz.OrderStatus) (
 // cancel cancels the order with reason, then releases its stock. When the
 // cancellation is refused because the order moved on (it was paid just
 // before), it reads the status again and settles that instead: a PAID
-// order is fulfilled and its stock is never released.
+// order is fulfilled and its stock is never released. A refusal the status
+// does not explain (still PENDING or RESERVED) fails the workflow rather
+// than end it with the order left open.
 func (f orderFulfillment) cancel(ctx workflow.Context, reason biz.CancelReason) error {
 	var a *OrderActivities
 	err := workflow.ExecuteActivity(ctx, a.CancelOrder, f.orderID, reason).Get(ctx, nil)
@@ -144,8 +161,12 @@ func (f orderFulfillment) cancel(ctx workflow.Context, reason biz.CancelReason) 
 		if err != nil {
 			return err
 		}
-		if _, err := f.settle(ctx, status); err != nil {
+		done, err := f.settle(ctx, status)
+		if err != nil {
 			return err
+		}
+		if !done {
+			return fmt.Errorf("cancel order %s refused in status %v", f.orderID, status)
 		}
 		return nil
 	}
