@@ -197,10 +197,18 @@ var overlayDormant = []string{
 }
 
 // overlayRegenerated lists overlay files that are selected only indirectly:
-// `new` regenerates them from the Todo protos with Buf (generateProtos), so
+// `new` regenerates them from the example protos with Buf (generateProtos), so
 // the overlay copy is the reviewed reference of that output, not a source.
 // CI job example-order checks the copies against the fresh output.
 var overlayRegenerated = []string{
+	"api/order/v1/error_reason.pb.go",
+	"api/order/v1/inventory.pb.go",
+	"api/order/v1/inventory_grpc.pb.go",
+	"api/order/v1/inventory_http.pb.go",
+	"api/order/v1/order.pb.go",
+	"api/order/v1/order_event.pb.go",
+	"api/order/v1/order_grpc.pb.go",
+	"api/order/v1/order_http.pb.go",
 	"api/todo/v1/error_reason.pb.go",
 	"api/todo/v1/todo.pb.go",
 	"api/todo/v1/todo_grpc.pb.go",

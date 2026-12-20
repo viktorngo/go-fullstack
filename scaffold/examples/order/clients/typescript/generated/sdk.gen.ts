@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { TodoServiceCreateTodoData, TodoServiceCreateTodoResponses, TodoServiceDeleteTodoData, TodoServiceDeleteTodoResponses, TodoServiceGetTodoData, TodoServiceGetTodoResponses, TodoServiceListTodosData, TodoServiceListTodosResponses, TodoServiceUpdateTodoData, TodoServiceUpdateTodoResponses } from './types.gen.js';
+import type { InventoryServiceAdjustStockData, InventoryServiceAdjustStockResponses, InventoryServiceGetInventoryItemData, InventoryServiceGetInventoryItemResponses, InventoryServiceListInventoryItemsData, InventoryServiceListInventoryItemsResponses, OrderServiceCancelOrderData, OrderServiceCancelOrderResponses, OrderServiceCreateOrderData, OrderServiceCreateOrderResponses, OrderServiceGetOrderData, OrderServiceGetOrderResponses, OrderServiceListOrdersData, OrderServiceListOrdersResponses, OrderServicePayOrderData, OrderServicePayOrderResponses, TodoServiceCreateTodoData, TodoServiceCreateTodoResponses, TodoServiceDeleteTodoData, TodoServiceDeleteTodoResponses, TodoServiceGetTodoData, TodoServiceGetTodoResponses, TodoServiceListTodosData, TodoServiceListTodosResponses, TodoServiceUpdateTodoData, TodoServiceUpdateTodoResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,101 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * ListInventoryItems returns a page of inventory items, optionally filtered
+ * and ordered. Use next_page_token from InventoryItemSet to retrieve
+ * subsequent pages.
+ * Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+ */
+export const inventoryServiceListInventoryItems = <ThrowOnError extends boolean = false>(options?: Options<InventoryServiceListInventoryItemsData, ThrowOnError>): RequestResult<InventoryServiceListInventoryItemsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<InventoryServiceListInventoryItemsResponses, unknown, ThrowOnError>({ url: '/v1/inventory-items/list', ...options });
+
+/**
+ * GetInventoryItem returns a single inventory item by its sku.
+ * Returns NOT_FOUND (INVENTORY_NOT_FOUND) if no item exists with that sku.
+ * Keep this GET route after static collection routes for first-match routers.
+ */
+export const inventoryServiceGetInventoryItem = <ThrowOnError extends boolean = false>(options: Options<InventoryServiceGetInventoryItemData, ThrowOnError>): RequestResult<InventoryServiceGetInventoryItemResponses, unknown, ThrowOnError> => (options.client ?? client).get<InventoryServiceGetInventoryItemResponses, unknown, ThrowOnError>({ url: '/v1/inventory-items/{sku}', ...options });
+
+/**
+ * AdjustStock sets the on_hand quantity and unit_price of a sku, creating
+ * the inventory item if it does not exist yet. For staff.
+ * Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
+ * negative or below the reserved quantity, or unit_price is negative.
+ */
+export const inventoryServiceAdjustStock = <ThrowOnError extends boolean = false>(options: Options<InventoryServiceAdjustStockData, ThrowOnError>): RequestResult<InventoryServiceAdjustStockResponses, unknown, ThrowOnError> => (options.client ?? client).post<InventoryServiceAdjustStockResponses, unknown, ThrowOnError>({
+    url: '/v1/inventory-items/{sku}/adjust',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * CreateOrder places an order for the caller. The client sends only the sku
+ * and quantity of each line; the server takes customer_id from the token,
+ * freezes each line's unit_price from the inventory catalog, computes total
+ * and returns the order in ORDER_STATUS_PENDING.
+ * Returns INVALID_ARGUMENT if the request fails validation, or NOT_FOUND
+ * (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
+ */
+export const orderServiceCreateOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServiceCreateOrderData, ThrowOnError>): RequestResult<OrderServiceCreateOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServiceCreateOrderResponses, unknown, ThrowOnError>({
+    url: '/v1/orders/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * ListOrders returns a page of orders, optionally filtered and ordered.
+ * A customer sees only their own orders. Use next_page_token from OrderSet
+ * to retrieve subsequent pages.
+ * Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+ */
+export const orderServiceListOrders = <ThrowOnError extends boolean = false>(options?: Options<OrderServiceListOrdersData, ThrowOnError>): RequestResult<OrderServiceListOrdersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<OrderServiceListOrdersResponses, unknown, ThrowOnError>({ url: '/v1/orders/list', ...options });
+
+/**
+ * GetOrder returns a single order by its id.
+ * Returns NOT_FOUND if the order does not exist or belongs to another
+ * customer.
+ * Keep this GET route after static collection routes for first-match routers.
+ */
+export const orderServiceGetOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServiceGetOrderData, ThrowOnError>): RequestResult<OrderServiceGetOrderResponses, unknown, ThrowOnError> => (options.client ?? client).get<OrderServiceGetOrderResponses, unknown, ThrowOnError>({ url: '/v1/orders/{id}', ...options });
+
+/**
+ * CancelOrder cancels an order on behalf of its customer with
+ * CANCEL_REASON_CUSTOMER. Only an order in ORDER_STATUS_PENDING or
+ * ORDER_STATUS_RESERVED can be cancelled; reserved stock is released.
+ * Returns NOT_FOUND if the order does not exist or belongs to another
+ * customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+ */
+export const orderServiceCancelOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServiceCancelOrderData, ThrowOnError>): RequestResult<OrderServiceCancelOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServiceCancelOrderResponses, unknown, ThrowOnError>({
+    url: '/v1/orders/{id}/cancel',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * PayOrder confirms the payment of an order in ORDER_STATUS_RESERVED and
+ * moves it to ORDER_STATUS_PAID. It simulates a payment confirmation; there
+ * is no payment gateway.
+ * Returns NOT_FOUND if the order does not exist or belongs to another
+ * customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+ */
+export const orderServicePayOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServicePayOrderData, ThrowOnError>): RequestResult<OrderServicePayOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServicePayOrderResponses, unknown, ThrowOnError>({
+    url: '/v1/orders/{id}/pay',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * CreateTodo creates a new todo item and returns the persisted record

@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package order.v1;
+
+option go_package = "github.com/viktorngo/go-fullstack/api/order/v1;v1";
+option objc_class_prefix = "APIOrderV1";
+
+// ErrorReason is the reason of every error the order and inventory services
+// return. biz builds each one as Err<Resource><Cause>.
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+  // No order with that id is visible to the caller.
+  ORDER_NOT_FOUND = 1;
+  // The order's status does not allow the requested change.
+  ORDER_INVALID_TRANSITION = 2;
+  // A line's sku has not enough available stock to reserve.
+  ORDER_OUT_OF_STOCK = 3;
+  // The order changed concurrently; the optimistic-lock version did not match.
+  ORDER_VERSION_CONFLICT = 4;
+  // No inventory item with that sku exists.
+  INVENTORY_NOT_FOUND = 5;
+  // A stock adjustment would make on_hand negative or below the reserved
+  // quantity, or the unit_price negative.
+  INVENTORY_INVALID_ADJUSTMENT = 6;
+}

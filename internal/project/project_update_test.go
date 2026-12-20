@@ -190,7 +190,7 @@ func TestUpdateKeepsExampleProject(t *testing.T) {
 	}
 	var todoFiles []string
 	for name, content := range files {
-		if isTodoPath(name) || bytes.Contains(bytes.ToLower(content), []byte("todo")) {
+		if isExamplePath(name) || bytes.Contains(bytes.ToLower(content), []byte("todo")) {
 			todoFiles = append(todoFiles, name)
 		}
 	}

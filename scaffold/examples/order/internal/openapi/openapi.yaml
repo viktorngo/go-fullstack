@@ -3,13 +3,276 @@
 
 openapi: 3.0.3
 info:
-    title: TodoService API
-    description: |-
-        TodoService provides a simple CRUD example for managing todo items.
-         It demonstrates unary, server-streaming, and bidirectional-streaming RPCs
-         together with AIP-style list filtering, ordering, and pagination.
+    title: ""
     version: 0.0.1
 paths:
+    /v1/inventory-items/list:
+        get:
+            tags:
+                - InventoryService
+            description: |-
+                ListInventoryItems returns a page of inventory items, optionally filtered
+                 and ordered. Use next_page_token from InventoryItemSet to retrieve
+                 subsequent pages.
+                 Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+            operationId: InventoryService_ListInventoryItems
+            parameters:
+                - name: pageSize
+                  in: query
+                  description: |-
+                    Optional. Maximum number of items to return in a single page.
+                     The server may apply a default and a maximum when unset or out of range.
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  description: |-
+                    Optional. Token from a previous response's next_page_token used to fetch
+                     the next page. Leave empty to request the first page.
+                  schema:
+                    type: string
+                - name: filter
+                  in: query
+                  description: |-
+                    Optional. The standard list filter.
+                     Supported fields:
+                        * `sku` (i.e. `sku:"SHIRT"`)
+                  schema:
+                    type: string
+                - name: orderBy
+                  in: query
+                  description: |-
+                    Optional. A comma-separated list of fields to order by.
+                     Supported fields:
+                        * `sku`
+                        * `on_hand`
+                     Append ` desc` to a field for descending order, e.g. `on_hand desc`.
+                     Defaults to ascending order when no direction is supplied.
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.InventoryItemSet'
+    /v1/inventory-items/{sku}:
+        get:
+            tags:
+                - InventoryService
+            description: |-
+                GetInventoryItem returns a single inventory item by its sku.
+                 Returns NOT_FOUND (INVENTORY_NOT_FOUND) if no item exists with that sku.
+                 Keep this GET route after static collection routes for first-match routers.
+            operationId: InventoryService_GetInventoryItem
+            parameters:
+                - name: sku
+                  in: path
+                  description: Stock keeping unit of the item to retrieve.
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.InventoryItem'
+    /v1/inventory-items/{sku}/adjust:
+        post:
+            tags:
+                - InventoryService
+            description: |-
+                AdjustStock sets the on_hand quantity and unit_price of a sku, creating
+                 the inventory item if it does not exist yet. For staff.
+                 Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
+                 negative or below the reserved quantity, or unit_price is negative.
+            operationId: InventoryService_AdjustStock
+            parameters:
+                - name: sku
+                  in: path
+                  description: Stock keeping unit of the item to adjust or create.
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/order.v1.AdjustStockRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.InventoryItem'
+    /v1/orders/create:
+        post:
+            tags:
+                - OrderService
+            description: |-
+                CreateOrder places an order for the caller. The client sends only the sku
+                 and quantity of each line; the server takes customer_id from the token,
+                 freezes each line's unit_price from the inventory catalog, computes total
+                 and returns the order in ORDER_STATUS_PENDING.
+                 Returns INVALID_ARGUMENT if the request fails validation, or NOT_FOUND
+                 (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
+            operationId: OrderService_CreateOrder
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/order.v1.Order'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.Order'
+    /v1/orders/list:
+        get:
+            tags:
+                - OrderService
+            description: |-
+                ListOrders returns a page of orders, optionally filtered and ordered.
+                 A customer sees only their own orders. Use next_page_token from OrderSet
+                 to retrieve subsequent pages.
+                 Returns INVALID_ARGUMENT if filter, order_by, or page_token are malformed.
+            operationId: OrderService_ListOrders
+            parameters:
+                - name: pageSize
+                  in: query
+                  description: |-
+                    Optional. Maximum number of orders to return in a single page.
+                     The server may apply a default and a maximum when unset or out of range.
+                  schema:
+                    type: integer
+                    format: int32
+                - name: pageToken
+                  in: query
+                  description: |-
+                    Optional. Token from a previous response's next_page_token used to fetch
+                     the next page. Leave empty to request the first page.
+                  schema:
+                    type: string
+                - name: filter
+                  in: query
+                  description: |-
+                    Optional. The standard list filter.
+                     Supported fields:
+                        * `status` (i.e. `status=ORDER_STATUS_RESERVED`)
+                  schema:
+                    type: string
+                - name: orderBy
+                  in: query
+                  description: |-
+                    Optional. A comma-separated list of fields to order by.
+                     Supported fields:
+                        * `created_at`
+                     Append ` desc` to a field for descending order, e.g. `created_at desc`.
+                     Defaults to ascending order when no direction is supplied.
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.OrderSet'
+    /v1/orders/{id}:
+        get:
+            tags:
+                - OrderService
+            description: |-
+                GetOrder returns a single order by its id.
+                 Returns NOT_FOUND if the order does not exist or belongs to another
+                 customer.
+                 Keep this GET route after static collection routes for first-match routers.
+            operationId: OrderService_GetOrder
+            parameters:
+                - name: id
+                  in: path
+                  description: Unique identifier of the order to retrieve.
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.Order'
+    /v1/orders/{id}/cancel:
+        post:
+            tags:
+                - OrderService
+            description: |-
+                CancelOrder cancels an order on behalf of its customer with
+                 CANCEL_REASON_CUSTOMER. Only an order in ORDER_STATUS_PENDING or
+                 ORDER_STATUS_RESERVED can be cancelled; reserved stock is released.
+                 Returns NOT_FOUND if the order does not exist or belongs to another
+                 customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+            operationId: OrderService_CancelOrder
+            parameters:
+                - name: id
+                  in: path
+                  description: Unique identifier of the order to cancel.
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/order.v1.CancelOrderRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.Order'
+    /v1/orders/{id}/pay:
+        post:
+            tags:
+                - OrderService
+            description: |-
+                PayOrder confirms the payment of an order in ORDER_STATUS_RESERVED and
+                 moves it to ORDER_STATUS_PAID. It simulates a payment confirmation; there
+                 is no payment gateway.
+                 Returns NOT_FOUND if the order does not exist or belongs to another
+                 customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+            operationId: OrderService_PayOrder
+            parameters:
+                - name: id
+                  in: path
+                  description: Unique identifier of the order to pay.
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/order.v1.PayOrderRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/order.v1.Order'
     /v1/todos/create:
         post:
             tags:
@@ -280,6 +543,197 @@ paths:
                     content: {}
 components:
     schemas:
+        order.v1.AdjustStockRequest:
+            required:
+                - sku
+                - onHand
+                - unitPrice
+            type: object
+            properties:
+                sku:
+                    type: string
+                    description: Stock keeping unit of the item to adjust or create.
+                onHand:
+                    type: integer
+                    description: |-
+                        New number of units in stock. Must not be negative or below the reserved
+                         quantity.
+                    format: int32
+                unitPrice:
+                    type: string
+                    description: |-
+                        New price of one unit in VNĐ minor units. Must not be negative. Orders
+                         already placed keep the price they froze.
+            description: AdjustStockRequest is the input for InventoryService.AdjustStock.
+        order.v1.CancelOrderRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                    description: Unique identifier of the order to cancel.
+            description: CancelOrderRequest is the input for OrderService.CancelOrder.
+        order.v1.InventoryItem:
+            type: object
+            properties:
+                sku:
+                    type: string
+                    description: Stock keeping unit; the identifier of the item.
+                unitPrice:
+                    type: string
+                    description: |-
+                        Price of one unit in VNĐ minor units. Frozen into an order line when an
+                         order is placed.
+                onHand:
+                    type: integer
+                    description: Units physically in stock.
+                    format: int32
+                reserved:
+                    readOnly: true
+                    type: integer
+                    description: Units held by reservations of open orders.
+                    format: int32
+                available:
+                    readOnly: true
+                    type: integer
+                    description: 'Units that can still be reserved: on_hand - reserved.'
+                    format: int32
+                version:
+                    readOnly: true
+                    type: string
+                    description: Optimistic-locking version, incremented on every change.
+            description: |-
+                InventoryItem is the stock and catalog entry of one sku. Money fields are
+                 int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+        order.v1.InventoryItemSet:
+            type: object
+            properties:
+                inventoryItems:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/order.v1.InventoryItem'
+                    description: |-
+                        The page of inventory items in the order requested by
+                         ListInventoryItemsRequest.order_by.
+                nextPageToken:
+                    type: string
+                    description: |-
+                        Token used to retrieve the next page via
+                         ListInventoryItemsRequest.page_token. Empty when there are no more
+                         results.
+            description: |-
+                InventoryItemSet is a paginated collection of inventory items returned by
+                 ListInventoryItems.
+        order.v1.Order:
+            required:
+                - lines
+            type: object
+            properties:
+                id:
+                    readOnly: true
+                    type: string
+                    description: Application-generated UUIDv7 identifier.
+                customerId:
+                    readOnly: true
+                    type: string
+                    description: |-
+                        The customer who placed the order: the subject of the caller's token.
+                         Never accepted from the client.
+                lines:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/order.v1.OrderLine'
+                    description: The ordered lines, one per sku.
+                total:
+                    readOnly: true
+                    type: string
+                    description: Sum of quantity * unit_price over the lines, in VNĐ minor units.
+                status:
+                    readOnly: true
+                    enum:
+                        - ORDER_STATUS_UNSPECIFIED
+                        - ORDER_STATUS_PENDING
+                        - ORDER_STATUS_RESERVED
+                        - ORDER_STATUS_PAID
+                        - ORDER_STATUS_FULFILLED
+                        - ORDER_STATUS_CANCELLED
+                    type: string
+                    description: Lifecycle state. Changed only by the server.
+                    format: enum
+                cancelReason:
+                    readOnly: true
+                    enum:
+                        - CANCEL_REASON_UNSPECIFIED
+                        - CANCEL_REASON_OUT_OF_STOCK
+                        - CANCEL_REASON_PAYMENT_TIMEOUT
+                        - CANCEL_REASON_EXPIRED
+                        - CANCEL_REASON_CUSTOMER
+                    type: string
+                    description: |-
+                        Why the order was cancelled. CANCEL_REASON_UNSPECIFIED unless status is
+                         ORDER_STATUS_CANCELLED.
+                    format: enum
+                createdAt:
+                    readOnly: true
+                    type: string
+                    description: Time at which the order was placed.
+                    format: date-time
+                updatedAt:
+                    readOnly: true
+                    type: string
+                    description: Time at which the order was last modified.
+                    format: date-time
+                version:
+                    readOnly: true
+                    type: string
+                    description: Optimistic-locking version, incremented on every change.
+            description: |-
+                Order is the canonical representation of a customer order. Money fields are
+                 int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+        order.v1.OrderLine:
+            required:
+                - sku
+                - quantity
+            type: object
+            properties:
+                sku:
+                    type: string
+                    description: Stock keeping unit of an InventoryItem.
+                quantity:
+                    type: integer
+                    description: Number of units ordered. Must be positive.
+                    format: int32
+                unitPrice:
+                    readOnly: true
+                    type: string
+                    description: |-
+                        Price of one unit in VNĐ minor units, frozen from the InventoryItem when
+                         the order is placed.
+            description: OrderLine is one sku of an order.
+        order.v1.OrderSet:
+            type: object
+            properties:
+                orders:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/order.v1.Order'
+                    description: The page of orders in the order requested by ListOrdersRequest.order_by.
+                nextPageToken:
+                    type: string
+                    description: |-
+                        Token used to retrieve the next page via ListOrdersRequest.page_token.
+                         Empty when there are no more results.
+            description: OrderSet is a paginated collection of orders returned by ListOrders.
+        order.v1.PayOrderRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                    description: Unique identifier of the order to pay.
+            description: PayOrderRequest is the input for OrderService.PayOrder.
         todo.v1.Todo:
             type: object
             properties:
@@ -348,4 +802,17 @@ components:
                          Empty when there are no more results.
             description: TodoSet is a paginated collection of todo items returned by ListTodos.
 tags:
+    - name: InventoryService
+      description: |-
+        InventoryService exposes the stock of each sku. The inventory is also the
+         only product catalog: an order line takes its unit_price from it.
+    - name: OrderService
+      description: |-
+        OrderService places and tracks customer orders. An order moves through the
+         lifecycle in OrderStatus; only the server changes the status, through the
+         RPCs below and the fulfillment workflow.
     - name: TodoService
+      description: |-
+        TodoService provides a simple CRUD example for managing todo items.
+         It demonstrates unary, server-streaming, and bidirectional-streaming RPCs
+         together with AIP-style list filtering, ordering, and pagination.

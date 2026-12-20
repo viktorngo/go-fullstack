@@ -73,7 +73,7 @@ The overlay does not build on its own. Edit it through a generated project:
 CI job `example-order` in `.github/workflows/go.yml` materializes the same
 project, lints all three SPAs, and fails when its Ent, Wire, OpenAPI or
 TypeScript SDK output differs from a fresh generation, or when the overlay's
-copies of the generated protobuf code (`api/todo/v1/*.pb.go.tmpl`) and
+copies of the generated protobuf code (`api/*/v1/*.pb.go.tmpl`) and
 `internal/openapi/openapi.yaml` differ from what `new` regenerates. The CLI
 gofmt-formats rendered Go; `TestOverlayGoIsFormatted` keeps the `.go.tmpl`
 sources here gofmt-clean.

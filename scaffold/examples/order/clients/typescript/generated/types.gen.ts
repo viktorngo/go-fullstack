@@ -5,6 +5,175 @@ export type ClientOptions = {
 };
 
 /**
+ * AdjustStockRequest is the input for InventoryService.AdjustStock.
+ */
+export type OrderV1AdjustStockRequest = {
+    /**
+     * Stock keeping unit of the item to adjust or create.
+     */
+    sku: string;
+    /**
+     * New number of units in stock. Must not be negative or below the reserved
+     * quantity.
+     */
+    onHand: number;
+    /**
+     * New price of one unit in VNĐ minor units. Must not be negative. Orders
+     * already placed keep the price they froze.
+     */
+    unitPrice: string;
+};
+
+/**
+ * CancelOrderRequest is the input for OrderService.CancelOrder.
+ */
+export type OrderV1CancelOrderRequest = {
+    /**
+     * Unique identifier of the order to cancel.
+     */
+    id: string;
+};
+
+/**
+ * InventoryItem is the stock and catalog entry of one sku. Money fields are
+ * int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+ */
+export type OrderV1InventoryItem = {
+    /**
+     * Stock keeping unit; the identifier of the item.
+     */
+    sku?: string;
+    /**
+     * Price of one unit in VNĐ minor units. Frozen into an order line when an
+     * order is placed.
+     */
+    unitPrice?: string;
+    /**
+     * Units physically in stock.
+     */
+    onHand?: number;
+    /**
+     * Units held by reservations of open orders.
+     */
+    readonly reserved?: number;
+    /**
+     * Units that can still be reserved: on_hand - reserved.
+     */
+    readonly available?: number;
+    /**
+     * Optimistic-locking version, incremented on every change.
+     */
+    readonly version?: string;
+};
+
+/**
+ * InventoryItemSet is a paginated collection of inventory items returned by
+ * ListInventoryItems.
+ */
+export type OrderV1InventoryItemSet = {
+    /**
+     * The page of inventory items in the order requested by
+     * ListInventoryItemsRequest.order_by.
+     */
+    inventoryItems?: Array<OrderV1InventoryItem>;
+    /**
+     * Token used to retrieve the next page via
+     * ListInventoryItemsRequest.page_token. Empty when there are no more
+     * results.
+     */
+    nextPageToken?: string;
+};
+
+/**
+ * Order is the canonical representation of a customer order. Money fields are
+ * int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+ */
+export type OrderV1Order = {
+    /**
+     * Application-generated UUIDv7 identifier.
+     */
+    readonly id?: string;
+    /**
+     * The customer who placed the order: the subject of the caller's token.
+     * Never accepted from the client.
+     */
+    readonly customerId?: string;
+    /**
+     * The ordered lines, one per sku.
+     */
+    lines: Array<OrderV1OrderLine>;
+    /**
+     * Sum of quantity * unit_price over the lines, in VNĐ minor units.
+     */
+    readonly total?: string;
+    /**
+     * Lifecycle state. Changed only by the server.
+     */
+    readonly status?: 'ORDER_STATUS_UNSPECIFIED' | 'ORDER_STATUS_PENDING' | 'ORDER_STATUS_RESERVED' | 'ORDER_STATUS_PAID' | 'ORDER_STATUS_FULFILLED' | 'ORDER_STATUS_CANCELLED';
+    /**
+     * Why the order was cancelled. CANCEL_REASON_UNSPECIFIED unless status is
+     * ORDER_STATUS_CANCELLED.
+     */
+    readonly cancelReason?: 'CANCEL_REASON_UNSPECIFIED' | 'CANCEL_REASON_OUT_OF_STOCK' | 'CANCEL_REASON_PAYMENT_TIMEOUT' | 'CANCEL_REASON_EXPIRED' | 'CANCEL_REASON_CUSTOMER';
+    /**
+     * Time at which the order was placed.
+     */
+    readonly createdAt?: string;
+    /**
+     * Time at which the order was last modified.
+     */
+    readonly updatedAt?: string;
+    /**
+     * Optimistic-locking version, incremented on every change.
+     */
+    readonly version?: string;
+};
+
+/**
+ * OrderLine is one sku of an order.
+ */
+export type OrderV1OrderLine = {
+    /**
+     * Stock keeping unit of an InventoryItem.
+     */
+    sku: string;
+    /**
+     * Number of units ordered. Must be positive.
+     */
+    quantity: number;
+    /**
+     * Price of one unit in VNĐ minor units, frozen from the InventoryItem when
+     * the order is placed.
+     */
+    readonly unitPrice?: string;
+};
+
+/**
+ * OrderSet is a paginated collection of orders returned by ListOrders.
+ */
+export type OrderV1OrderSet = {
+    /**
+     * The page of orders in the order requested by ListOrdersRequest.order_by.
+     */
+    orders?: Array<OrderV1Order>;
+    /**
+     * Token used to retrieve the next page via ListOrdersRequest.page_token.
+     * Empty when there are no more results.
+     */
+    nextPageToken?: string;
+};
+
+/**
+ * PayOrderRequest is the input for OrderService.PayOrder.
+ */
+export type OrderV1PayOrderRequest = {
+    /**
+     * Unique identifier of the order to pay.
+     */
+    id: string;
+};
+
+/**
  * Todo is the canonical representation of a todo item.
  */
 export type TodoV1Todo = {
@@ -53,6 +222,288 @@ export type TodoV1TodoSet = {
      */
     nextPageToken?: string;
 };
+
+/**
+ * InventoryItem is the stock and catalog entry of one sku. Money fields are
+ * int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+ */
+export type OrderV1InventoryItemWritable = {
+    /**
+     * Stock keeping unit; the identifier of the item.
+     */
+    sku?: string;
+    /**
+     * Price of one unit in VNĐ minor units. Frozen into an order line when an
+     * order is placed.
+     */
+    unitPrice?: string;
+    /**
+     * Units physically in stock.
+     */
+    onHand?: number;
+};
+
+/**
+ * InventoryItemSet is a paginated collection of inventory items returned by
+ * ListInventoryItems.
+ */
+export type OrderV1InventoryItemSetWritable = {
+    /**
+     * The page of inventory items in the order requested by
+     * ListInventoryItemsRequest.order_by.
+     */
+    inventoryItems?: Array<OrderV1InventoryItemWritable>;
+    /**
+     * Token used to retrieve the next page via
+     * ListInventoryItemsRequest.page_token. Empty when there are no more
+     * results.
+     */
+    nextPageToken?: string;
+};
+
+/**
+ * Order is the canonical representation of a customer order. Money fields are
+ * int64 amounts in VNĐ minor units (whole đồng, no fractional part).
+ */
+export type OrderV1OrderWritable = {
+    /**
+     * The ordered lines, one per sku.
+     */
+    lines: Array<OrderV1OrderLineWritable>;
+};
+
+/**
+ * OrderLine is one sku of an order.
+ */
+export type OrderV1OrderLineWritable = {
+    /**
+     * Stock keeping unit of an InventoryItem.
+     */
+    sku: string;
+    /**
+     * Number of units ordered. Must be positive.
+     */
+    quantity: number;
+};
+
+/**
+ * OrderSet is a paginated collection of orders returned by ListOrders.
+ */
+export type OrderV1OrderSetWritable = {
+    /**
+     * The page of orders in the order requested by ListOrdersRequest.order_by.
+     */
+    orders?: Array<OrderV1OrderWritable>;
+    /**
+     * Token used to retrieve the next page via ListOrdersRequest.page_token.
+     * Empty when there are no more results.
+     */
+    nextPageToken?: string;
+};
+
+export type InventoryServiceListInventoryItemsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Optional. Maximum number of items to return in a single page.
+         * The server may apply a default and a maximum when unset or out of range.
+         */
+        pageSize?: number;
+        /**
+         * Optional. Token from a previous response's next_page_token used to fetch
+         * the next page. Leave empty to request the first page.
+         */
+        pageToken?: string;
+        /**
+         * Optional. The standard list filter.
+         * Supported fields:
+         * * `sku` (i.e. `sku:"SHIRT"`)
+         */
+        filter?: string;
+        /**
+         * Optional. A comma-separated list of fields to order by.
+         * Supported fields:
+         * * `sku`
+         * * `on_hand`
+         * Append ` desc` to a field for descending order, e.g. `on_hand desc`.
+         * Defaults to ascending order when no direction is supplied.
+         */
+        orderBy?: string;
+    };
+    url: '/v1/inventory-items/list';
+};
+
+export type InventoryServiceListInventoryItemsResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1InventoryItemSet;
+};
+
+export type InventoryServiceListInventoryItemsResponse = InventoryServiceListInventoryItemsResponses[keyof InventoryServiceListInventoryItemsResponses];
+
+export type InventoryServiceGetInventoryItemData = {
+    body?: never;
+    path: {
+        /**
+         * Stock keeping unit of the item to retrieve.
+         */
+        sku: string;
+    };
+    query?: never;
+    url: '/v1/inventory-items/{sku}';
+};
+
+export type InventoryServiceGetInventoryItemResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1InventoryItem;
+};
+
+export type InventoryServiceGetInventoryItemResponse = InventoryServiceGetInventoryItemResponses[keyof InventoryServiceGetInventoryItemResponses];
+
+export type InventoryServiceAdjustStockData = {
+    body: OrderV1AdjustStockRequest;
+    path: {
+        /**
+         * Stock keeping unit of the item to adjust or create.
+         */
+        sku: string;
+    };
+    query?: never;
+    url: '/v1/inventory-items/{sku}/adjust';
+};
+
+export type InventoryServiceAdjustStockResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1InventoryItem;
+};
+
+export type InventoryServiceAdjustStockResponse = InventoryServiceAdjustStockResponses[keyof InventoryServiceAdjustStockResponses];
+
+export type OrderServiceCreateOrderData = {
+    body: OrderV1OrderWritable;
+    path?: never;
+    query?: never;
+    url: '/v1/orders/create';
+};
+
+export type OrderServiceCreateOrderResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1Order;
+};
+
+export type OrderServiceCreateOrderResponse = OrderServiceCreateOrderResponses[keyof OrderServiceCreateOrderResponses];
+
+export type OrderServiceListOrdersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Optional. Maximum number of orders to return in a single page.
+         * The server may apply a default and a maximum when unset or out of range.
+         */
+        pageSize?: number;
+        /**
+         * Optional. Token from a previous response's next_page_token used to fetch
+         * the next page. Leave empty to request the first page.
+         */
+        pageToken?: string;
+        /**
+         * Optional. The standard list filter.
+         * Supported fields:
+         * * `status` (i.e. `status=ORDER_STATUS_RESERVED`)
+         */
+        filter?: string;
+        /**
+         * Optional. A comma-separated list of fields to order by.
+         * Supported fields:
+         * * `created_at`
+         * Append ` desc` to a field for descending order, e.g. `created_at desc`.
+         * Defaults to ascending order when no direction is supplied.
+         */
+        orderBy?: string;
+    };
+    url: '/v1/orders/list';
+};
+
+export type OrderServiceListOrdersResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1OrderSet;
+};
+
+export type OrderServiceListOrdersResponse = OrderServiceListOrdersResponses[keyof OrderServiceListOrdersResponses];
+
+export type OrderServiceGetOrderData = {
+    body?: never;
+    path: {
+        /**
+         * Unique identifier of the order to retrieve.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/orders/{id}';
+};
+
+export type OrderServiceGetOrderResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1Order;
+};
+
+export type OrderServiceGetOrderResponse = OrderServiceGetOrderResponses[keyof OrderServiceGetOrderResponses];
+
+export type OrderServiceCancelOrderData = {
+    body: OrderV1CancelOrderRequest;
+    path: {
+        /**
+         * Unique identifier of the order to cancel.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/orders/{id}/cancel';
+};
+
+export type OrderServiceCancelOrderResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1Order;
+};
+
+export type OrderServiceCancelOrderResponse = OrderServiceCancelOrderResponses[keyof OrderServiceCancelOrderResponses];
+
+export type OrderServicePayOrderData = {
+    body: OrderV1PayOrderRequest;
+    path: {
+        /**
+         * Unique identifier of the order to pay.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/v1/orders/{id}/pay';
+};
+
+export type OrderServicePayOrderResponses = {
+    /**
+     * OK
+     */
+    200: OrderV1Order;
+};
+
+export type OrderServicePayOrderResponse = OrderServicePayOrderResponses[keyof OrderServicePayOrderResponses];
 
 export type TodoServiceCreateTodoData = {
     body: TodoV1Todo;

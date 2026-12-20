@@ -141,6 +141,8 @@ var todoMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/
 
 var todo = []string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/todo/v1/todo.proto", "api/todo/v1/error_reason.proto",
+	"api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto",
+	"api/order/v1/order_event.proto",
 	"configs/todo.yaml", "internal/biz/todo.go", "internal/biz/todo_event.go", "internal/biz/todo_event_test.go",
 	"internal/data/data.go", "internal/data/todo.go", "internal/data/todo_event.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/todo_test.go", "internal/observability/operation.go",
@@ -178,9 +180,12 @@ func apiTests(names []string) []string {
 	return files
 }
 
-// isTodoPath reports whether a template path belongs to the Todo example.
-func isTodoPath(name string) bool {
-	return strings.Contains(strings.ToLower(name), "todo")
+// isExamplePath reports whether a template path belongs to the example (the
+// Todo files and the Order files that replace them), so example "none" drops
+// it from a component's file list. No skeleton path contains either word.
+func isExamplePath(name string) bool {
+	name = strings.ToLower(name)
+	return strings.Contains(name, "todo") || strings.Contains(name, "order")
 }
 
 func sourcePaths(names []string, example string) []string {
@@ -194,7 +199,7 @@ func sourcePaths(names []string, example string) []string {
 		if withTodo {
 			files = append(files, item.files...)
 		} else {
-			files = append(files, slices.DeleteFunc(slices.Clone(item.files), isTodoPath)...)
+			files = append(files, slices.DeleteFunc(slices.Clone(item.files), isExamplePath)...)
 		}
 		if !isRuntimeComponent(item.name) {
 			continue

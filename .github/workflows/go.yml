@@ -178,14 +178,20 @@ jobs:
         run: go vet ./...
 
       - name: Overlay copies of generated protobuf code are current
-        # `new` regenerates these from the Todo protos; the overlay keeps the
+        # `new` regenerates these from the example protos; the overlay keeps the
         # reviewed copies (overlayRegenerated in internal/project/scaffold_overlay_test.go).
         run: |
           overlay=scaffold/examples/order
           project="$RUNNER_TEMP/example-order"
           failed=0
-          for f in error_reason.pb.go todo.pb.go todo_grpc.pb.go todo_http.pb.go; do
-            cmp "$project/api/todo/v1/$f" "$overlay/api/todo/v1/$f.tmpl" || failed=1
+          for tmpl in $(cd "$overlay" && find api -name '*.pb.go.tmpl' | sort); do
+            cmp "$project/${tmpl%.tmpl}" "$overlay/$tmpl" || failed=1
+          done
+          for gen in $(cd "$project" && find api -name '*.pb.go' | sort); do
+            if [ ! -f "$overlay/$gen.tmpl" ]; then
+              echo "$overlay/$gen.tmpl is missing"
+              failed=1
+            fi
           done
           cmp "$project/openapi.yaml" "$overlay/internal/openapi/openapi.yaml" || failed=1
           if [ "$failed" -ne 0 ]; then
