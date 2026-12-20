@@ -172,6 +172,11 @@ func TestOrderFulfillmentWorkflow(t *testing.T) {
 			want:       []string{"GetOrderStatus", "ReserveStock", "CancelOrder(CANCEL_REASON_OUT_OF_STOCK)", "ReleaseStock"},
 		},
 		{
+			name:       "unknown SKU cancels as out of stock",
+			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending}, reserve: activityError(biz.ErrInventoryNotFound)},
+			want:       []string{"GetOrderStatus", "ReserveStock", "CancelOrder(CANCEL_REASON_OUT_OF_STOCK)", "ReleaseStock"},
+		},
+		{
 			name:       "payment timeout cancels and releases",
 			activities: &scriptedOrderActivities{statuses: []biz.OrderStatus{pending, reserved}},
 			want:       []string{"GetOrderStatus", "ReserveStock", "GetOrderStatus", "CancelOrder(CANCEL_REASON_PAYMENT_TIMEOUT)", "ReleaseStock"},
@@ -398,6 +403,54 @@ func TestOrderFulfillmentWorkflowUnexplainedCancelRefusalFails(t *testing.T) {
 	env.ExecuteWorkflow(biz.OrderFulfillmentWorkflowName, uuid.Must(uuid.NewV7()).String(), testPaymentTimeout)
 	if !env.IsWorkflowCompleted() || env.GetWorkflowError() == nil {
 		t.Fatalf("workflow completed = %v, error = %v; want a failed workflow", env.IsWorkflowCompleted(), env.GetWorkflowError())
+	}
+}
+
+// TestOrderFulfillmentWorkflowInvalidLineFails covers a reservation refused
+// for an invalid line: the error is not retried, the workflow fails and the
+// order stays PENDING for the expiry cronjob.
+func TestOrderFulfillmentWorkflowInvalidLineFails(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(OrderFulfillmentWorkflow, workflow.RegisterOptions{Name: biz.OrderFulfillmentWorkflowName})
+	activities := &scriptedOrderActivities{
+		statuses: []biz.OrderStatus{biz.OrderStatusPending},
+		reserve:  activityError(biz.ErrInventoryInvalidArgument),
+	}
+	env.RegisterActivity(activities)
+	env.ExecuteWorkflow(biz.OrderFulfillmentWorkflowName, uuid.Must(uuid.NewV7()).String(), testPaymentTimeout)
+	if !env.IsWorkflowCompleted() || !isActivityError(env.GetWorkflowError(), orderInvalidArgumentError) {
+		t.Fatalf("workflow completed = %v, error = %v; want it failed with %s", env.IsWorkflowCompleted(), env.GetWorkflowError(), orderInvalidArgumentError)
+	}
+	if want := []string{"GetOrderStatus", "ReserveStock"}; !slices.Equal(activities.calls, want) {
+		t.Fatalf("activities = %v, want %v", activities.calls, want)
+	}
+}
+
+// TestActivityErrorStopsRetriesForBusinessErrors lists every business error
+// the order activities can meet. The retry policy has no attempt limit, so
+// one left unmapped would be retried forever.
+func TestActivityErrorStopsRetriesForBusinessErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err error
+		typ string
+	}{
+		{biz.ErrOrderOutOfStock, orderOutOfStockError},
+		{biz.ErrOrderInvalidTransition, orderInvalidTransitionError},
+		{biz.ErrOrderNotFound, orderNotFoundError},
+		{biz.ErrOrderInvalidArgument, orderInvalidArgumentError},
+		{biz.ErrInventoryNotFound, orderUnknownSKUError},
+		{biz.ErrInventoryInvalidArgument, orderInvalidArgumentError},
+		{biz.ErrInventoryInvalidAdjustment, orderInvalidArgumentError},
+	} {
+		assertActivityError(t, activityError(fmt.Errorf("wrapped: %w", tc.err)), tc.typ)
+	}
+	// A version conflict or an outage is transient: retried as is.
+	for _, err := range []error{biz.ErrOrderVersionConflict, errTransient} {
+		if got := activityError(err); got != err {
+			t.Fatalf("activityError(%v) = %v, want it unchanged", err, got)
+		}
 	}
 }
 

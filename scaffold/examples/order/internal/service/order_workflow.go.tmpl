@@ -19,6 +19,8 @@ const (
 	orderInvalidTransitionError = "InvalidTransition"
 	orderNotFoundError          = "NotFound"
 	orderInvalidArgumentError   = "InvalidArgument"
+	// orderUnknownSKUError: a line's SKU has no inventory item.
+	orderUnknownSKUError = "UnknownSKU"
 )
 
 // OrderFulfillmentWorkflow drives one order from PENDING to FULFILLED or
@@ -53,7 +55,10 @@ func OrderFulfillmentWorkflow(ctx workflow.Context, orderID string, paymentTimeo
 		switch {
 		case err == nil:
 			status = biz.OrderStatusReserved
-		case isActivityError(err, orderOutOfStockError):
+		case isActivityError(err, orderOutOfStockError), isActivityError(err, orderUnknownSKUError):
+			// An unknown SKU has no stock either. Any other business
+			// error (an invalid line) fails the workflow without retries
+			// and leaves the order PENDING for the expiry cronjob.
 			return f.cancel(ctx, biz.CancelReasonOutOfStock)
 		case isActivityError(err, orderInvalidTransitionError):
 			// The order moved on meanwhile (the customer cancelled it).
@@ -251,7 +256,8 @@ func (a *OrderActivities) ReleaseStock(ctx context.Context, orderID string) erro
 
 // activityError turns a business outcome into a non-retryable application
 // error the workflow can branch on. Any other error, a version conflict
-// included, is returned as is and retried.
+// included, is returned as is and retried without limit, so every business
+// error the order and inventory usecases can return must be listed here.
 func activityError(err error) error {
 	var typ string
 	switch {
@@ -263,7 +269,10 @@ func activityError(err error) error {
 		typ = orderInvalidTransitionError
 	case errors.Is(err, biz.ErrOrderNotFound):
 		typ = orderNotFoundError
-	case errors.Is(err, biz.ErrOrderInvalidArgument):
+	case errors.Is(err, biz.ErrInventoryNotFound):
+		typ = orderUnknownSKUError
+	case errors.Is(err, biz.ErrOrderInvalidArgument), errors.Is(err, biz.ErrInventoryInvalidArgument),
+		errors.Is(err, biz.ErrInventoryInvalidAdjustment):
 		typ = orderInvalidArgumentError
 	default:
 		return err
