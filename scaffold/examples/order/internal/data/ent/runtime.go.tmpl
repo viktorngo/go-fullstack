@@ -7,7 +7,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/inventoryitem"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/order"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/orderline"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/outbox"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/schema"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/stockreservation"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
@@ -16,6 +21,104 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	inventoryitemMixin := schema.InventoryItem{}.Mixin()
+	inventoryitemMixinFields0 := inventoryitemMixin[0].Fields()
+	_ = inventoryitemMixinFields0
+	inventoryitemFields := schema.InventoryItem{}.Fields()
+	_ = inventoryitemFields
+	// inventoryitemDescCreatedAt is the schema descriptor for created_at field.
+	inventoryitemDescCreatedAt := inventoryitemMixinFields0[0].Descriptor()
+	// inventoryitem.DefaultCreatedAt holds the default value on creation for the created_at field.
+	inventoryitem.DefaultCreatedAt = inventoryitemDescCreatedAt.Default.(func() time.Time)
+	// inventoryitemDescUpdatedAt is the schema descriptor for updated_at field.
+	inventoryitemDescUpdatedAt := inventoryitemMixinFields0[1].Descriptor()
+	// inventoryitem.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	inventoryitem.DefaultUpdatedAt = inventoryitemDescUpdatedAt.Default.(func() time.Time)
+	// inventoryitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	inventoryitem.UpdateDefaultUpdatedAt = inventoryitemDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// inventoryitemDescReserved is the schema descriptor for reserved field.
+	inventoryitemDescReserved := inventoryitemFields[3].Descriptor()
+	// inventoryitem.DefaultReserved holds the default value on creation for the reserved field.
+	inventoryitem.DefaultReserved = inventoryitemDescReserved.Default.(int32)
+	// inventoryitemDescVersion is the schema descriptor for version field.
+	inventoryitemDescVersion := inventoryitemFields[4].Descriptor()
+	// inventoryitem.DefaultVersion holds the default value on creation for the version field.
+	inventoryitem.DefaultVersion = inventoryitemDescVersion.Default.(int64)
+	// inventoryitemDescID is the schema descriptor for id field.
+	inventoryitemDescID := inventoryitemFields[0].Descriptor()
+	// inventoryitem.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	inventoryitem.IDValidator = inventoryitemDescID.Validators[0].(func(string) error)
+	orderMixin := schema.Order{}.Mixin()
+	orderMixinFields0 := orderMixin[0].Fields()
+	_ = orderMixinFields0
+	orderMixinFields1 := orderMixin[1].Fields()
+	_ = orderMixinFields1
+	orderFields := schema.Order{}.Fields()
+	_ = orderFields
+	// orderDescCreatedAt is the schema descriptor for created_at field.
+	orderDescCreatedAt := orderMixinFields1[0].Descriptor()
+	// order.DefaultCreatedAt holds the default value on creation for the created_at field.
+	order.DefaultCreatedAt = orderDescCreatedAt.Default.(func() time.Time)
+	// orderDescUpdatedAt is the schema descriptor for updated_at field.
+	orderDescUpdatedAt := orderMixinFields1[1].Descriptor()
+	// order.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	order.DefaultUpdatedAt = orderDescUpdatedAt.Default.(func() time.Time)
+	// order.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	order.UpdateDefaultUpdatedAt = orderDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// orderDescCustomerID is the schema descriptor for customer_id field.
+	orderDescCustomerID := orderFields[0].Descriptor()
+	// order.CustomerIDValidator is a validator for the "customer_id" field. It is called by the builders before save.
+	order.CustomerIDValidator = orderDescCustomerID.Validators[0].(func(string) error)
+	// orderDescCancelReason is the schema descriptor for cancel_reason field.
+	orderDescCancelReason := orderFields[2].Descriptor()
+	// order.DefaultCancelReason holds the default value on creation for the cancel_reason field.
+	order.DefaultCancelReason = orderDescCancelReason.Default.(int32)
+	// orderDescVersion is the schema descriptor for version field.
+	orderDescVersion := orderFields[4].Descriptor()
+	// order.DefaultVersion holds the default value on creation for the version field.
+	order.DefaultVersion = orderDescVersion.Default.(int64)
+	// orderDescID is the schema descriptor for id field.
+	orderDescID := orderMixinFields0[0].Descriptor()
+	// order.DefaultID holds the default value on creation for the id field.
+	order.DefaultID = orderDescID.Default.(func() uuid.UUID)
+	orderlineFields := schema.OrderLine{}.Fields()
+	_ = orderlineFields
+	// orderlineDescSku is the schema descriptor for sku field.
+	orderlineDescSku := orderlineFields[2].Descriptor()
+	// orderline.SkuValidator is a validator for the "sku" field. It is called by the builders before save.
+	orderline.SkuValidator = orderlineDescSku.Validators[0].(func(string) error)
+	// orderlineDescQuantity is the schema descriptor for quantity field.
+	orderlineDescQuantity := orderlineFields[3].Descriptor()
+	// orderline.QuantityValidator is a validator for the "quantity" field. It is called by the builders before save.
+	orderline.QuantityValidator = orderlineDescQuantity.Validators[0].(func(int32) error)
+	// orderlineDescUnitPrice is the schema descriptor for unit_price field.
+	orderlineDescUnitPrice := orderlineFields[4].Descriptor()
+	// orderline.UnitPriceValidator is a validator for the "unit_price" field. It is called by the builders before save.
+	orderline.UnitPriceValidator = orderlineDescUnitPrice.Validators[0].(func(int64) error)
+	outboxFields := schema.Outbox{}.Fields()
+	_ = outboxFields
+	// outboxDescEventID is the schema descriptor for event_id field.
+	outboxDescEventID := outboxFields[1].Descriptor()
+	// outbox.DefaultEventID holds the default value on creation for the event_id field.
+	outbox.DefaultEventID = outboxDescEventID.Default.(func() uuid.UUID)
+	// outboxDescAvailableAt is the schema descriptor for available_at field.
+	outboxDescAvailableAt := outboxFields[6].Descriptor()
+	// outbox.DefaultAvailableAt holds the default value on creation for the available_at field.
+	outbox.DefaultAvailableAt = outboxDescAvailableAt.Default.(func() time.Time)
+	stockreservationFields := schema.StockReservation{}.Fields()
+	_ = stockreservationFields
+	// stockreservationDescSku is the schema descriptor for sku field.
+	stockreservationDescSku := stockreservationFields[2].Descriptor()
+	// stockreservation.SkuValidator is a validator for the "sku" field. It is called by the builders before save.
+	stockreservation.SkuValidator = stockreservationDescSku.Validators[0].(func(string) error)
+	// stockreservationDescQuantity is the schema descriptor for quantity field.
+	stockreservationDescQuantity := stockreservationFields[3].Descriptor()
+	// stockreservation.QuantityValidator is a validator for the "quantity" field. It is called by the builders before save.
+	stockreservation.QuantityValidator = stockreservationDescQuantity.Validators[0].(func(int32) error)
+	// stockreservationDescCreatedAt is the schema descriptor for created_at field.
+	stockreservationDescCreatedAt := stockreservationFields[4].Descriptor()
+	// stockreservation.DefaultCreatedAt holds the default value on creation for the created_at field.
+	stockreservation.DefaultCreatedAt = stockreservationDescCreatedAt.Default.(func() time.Time)
 	todoMixin := schema.Todo{}.Mixin()
 	todoMixinFields0 := todoMixin[0].Fields()
 	_ = todoMixinFields0

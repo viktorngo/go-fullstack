@@ -1,0 +1,57 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+)
+
+// Order holds the schema definition for the Order entity: the persistent
+// shape of the order aggregate root. Its lines live in OrderLine.
+type Order struct {
+	ent.Schema
+}
+
+// Mixin of the Order.
+func (Order) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		TimeMixin{},
+	}
+}
+
+// Fields of the Order.
+func (Order) Fields() []ent.Field {
+	return []ent.Field{
+		// customer_id is the subject of the token that placed the order.
+		field.String("customer_id").NotEmpty().Immutable(),
+		// status and cancel_reason store the values of the api enums
+		// order.v1.OrderStatus and order.v1.CancelReason. Only the biz
+		// transition table changes them.
+		field.Int32("status"),
+		field.Int32("cancel_reason").Default(0),
+		// total is the sum of the lines in VNĐ minor units, computed in biz.
+		field.Int64("total").Immutable(),
+		// version is the optimistic lock: every update matches the version it
+		// read and increments it.
+		field.Int64("version").Default(1),
+	}
+}
+
+// Edges of the Order.
+func (Order) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("lines", OrderLine.Type),
+	}
+}
+
+// Indexes of the Order.
+func (Order) Indexes() []ent.Index {
+	return []ent.Index{
+		// A customer's orders, newest first (ListOrders).
+		index.Fields("customer_id", "created_at"),
+		// Orders by status and age (ListOrders filter, stale pending orders).
+		index.Fields("status", "created_at"),
+	}
+}

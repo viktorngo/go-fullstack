@@ -12,6 +12,11 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/inventoryitem"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/order"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/orderline"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/outbox"
+	"github.com/viktorngo/go-fullstack/internal/data/ent/stockreservation"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/todo"
 	"github.com/viktorngo/go-fullstack/internal/data/ent/todooutbox"
 )
@@ -74,8 +79,13 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			todo.Table:       todo.ValidColumn,
-			todooutbox.Table: todooutbox.ValidColumn,
+			inventoryitem.Table:    inventoryitem.ValidColumn,
+			order.Table:            order.ValidColumn,
+			orderline.Table:        orderline.ValidColumn,
+			outbox.Table:           outbox.ValidColumn,
+			stockreservation.Table: stockreservation.ValidColumn,
+			todo.Table:             todo.ValidColumn,
+			todooutbox.Table:       todooutbox.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

@@ -1,4 +1,5 @@
-h1:Pdtj9OWiX8BfTylMTuNJh/Npcr/wOS//Kqqqofxdaj0=
+h1:YggEGVHrpgoWY73fmIAmRRdtrW5eoxS7J5zisVvheRI=
 001_create_todos.sql h1:Ba7CIWqK3w5zw9+nBE56AmpxyBbpthVyN2BCiGGVAGU=
 002_create_todo_outbox.sql h1:QxpGuAzceOlYpGUWD+aVJCP88zFY2yGtKS4e3DNWhes=
 20261218160950_add_todo_priority.sql h1:DNjXXuhtmGmlJ1frMkfHh+ALYpXQgm2f9noKFQ8dMhI=
+20261220063040_create_orders.sql h1:XjMjqj/zaH8lrEfX19ipg/YTXNViY/gQx2KgOm66Pvo=

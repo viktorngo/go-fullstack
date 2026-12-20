@@ -1,0 +1,47 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/schema"
+	"entgo.io/ent/schema/field"
+)
+
+// InventoryItem holds the schema definition for the stock and catalog entry
+// of one sku. The sku is the primary key.
+type InventoryItem struct {
+	ent.Schema
+}
+
+// Mixin of the InventoryItem.
+func (InventoryItem) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		TimeMixin{},
+	}
+}
+
+// Fields of the InventoryItem.
+func (InventoryItem) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("id").StorageKey("sku").NotEmpty().Immutable(),
+		// unit_price is the price of one unit in VNĐ minor units.
+		field.Int64("unit_price"),
+		field.Int32("on_hand"),
+		// reserved is the sum of the open stock reservations of this sku.
+		field.Int32("reserved").Default(0),
+		// version is the optimistic lock: every update matches the version it
+		// read and increments it.
+		field.Int64("version").Default(1),
+	}
+}
+
+// Annotations of the InventoryItem.
+func (InventoryItem) Annotations() []schema.Annotation {
+	return []schema.Annotation{
+		// The database refuses a negative price or stock and overselling, even
+		// if a code path forgets the check.
+		entsql.Checks(map[string]string{
+			"inventory_items_stock_check": "unit_price >= 0 AND reserved >= 0 AND reserved <= on_hand",
+		}),
+	}
+}

@@ -9,6 +9,142 @@ import (
 )
 
 var (
+	// InventoryItemsColumns holds the columns for the "inventory_items" table.
+	InventoryItemsColumns = []*schema.Column{
+		{Name: "sku", Type: field.TypeString},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "unit_price", Type: field.TypeInt64},
+		{Name: "on_hand", Type: field.TypeInt32},
+		{Name: "reserved", Type: field.TypeInt32, Default: 0},
+		{Name: "version", Type: field.TypeInt64, Default: 1},
+	}
+	// InventoryItemsTable holds the schema information for the "inventory_items" table.
+	InventoryItemsTable = &schema.Table{
+		Name:       "inventory_items",
+		Columns:    InventoryItemsColumns,
+		PrimaryKey: []*schema.Column{InventoryItemsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "inventoryitem_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{InventoryItemsColumns[2]},
+			},
+		},
+	}
+	// OrdersColumns holds the columns for the "orders" table.
+	OrdersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "customer_id", Type: field.TypeString},
+		{Name: "status", Type: field.TypeInt32},
+		{Name: "cancel_reason", Type: field.TypeInt32, Default: 0},
+		{Name: "total", Type: field.TypeInt64},
+		{Name: "version", Type: field.TypeInt64, Default: 1},
+	}
+	// OrdersTable holds the schema information for the "orders" table.
+	OrdersTable = &schema.Table{
+		Name:       "orders",
+		Columns:    OrdersColumns,
+		PrimaryKey: []*schema.Column{OrdersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "order_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{OrdersColumns[2]},
+			},
+			{
+				Name:    "order_customer_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{OrdersColumns[3], OrdersColumns[1]},
+			},
+			{
+				Name:    "order_status_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{OrdersColumns[4], OrdersColumns[1]},
+			},
+		},
+	}
+	// OrderLinesColumns holds the columns for the "order_lines" table.
+	OrderLinesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "sku", Type: field.TypeString},
+		{Name: "quantity", Type: field.TypeInt32},
+		{Name: "unit_price", Type: field.TypeInt64},
+		{Name: "order_id", Type: field.TypeUUID},
+	}
+	// OrderLinesTable holds the schema information for the "order_lines" table.
+	OrderLinesTable = &schema.Table{
+		Name:       "order_lines",
+		Columns:    OrderLinesColumns,
+		PrimaryKey: []*schema.Column{OrderLinesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "order_lines_orders_lines",
+				Columns:    []*schema.Column{OrderLinesColumns[4]},
+				RefColumns: []*schema.Column{OrdersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "orderline_order_id_sku",
+				Unique:  true,
+				Columns: []*schema.Column{OrderLinesColumns[4], OrderLinesColumns[1]},
+			},
+		},
+	}
+	// OutboxColumns holds the columns for the "outbox" table.
+	OutboxColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "event_id", Type: field.TypeUUID, Unique: true},
+		{Name: "aggregate_id", Type: field.TypeUUID},
+		{Name: "event_type", Type: field.TypeString},
+		{Name: "payload", Type: field.TypeBytes},
+		{Name: "trace_headers", Type: field.TypeJSON},
+		{Name: "available_at", Type: field.TypeTime, SchemaType: map[string]string{"mysql": "datetime(6)"}},
+	}
+	// OutboxTable holds the schema information for the "outbox" table.
+	OutboxTable = &schema.Table{
+		Name:       "outbox",
+		Columns:    OutboxColumns,
+		PrimaryKey: []*schema.Column{OutboxColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "outbox_available_idx",
+				Unique:  false,
+				Columns: []*schema.Column{OutboxColumns[6], OutboxColumns[0]},
+			},
+			{
+				Name:    "outbox_aggregate_idx",
+				Unique:  false,
+				Columns: []*schema.Column{OutboxColumns[2], OutboxColumns[0]},
+			},
+		},
+	}
+	// StockReservationsColumns holds the columns for the "stock_reservations" table.
+	StockReservationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "order_id", Type: field.TypeUUID},
+		{Name: "sku", Type: field.TypeString},
+		{Name: "quantity", Type: field.TypeInt32},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "released_at", Type: field.TypeTime, Nullable: true},
+	}
+	// StockReservationsTable holds the schema information for the "stock_reservations" table.
+	StockReservationsTable = &schema.Table{
+		Name:       "stock_reservations",
+		Columns:    StockReservationsColumns,
+		PrimaryKey: []*schema.Column{StockReservationsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "stockreservation_order_id_sku",
+				Unique:  true,
+				Columns: []*schema.Column{StockReservationsColumns[1], StockReservationsColumns[2]},
+			},
+		},
+	}
 	// TodosColumns holds the columns for the "todos" table.
 	TodosColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -68,12 +204,25 @@ var (
 	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		InventoryItemsTable,
+		OrdersTable,
+		OrderLinesTable,
+		OutboxTable,
+		StockReservationsTable,
 		TodosTable,
 		TodoOutboxTable,
 	}
 )
 
 func init() {
+	InventoryItemsTable.Annotation = &entsql.Annotation{}
+	InventoryItemsTable.Annotation.Checks = map[string]string{
+		"inventory_items_stock_check": "unit_price >= 0 AND reserved >= 0 AND reserved <= on_hand",
+	}
+	OrderLinesTable.ForeignKeys[0].RefTable = OrdersTable
+	OutboxTable.Annotation = &entsql.Annotation{
+		Table: "outbox",
+	}
 	TodoOutboxTable.Annotation = &entsql.Annotation{
 		Table: "todo_outbox",
 	}

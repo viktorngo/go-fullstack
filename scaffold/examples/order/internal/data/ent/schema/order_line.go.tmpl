@@ -1,0 +1,48 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
+)
+
+// OrderLine holds the schema definition for one line of an Order. Lines are
+// written with their order and never change.
+type OrderLine struct {
+	ent.Schema
+}
+
+// Fields of the OrderLine.
+func (OrderLine) Fields() []ent.Field {
+	return []ent.Field{
+		field.Int64("id"),
+		field.UUID("order_id", uuid.Nil).Immutable(),
+		field.String("sku").NotEmpty().Immutable(),
+		field.Int32("quantity").Positive().Immutable(),
+		// unit_price is frozen from the inventory item when the order is
+		// placed, in VNĐ minor units.
+		field.Int64("unit_price").NonNegative().Immutable(),
+	}
+}
+
+// Edges of the OrderLine.
+func (OrderLine) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("order", Order.Type).
+			Ref("lines").
+			Field("order_id").
+			Unique().
+			Required().
+			Immutable(),
+	}
+}
+
+// Indexes of the OrderLine.
+func (OrderLine) Indexes() []ent.Index {
+	return []ent.Index{
+		// One line per sku in an order.
+		index.Fields("order_id", "sku").Unique(),
+	}
+}

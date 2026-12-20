@@ -1,0 +1,46 @@
+package schema
+
+import (
+	"time"
+
+	"entgo.io/ent"
+	"entgo.io/ent/dialect"
+	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/schema"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
+)
+
+// Outbox stores a Kafka record, written in the transaction of the change it
+// records, until the broker acknowledges delivery. aggregate_id is the record
+// key (the order id for order.v1.OrderEvent), so the relay delivers the
+// records of one aggregate in id order.
+type Outbox struct{ ent.Schema }
+
+// Annotations of the Outbox.
+func (Outbox) Annotations() []schema.Annotation {
+	return []schema.Annotation{entsql.Annotation{Table: "outbox"}}
+}
+
+// Fields of the Outbox.
+func (Outbox) Fields() []ent.Field {
+	return []ent.Field{
+		field.Int64("id"),
+		field.UUID("event_id", uuid.Nil).Default(newUUID).Unique().Immutable(),
+		field.UUID("aggregate_id", uuid.Nil).Immutable(),
+		field.String("event_type").Immutable(),
+		field.Bytes("payload").Immutable(),
+		field.JSON("trace_headers", map[string]string{}).Immutable(),
+		field.Time("available_at").Default(time.Now).
+			SchemaType(map[string]string{dialect.MySQL: "datetime(6)"}),
+	}
+}
+
+// Indexes of the Outbox.
+func (Outbox) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("available_at", "id").StorageKey("outbox_available_idx"),
+		index.Fields("aggregate_id", "id").StorageKey("outbox_aggregate_idx"),
+	}
+}
