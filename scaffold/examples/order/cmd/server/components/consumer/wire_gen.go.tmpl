@@ -32,15 +32,33 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	}
 	todoEventUsecase := biz.NewTodoEventUsecase(todoRepo, todoReminderScheduler, logger)
 	todoEventHandler := service.NewTodoEventHandler(todoEventUsecase)
-	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler)
-	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
+	client, cleanup3, err := data.NewTemporalClient(confData, logger)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer, todoOutboxRelay)
+	orderWorkflowStarter := data.NewOrderWorkflowStarter(confData, client)
+	orderEventUsecase := biz.NewOrderEventUsecase(orderWorkflowStarter, logger)
+	orderEventHandler := service.NewOrderEventHandler(orderEventUsecase)
+	kafkaServer := server.NewKafkaServer(confServer, logger, todoEventHandler, orderEventHandler)
+	todoOutboxRelay, err := data.NewTodoOutboxRelay(dataData, logger)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	orderOutboxRelay, err := data.NewOrderOutboxRelay(dataData, logger)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	app := newConsumerApp(confServer, logger, appFactory, dataData, kafkaServer, todoOutboxRelay, orderOutboxRelay)
 	return app, func() {
+		cleanup3()
 		cleanup2()
 		cleanup()
 	}, nil

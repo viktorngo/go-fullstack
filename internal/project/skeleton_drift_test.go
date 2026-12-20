@@ -49,8 +49,8 @@ var skeletonDrift = map[string]driftRule{
 	"cmd/server/components/consumer/app.go": {
 		// Todo also runs its outbox relay next to the consumer.
 		replace: [][2]string{
-			{"ks *kafka.Server) *kratos.App {", "ks *kafka.Server, relay *data.TodoOutboxRelay) *kratos.App {"},
-			{"data.Readiness(d), ks.Ready), ks)", "data.TodoReadiness(d), ks.Ready, relay.Ready), ks, relay)"},
+			{"ks *kafka.Server) *kratos.App {", "ks *kafka.Server, relay *data.TodoOutboxRelay, orderRelay *data.OrderOutboxRelay) *kratos.App {"},
+			{"data.Readiness(d), ks.Ready), ks)", "data.TodoReadiness(d), ks.Ready, relay.Ready, orderRelay.Ready), ks, relay, orderRelay)"},
 		},
 	},
 	"cmd/server/components/worker/wire.go": {
@@ -60,8 +60,8 @@ var skeletonDrift = map[string]driftRule{
 	},
 	"cmd/server/components/consumer/wire.go": {
 		realOnly: []hunk{
-			{first: "data.NewData,", last: "service.NewTodoEventHandler,"},
-			{first: "data.NewTodoOutboxRelay,"},
+			{first: "data.NewData,", last: "service.NewOrderEventHandler,"},
+			{first: "data.NewTodoOutboxRelay,", last: "data.NewOrderOutboxRelay,"},
 		},
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
@@ -74,6 +74,7 @@ var skeletonDrift = map[string]driftRule{
 		},
 		realOnly: []hunk{
 			{first: "// Topic carrying todo change events, consumed by TodoEventHandler.", last: "string todo_events_topic = 3;"},
+			{first: "// Topic carrying order events, consumed by OrderEventHandler: each", last: "string order_events_topic = 8;"},
 			{first: "// Topic receiving todo change events.", last: "string todo_events_topic = 2;"},
 			{first: "// Topic the order outbox relay delivers order.v1.OrderEvent records to,", last: "string order_events_topic = 3;"},
 			{first: "// Delay before the reminder workflow checks an unfinished todo.", last: "google.protobuf.Duration reminder_delay = 4;"},
@@ -157,8 +158,8 @@ var skeletonDrift = map[string]driftRule{
 	"internal/server/kafka.go": {
 		replace: [][2]string{
 			{"// NewKafkaServer creates the consumer server. It registers no handler yet.", "// NewKafkaServer creates the consumer server and registers topic handlers."},
-			{"NewKafkaServer(c *conf.Server, logger *slog.Logger)", "NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler)"},
-			{"// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).", "srv.Handle(kc.GetTodoEventsTopic(), todoEvents.HandleTodoEvent)"},
+			{"NewKafkaServer(c *conf.Server, logger *slog.Logger)", "NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler, orderEvents *service.OrderEventHandler)"},
+			{"// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).", "srv.Handle(kc.GetTodoEventsTopic(), todoEvents.HandleTodoEvent)\n\tsrv.Handle(kc.GetOrderEventsTopic(), orderEvents.HandleOrderEvent)"},
 		},
 		realOnly: []hunk{{first: `"github.com/viktorngo/go-fullstack/internal/service"`}},
 	},
@@ -222,6 +223,7 @@ var skeletonDrift = map[string]driftRule{
 		realOnly: []hunk{
 			{first: "todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}"},
 			{first: "order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}"},
+			{first: "# The consumer starts the fulfillment workflow of each placed order on", last: "task_queue: ${TEMPORAL_TASK_QUEUE:todo}"},
 		},
 	},
 	"configs/worker.yaml": {

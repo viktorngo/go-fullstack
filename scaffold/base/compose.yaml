@@ -140,7 +140,7 @@ services:
     entrypoint: [sh, -ec]
     command:
       - |
-        for topic in todo.events todo.events.dlq; do
+        for topic in todo.events todo.events.dlq order.events order.events.dlq; do
           if ! kafkactl describe topic "$$topic" >/dev/null 2>&1; then
             kafkactl create topic "$$topic" --partitions 3 --replication-factor 1
           fi

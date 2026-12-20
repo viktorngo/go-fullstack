@@ -1,0 +1,63 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
+
+	"google.golang.org/protobuf/proto"
+)
+
+// OrderEventHandler adapts order events consumed from Kafka to the
+// OrderEventUsecase, which starts the fulfillment workflow of each placed
+// order. It is the consumer-side counterpart of OrderService.
+type OrderEventHandler struct {
+	uc *biz.OrderEventUsecase
+}
+
+// NewOrderEventHandler creates an OrderEventHandler.
+func NewOrderEventHandler(uc *biz.OrderEventUsecase) *OrderEventHandler {
+	return &OrderEventHandler{uc: uc}
+}
+
+// HandleOrderEvent decodes one record and hands it to the usecase. A payload
+// that cannot be decoded or carries no valid order id is marked permanent,
+// so it goes to the dead-letter topic without retries. Delivery is at least
+// once: a re-delivered PLACED event finds the workflow of that order already
+// started, which the usecase treats as success.
+func (h *OrderEventHandler) HandleOrderEvent(ctx context.Context, msg *kafka.Message) error {
+	var in v1.OrderEvent
+	if err := proto.Unmarshal(msg.Value, &in); err != nil {
+		return kafka.Permanent(fmt.Errorf("decode order event: %w", err))
+	}
+	event, err := convertOrderEvent(&in)
+	if err != nil {
+		return kafka.Permanent(err)
+	}
+	if err := h.uc.HandleOrderEvent(ctx, event); err != nil {
+		if errors.Is(err, biz.ErrOrderInvalidArgument) {
+			return kafka.Permanent(err)
+		}
+		return err
+	}
+	return nil
+}
+
+// convertOrderEvent parses an incoming event into a DO. The order id is
+// required: an event is always about an existing order.
+func convertOrderEvent(in *v1.OrderEvent) (*biz.OrderEvent, error) {
+	id, err := parseOrderID(in.GetOrderId())
+	if err != nil {
+		return nil, err
+	}
+	return &biz.OrderEvent{
+		Type:       biz.OrderEventType(in.GetType()),
+		OrderID:    id,
+		Status:     biz.OrderStatus(in.GetStatus()),
+		OccurredAt: in.GetOccurredAt().AsTime(),
+	}, nil
+}

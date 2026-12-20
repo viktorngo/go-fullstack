@@ -20,10 +20,15 @@ func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*krat
 		data.NewData,
 		data.NewTodoRepo,
 		data.NewOptionalTodoReminderScheduler,
+		data.NewTemporalClient,
+		data.NewOrderWorkflowStarter,
 		biz.NewTodoEventUsecase,
+		biz.NewOrderEventUsecase,
 		service.NewTodoEventHandler,
+		service.NewOrderEventHandler,
 		server.NewKafkaServer,
 		data.NewTodoOutboxRelay,
+		data.NewOrderOutboxRelay,
 		newConsumerApp,
 	))
 }

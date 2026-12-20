@@ -40,6 +40,9 @@ message Server {
     google.protobuf.Duration retry_backoff = 6;
     // Suffix appended to a topic name to form its dead-letter topic.
     string dlq_suffix = 7;
+    // Topic carrying order events, consumed by OrderEventHandler: each
+    // PLACED event starts the fulfillment workflow of its order.
+    string order_events_topic = 8;
   }
   // Temporal configures the workflow worker hosted by the worker mode.
   message Temporal {

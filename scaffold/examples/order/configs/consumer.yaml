@@ -4,6 +4,7 @@ server:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
     group: ${KAFKA_GROUP:todo-consumer}
     todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
+    order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
     max_poll_records: 100
     max_retries: 3
     retry_backoff: 0.2s
@@ -14,3 +15,7 @@ data:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
     todo_events_topic: ${KAFKA_TODO_EVENTS_TOPIC:todo.events}
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
+  # The consumer starts the fulfillment workflow of each placed order on
+  # this task queue; it must match the worker's server.temporal.task_queue.
+  temporal:
+    task_queue: ${TEMPORAL_TASK_QUEUE:todo}

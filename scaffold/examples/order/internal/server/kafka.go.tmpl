@@ -9,7 +9,7 @@ import (
 )
 
 // NewKafkaServer creates the consumer server and registers topic handlers.
-func NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler) *kafka.Server {
+func NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.TodoEventHandler, orderEvents *service.OrderEventHandler) *kafka.Server {
 	kc := c.GetKafka()
 	opts := []kafka.Option{
 		kafka.Brokers(kc.GetBrokers()...),
@@ -30,5 +30,6 @@ func NewKafkaServer(c *conf.Server, logger *slog.Logger, todoEvents *service.Tod
 	}
 	srv := kafka.NewServer(opts...)
 	srv.Handle(kc.GetTodoEventsTopic(), todoEvents.HandleTodoEvent)
+	srv.Handle(kc.GetOrderEventsTopic(), orderEvents.HandleOrderEvent)
 	return srv
 }
