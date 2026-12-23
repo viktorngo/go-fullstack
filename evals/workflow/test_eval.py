@@ -120,6 +120,9 @@ class RunTest(unittest.TestCase):
         resumed = workflow.claude_command("yes", "abc", None)
         self.assertEqual(resumed[resumed.index("--resume") + 1], "abc")
         self.assertNotIn("--model", resumed)
+        self.assertNotIn("--plugin-dir", resumed)
+        with_plugin = workflow.claude_command("hello", None, None, "/plugins/other")
+        self.assertEqual(with_plugin[with_plugin.index("--plugin-dir") + 1], "/plugins/other")
 
 
 if __name__ == "__main__":

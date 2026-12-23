@@ -153,7 +153,7 @@ def changed_files(before, after):
     return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
 
 
-def claude_command(prompt, session, model):
+def claude_command(prompt, session, model, plugin=None):
     # Only the project's own settings load, so the user's plugins, hooks and
     # permissions do not take part.
     command = ["claude", "-p", prompt, "--output-format", "json", "--setting-sources", "project",
@@ -163,12 +163,14 @@ def claude_command(prompt, session, model):
         command += ["--resume", session]
     if model:
         command += ["--model", model]
+    if plugin:
+        command += ["--plugin-dir", str(plugin)]
     return command
 
 
 class Run:
-    def __init__(self, directory, case, model, commit_gate=False):
-        self.directory, self.case, self.model = directory, case, model
+    def __init__(self, directory, case, model, commit_gate=False, plugin=None):
+        self.directory, self.case, self.model, self.plugin = directory, case, model, plugin
         self.project = seed_project(directory, module=MODULE, components="rest,agent-harness", example=None)
         # The commits the harness makes must not depend on the user's Git setup.
         for name, value in (("user.name", "Agent Harness Eval"), ("user.email", "eval@example.invalid"),
@@ -185,7 +187,7 @@ class Run:
     def ask(self, prompt, stage=None):
         """Run one turn. Without a stage, it is a brainstorm turn until a spec appears."""
         number = len(self.turns) + 1
-        result = subprocess.run(claude_command(prompt, self.session, self.model), cwd=self.project,
+        result = subprocess.run(claude_command(prompt, self.session, self.model, self.plugin), cwd=self.project,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7200)
         (self.directory / f"turn-{number}.json").write_text(result.stdout, encoding="utf-8")
         (self.directory / f"turn-{number}.stderr").write_text(result.stderr, encoding="utf-8")
@@ -249,8 +251,8 @@ class Run:
         self.ask("Tôi duyệt plan này.", "implement")
 
 
-def run(directory, case, model, commit_gate=False):
-    session = Run(directory, case, model, commit_gate)
+def run(directory, case, model, commit_gate=False, plugin=None):
+    session = Run(directory, case, model, commit_gate, plugin)
     final = ["the conversation did not finish"]
     try:
         session.play()
@@ -274,9 +276,11 @@ def main():
     play.add_argument("--case", choices=REQUESTS, default="feature")
     play.add_argument("--model", help="model of the main session, the Claude Code default when omitted")
     play.add_argument("--commit-gate", action="store_true", help="install the commit gate in the project first")
+    play.add_argument("--plugin-dir", type=Path, help="load this Claude Code plugin next to the harness")
     args = parser.parse_args()
     try:
-        run(args.directory.resolve(), args.case, args.model, args.commit_gate)
+        run(args.directory.resolve(), args.case, args.model, args.commit_gate,
+            args.plugin_dir and args.plugin_dir.resolve())
     except subprocess.CalledProcessError as err:
         parser.exit(1, f"FAIL: {' '.join(err.cmd)}\n{(err.stdout + err.stderr).decode(errors='replace')}")
     except (OSError, ValueError, subprocess.TimeoutExpired) as err:

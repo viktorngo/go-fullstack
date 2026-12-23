@@ -25,7 +25,8 @@ python3 evals/workflow/eval.py run "$eval_run" --case feature
 ```
 
 `--model` selects the model of the main session. `--commit-gate` installs the
-commit gate first, so the session must pass it to commit.
+commit gate first, so the session must pass it to commit. `--plugin-dir` loads
+another plugin, to check that its workflow does not replace the harness.
 
 The session loads only the project's own settings. File edits are accepted
 inside the project, Bash is limited to the commands in `ALLOWED_TOOLS`, and
