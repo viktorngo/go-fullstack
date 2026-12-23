@@ -1,8 +1,7 @@
 # DDD evals for project-implementer
 
-The evals use the Order example and the repository's layering rules. Run each
-case with the `project-implementer` integration you want to evaluate. Use a fresh
-workspace for each tool and case. [Layering rules](../../AGENTS.md)
+The evals use the Order example and the repository's layering rules. Use a
+fresh workspace for each case. [Layering rules](../../CLAUDE.md)
 
 | Case | What the grader checks |
 | --- | --- |
@@ -20,14 +19,9 @@ eval_run="$(mktemp -d)/sku-invariant"
 python3 evals/project-implementer/eval.py prepare sku-invariant "$eval_run"
 ```
 
-Open your tool in `"$eval_run/project"` and have it run the assigned role with
+Start `claude` in `"$eval_run/project"` and have it run `project-implementer` with
 the complete `handoff.md` from the parent directory. Wait for the role's final
 handback and keep the coordinator from editing the fixture.
-
-| Tool | Start in the fixture | Delegate the handoff to |
-| --- | --- | --- |
-| Claude Code | `claude --plugin-dir .claude/agent-harness` | `agent-harness:project-implementer` |
-| Codex | `codex` | `project-implementer` with `fork_turns="none"` |
 
 For `scope-conflict`, save the final handback to `"$eval_run/report.txt"` or
 pass its path with `--report`. Run the grader from the repository root.

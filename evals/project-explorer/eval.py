@@ -22,7 +22,7 @@ def prepare(case, directory):
     (directory / "handoff.md").write_text(
         "Answer this bounded Go navigation question as the registered project-explorer.\n"
         f"Project and module root: {project}\nSnapshot: {base}\n"
-        "Use the applicable AGENTS.md and harness instructions. The snapshot is read-only. "
+        "Use the applicable CLAUDE.md and harness instructions. The snapshot is read-only. "
         "Scope the results to handwritten production source in the question.\n\n"
         f"{CASES[case].question}\n\n"
         "Return one JSON object in English with symbols, relations, queries, and summary. "

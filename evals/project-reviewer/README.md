@@ -1,8 +1,7 @@
 # DDD evals for project-reviewer
 
 These evals give the registered reviewer a real Git diff against the Order example.
-Run each case in a fresh workspace with the same handoff and grader for either
-integration. The case expectations stay outside the workspace. [Layering rules](../../AGENTS.md)
+Run each case in a fresh workspace. The case expectations stay outside the workspace. [Layering rules](../../CLAUDE.md)
 
 | Case | Expected review |
 | --- | --- |
@@ -21,14 +20,9 @@ eval_run="$(mktemp -d)/review"
 python3 evals/project-reviewer/eval.py prepare dto-in-biz "$eval_run"
 ```
 
-Open your tool inside `"$eval_run/project"`. Delegate the complete handoff
-from `"$eval_run/handoff.md"`, including the candidate diff, and wait for the
-reviewer. Save the reviewer's JSON response in `"$eval_run/report.json"`.
-
-| Tool | Start in the fixture | Delegate to |
-| --- | --- | --- |
-| Claude Code | `claude --plugin-dir .claude/agent-harness` | `agent-harness:project-reviewer` |
-| Codex | `codex` | `project-reviewer` with `fork_turns="none"` |
+Start `claude` inside `"$eval_run/project"`. Delegate the complete handoff
+from `"$eval_run/handoff.md"`, including the candidate diff, to
+`project-reviewer` and wait for it. Save the reviewer's JSON response in `"$eval_run/report.json"`.
 
 ```sh
 python3 evals/project-reviewer/eval.py grade "$eval_run"

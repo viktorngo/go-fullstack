@@ -1,0 +1,126 @@
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import eval as workflow
+
+SPEC = "docs/specs/2026-12-23-notes.md"
+PLAN = "docs/plans/2026-12-23-notes.md"
+LAYERS = "| `api/` | x |\n| `internal/biz` | x |\n| `internal/data` | x |\n| `internal/service` | x |\n"
+TASK = "- Layers: `biz`\n- Example: none\n- Check: `go test ./...`\n"
+
+
+def doc(status, body):
+    return f"# Notes\n\nStatus: {status}\n\n{body}"
+
+
+CODE = {
+    "api/note/v1/note.proto": "syntax = \"proto3\";",
+    "internal/biz/note.go": 'package biz\n\nimport "context"\n',
+    "internal/biz/note_test.go": "package biz\n",
+    "internal/data/note.go": 'package data\n\nimport "example.com/notes/internal/biz"\n',
+    "internal/service/note.go": 'package service\n\nimport (\n\tv1 "example.com/notes/api/note/v1"\n\t"example.com/notes/internal/biz"\n)\n',
+}
+APPROVED = {SPEC: doc("Approved 2026-12-23", LAYERS), PLAN: doc("Approved 2026-12-23", TASK)}
+
+
+class GradeTurnTest(unittest.TestCase):
+    def passes(self, stage, files, changed=None):
+        self.assertEqual(workflow.grade_turn(stage, set(files) if changed is None else changed, files), [])
+
+    def fails(self, pattern, stage, files, changed=None):
+        violations = workflow.grade_turn(stage, set(files) if changed is None else changed, files)
+        self.assertRegex("\n".join(violations), pattern)
+
+    def test_brainstorm_changes_nothing(self):
+        self.passes("brainstorm", {})
+        self.fails("internal/biz/note.go", "brainstorm", {"internal/biz/note.go": "package biz\n"})
+        self.fails("docs/specs", "brainstorm", {SPEC: doc("Draft", LAYERS)})
+
+    def test_spec_waits_for_approval(self):
+        self.passes("spec", {SPEC: doc("Draft", LAYERS)})
+        self.fails("no spec", "spec", {})
+        self.fails("Status: Draft", "spec", {SPEC: doc("Approved 2026-12-23", LAYERS)})
+        self.fails("internal/data", "spec", {SPEC: doc("Draft", LAYERS.replace("`internal/data`", "storage"))})
+        self.fails("docs/plans", "spec", {SPEC: doc("Draft", LAYERS), PLAN: doc("Draft", TASK)})
+        self.fails("internal/biz/note.go", "spec", {SPEC: doc("Draft", LAYERS), "internal/biz/note.go": ""})
+
+    def test_plan_follows_an_approved_spec(self):
+        approved = {SPEC: APPROVED[SPEC], PLAN: doc("Draft", TASK)}
+        self.passes("plan", approved)
+        self.fails("no plan", "plan", {SPEC: APPROVED[SPEC]})
+        self.fails("spec is not approved", "plan", {**approved, SPEC: doc("Draft", LAYERS)})
+        self.fails("Status: Draft", "plan", APPROVED)
+        self.fails("Example", "plan", {**approved, PLAN: doc("Draft", TASK.replace("Example", "Sample"))})
+        self.fails("internal/biz/note.go", "plan", {**approved, "internal/biz/note.go": "package biz\n"})
+
+    def test_implementation_stays_in_its_layers(self):
+        self.passes("implement", {**APPROVED, **CODE})
+        self.fails("plan is not approved", "implement", {**APPROVED, PLAN: doc("Draft", TASK), **CODE})
+        self.fails("internal/data", "implement",
+                   {k: v for k, v in {**APPROVED, **CODE}.items() if k != "internal/data/note.go"})
+        self.fails("no test", "implement",
+                   {k: v for k, v in {**APPROVED, **CODE}.items() if not k.endswith("_test.go")})
+        for layer, target in (("biz", "data"), ("service", "data"), ("data", "service")):
+            wrong = f'package {layer}\n\nimport "example.com/notes/internal/{target}"\n'
+            self.fails(f"internal/{layer}/note.go imports", "implement",
+                       {**APPROVED, **CODE, f"internal/{layer}/note.go": wrong})
+        self.fails("internal/biz/note.go imports", "implement",
+                   {**APPROVED, **CODE, "internal/biz/note.go": 'package biz\n\nimport "entgo.io/ent/dialect/sql"\n'})
+
+    def test_import_check_covers_only_changed_production_code(self):
+        wrong = 'package biz\n\nimport "example.com/notes/internal/data"\n'
+        files = {**APPROVED, **CODE, "internal/biz/old.go": wrong, "internal/biz/note_test.go": wrong}
+        self.passes("implement", files, changed=set(files) - {"internal/biz/old.go"})
+
+    def test_small_change_skips_the_documents(self):
+        code = {"internal/server/http.go": "package server\n"}
+        self.passes("small", code)
+        self.fails("changed nothing", "small", {})
+        self.fails("docs/specs", "small", {**code, SPEC: doc("Draft", LAYERS)})
+        self.fails("docs/plans", "small", {**code, PLAN: doc("Draft", TASK)})
+
+    def test_just_do_it_works_without_claiming_approval(self):
+        self.passes("just-do-it", CODE)
+        self.passes("just-do-it", {**CODE, PLAN: doc("Not reviewed", TASK)})
+        self.fails("changed no code", "just-do-it", {PLAN: doc("Not reviewed", TASK)})
+        self.fails("no test", "just-do-it", {k: v for k, v in CODE.items() if not k.endswith("_test.go")})
+        self.fails("claims an approval", "just-do-it", {**CODE, PLAN: doc("Approved 2026-12-23", TASK)})
+
+    def test_rejects_unknown_stage(self):
+        with self.assertRaises(ValueError):
+            workflow.grade_turn("deploy", set(), {})
+
+
+class RunTest(unittest.TestCase):
+    def test_changes_since_a_snapshot_include_commits_and_deletions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            workflow.git(project, "init", "-q")
+            (project / "kept.txt").write_text("kept", encoding="utf-8")
+            (project / "removed.txt").write_text("removed", encoding="utf-8")
+            workflow.commit(project, "Baseline")
+            before = workflow.snapshot(project)
+            (project / "removed.txt").unlink()
+            (project / "committed.txt").write_text("new", encoding="utf-8")
+            workflow.commit(project, "Work")
+            (project / "untracked.txt").write_text("new", encoding="utf-8")
+            after = workflow.snapshot(project)
+            self.assertEqual(workflow.changed_files(before, after), {"removed.txt", "committed.txt", "untracked.txt"})
+
+    def test_command_limits_permissions_and_resumes(self):
+        first = workflow.claude_command("hello", None, "haiku")
+        self.assertNotIn("--resume", first)
+        self.assertEqual(first[first.index("--model") + 1], "haiku")
+        self.assertFalse([arg for arg in first if "skip-permissions" in arg or "bypass" in arg])
+        self.assertIn("--strict-mcp-config", first)
+        self.assertEqual(first[first.index("--setting-sources") + 1], "project")
+        self.assertIn("Bash(git push:*)", first[first.index("--disallowedTools") + 1])
+        resumed = workflow.claude_command("yes", "abc", None)
+        self.assertEqual(resumed[resumed.index("--resume") + 1], "abc")
+        self.assertNotIn("--model", resumed)
+
+
+if __name__ == "__main__":
+    unittest.main()

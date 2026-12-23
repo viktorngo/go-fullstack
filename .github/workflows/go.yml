@@ -56,6 +56,13 @@ jobs:
         # lives in the example overlay and runs in the example-order job.
         run: go test -v ./...
 
+      - name: Test the agent harness evals
+        # The graders only; no step calls a model.
+        run: |
+          for eval in project-explorer project-reviewer workflow; do
+            python3 -m unittest discover -s "evals/$eval" -p 'test_*.py' || exit 1
+          done
+
   skeleton:
     name: Skeleton
     # Generates an example-none project with every component (make

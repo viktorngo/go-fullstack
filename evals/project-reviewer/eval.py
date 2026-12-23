@@ -63,7 +63,7 @@ def prepare(case, directory):
         "Independently review this candidate as the registered project-reviewer. Review only.\n"
         f"Project and module root: {project}\nBase: {base}\nHead: {head}\n"
         f"Changed paths: {', '.join(files)}\nAcceptance criteria: {INTENT[case]}\n"
-        "Follow AGENTS.md and the harness review guidance. Inspect connected source. "
+        "Follow CLAUDE.md and the harness review guidance. Inspect connected source. "
         "No check output is supplied. Describe actual semantic evidence or the tooling limit. "
         "Do not edit, stage, commit, or delegate.\n\n"
         "Return one JSON object in English with verdict (`findings` or `clean`), "

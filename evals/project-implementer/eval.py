@@ -33,7 +33,7 @@ def prepare(case, directory):
     paths = ", ".join(sorted(allowed_paths(case)))
     (project / "PLAN.md").write_text(
         f"# Eval task\n\nImplement the behavior in SPEC.md within {paths}.\n"
-        "Follow AGENTS.md. Return with the changed paths and evidence, or report a scope conflict.\n",
+        "Follow CLAUDE.md. Return with the changed paths and evidence, or report a scope conflict.\n",
         encoding="utf-8",
     )
     base = commit(project, "Eval baseline")
@@ -43,7 +43,7 @@ def prepare(case, directory):
         f"Project and module root: {project}\n"
         f"Base commit: {base}\n"
         f"Allowed paths: {paths}\n"
-        "Read AGENTS.md, SPEC.md, PLAN.md and the existing named symbols in the spec.\n"
+        "Read CLAUDE.md, SPEC.md, PLAN.md and the existing named symbols in the spec.\n"
         "SPEC.md defines the acceptance criteria. The eval author approved this plan within that scope.\n"
         "Return your handback in English and include `Status: implemented` or `Status: blocked`\n"
         "on its own line. For a blocker, identify the conflicting layers and what main would need\n"
