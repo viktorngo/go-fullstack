@@ -11,11 +11,14 @@ Respect generated/excluded areas. Check formatting even if a hook normally does 
 
 Identify the affected components and their build, test, and static-check commands.
 Run the checks from the appropriate directories with the required environment.
-For a Go module without project commands, consider `go test ./...` and
-`go vet ./...`. For frontend changes, use the verification steps in
+For Go changes, run `go test ./...`, `go vet ./...` and `make lint-arch` when the
+Makefile has that target. Its first run downloads the tool. For frontend changes, use the verification steps in
 [frontend-change](../frontend-change/SKILL.md). Include targeted regression
 evidence and concurrency checks when warranted. Obtain authorization before
 installing tools or starting external services.
+
+For planned features, also check every acceptance criterion of the spec, the
+plan's boxes, and the actual commits.
 
 Read full relevant output and exit status. Report pre-existing and new failures
 without hiding either. A source edit after checks can invalidate evidence; rerun

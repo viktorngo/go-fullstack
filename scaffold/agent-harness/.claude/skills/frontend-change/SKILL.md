@@ -1,6 +1,6 @@
 ---
 name: frontend-change
-description: Implement or fix a frontend in a project using this boilerplate. Use for UI, interaction, styling, frontend state, shared frontend code, or consuming an existing API. Use project-change for server-side or API contract changes.
+description: Implement or fix a frontend in a project using this boilerplate. Use for UI, interaction, styling, frontend state, shared frontend code, or consuming an existing API. Use brainstorm for a new screen, feature or API contract change, and project-change for server-side edits.
 ---
 
 # Implement a frontend change
@@ -20,8 +20,9 @@ stylesheet, find its consumers among the applications installed in the project.
   Keep presentation and interaction state in the UI, request and response mapping
   at the API boundary, and business rules with their backend owner. Preserve the
   API's update semantics and error handling.
-- If the task changes the API contract, follow [project-change](../project-change/SKILL.md) for the
-  contract source. Regenerate the client with the project's command and update
+- If the task needs a new or changed API contract that no approved spec covers,
+  use [brainstorm](../brainstorm/SKILL.md) first. Change the contract at its
+  proto source. Regenerate the client with the project's command and update
   affected consumers. Use the generated client types at the API boundary.
 - For an affected form or write action, cover pending, success, and error states.
   Guard against duplicate submissions where they matter and preserve input when

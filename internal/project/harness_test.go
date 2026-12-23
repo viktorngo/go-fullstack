@@ -483,3 +483,67 @@ func TestHarnessWordLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestHarnessWorkflowSkills checks the path a feature takes through the kit and
+// that every step and agent leads to the project's structure references.
+func TestHarnessWorkflowSkills(t *testing.T) {
+	dir := writeHarness(t)
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			t.Error(err)
+		}
+		return string(data)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, ".claude/skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skills []string
+	for _, entry := range entries {
+		skills = append(skills, entry.Name())
+	}
+	if want := []string{"brainstorm", "frontend-change", "implement-plan", "project-change", "project-debug", "project-review", "project-verify", "write-plan", "write-spec"}; !reflect.DeepEqual(skills, want) {
+		t.Errorf("skills = %v, want %v", skills, want)
+	}
+	for _, retired := range []string{"instructions/workflow.md", "references/feature-execution.md"} {
+		if _, err := os.Stat(filepath.Join(dir, ".claude/agent-harness", retired)); !os.IsNotExist(err) {
+			t.Errorf("%s still exists", retired)
+		}
+	}
+
+	for skill, next := range map[string]string{
+		"brainstorm": "write-spec", "write-spec": "write-plan", "write-plan": "implement-plan", "implement-plan": "project-verify",
+	} {
+		text := read(".claude/skills/" + skill + "/SKILL.md")
+		if link := "](../" + next + "/SKILL.md)"; !strings.Contains(text, link) {
+			t.Errorf("%s does not lead to %s", skill, next)
+		}
+		if words := len(strings.Fields(text)); words > 600 {
+			t.Errorf("%s has %d words, limit 600", skill, words)
+		}
+	}
+	for _, name := range []string{
+		"skills/write-spec/SKILL.md", "skills/write-plan/SKILL.md", "skills/implement-plan/SKILL.md",
+		"agents/project-explorer.md", "agents/project-implementer.md", "agents/project-reviewer.md",
+	} {
+		text := read(".claude/" + name)
+		for _, reference := range []string{"kratos-ddd.md", "pattern-map.md", "add-a-resource.md"} {
+			if !strings.Contains(text, "agent-harness/references/"+reference+")") {
+				t.Errorf("%s does not link %s", name, reference)
+			}
+		}
+	}
+
+	spec := read(".claude/skills/write-spec/spec-template.md")
+	for _, row := range []string{"| `api/` |", "| `internal/biz` |", "| `internal/data` |", "| `internal/service` |", "| `internal/server`, `cmd/server/components` |", "| `web/` |"} {
+		if !strings.Contains(spec, "\n"+row) {
+			t.Errorf("spec template lacks the row %s", row)
+		}
+	}
+	for name, text := range map[string]string{"spec": spec, "plan": read(".claude/skills/write-plan/plan-template.md")} {
+		if !strings.Contains(text, "\nStatus: Draft\n") {
+			t.Errorf("%s template does not start as a draft", name)
+		}
+	}
+}

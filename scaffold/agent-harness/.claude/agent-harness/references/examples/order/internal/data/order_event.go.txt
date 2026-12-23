@@ -75,7 +75,7 @@ func (orderEventPublisher) PublishOrderEvent(ctx context.Context, e *biz.OrderEv
 
 // newOrderEventMessage converts the DO into the record value. The schema is
 // the public api OrderEvent message, shared with every consumer of the topic,
-// so for the outbox the api message is the persistent shape (see AGENTS.md).
+// so for the outbox the api message is the persistent shape.
 // The biz enums mirror the api enum values.
 func newOrderEventMessage(e *biz.OrderEvent) *orderv1.OrderEvent {
 	return &orderv1.OrderEvent{

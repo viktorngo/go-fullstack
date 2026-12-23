@@ -9,8 +9,9 @@ or snapshot and acceptance criteria; do not silently switch from a branch review
 to unrelated files. Read changed code and connected callers/tests using
 [semantic navigation](../../agent-harness/references/code-navigation.md).
 
-For Kratos domain or layer changes, use [the DDD guide](../../agent-harness/references/kratos-ddd.md)
-in direct and delegated review. Check invariant ownership, DTO/DO/PO boundaries,
+For Kratos domain or layer changes, use [layering and domain rules](../../agent-harness/references/kratos-ddd.md)
+in direct and delegated review, and compare new code with its example in the
+[pattern map](../../agent-harness/references/pattern-map.md). Check invariant ownership, DTO/DO/PO boundaries,
 and any consistency guarantees the diff changes.
 
 For a release or PR review, resolve the requested base and head, then start
@@ -45,7 +46,7 @@ release checks.
 
 Report findings (or none), reviewed scope, and limitations in the user's language.
 Change code only within the user's authorized implementation work. During
-[feature execution](../../agent-harness/references/feature-execution.md), identify the plan
+[implement-plan](../implement-plan/SKILL.md), identify the plan
 task that owns each finding. Apply fixes to the open task within its scope.
 Track fixes for earlier commits as separate follow-up tasks and verify each
 before committing it. After fixes, revisit affected findings and use project-verify

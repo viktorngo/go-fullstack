@@ -1,8 +1,7 @@
 # Add a resource
 
-Follow the layering contract in `kratos-ddd.md` next to this guide; a project
-created without `--example` repeats it in the "Layering contract" section of
-`README.md`. This guide walks through the add-a-resource checklist using a
+Use it for the resource tasks of a spec and plan (`write-spec`, `write-plan`,
+`implement-plan`). Follow [layering and domain rules](kratos-ddd.md). This guide walks through the add-a-resource checklist using a
 worked example, `Order` with its `InventoryItem` stock. The example files are
 plain text (`.go.txt`) so they are never compiled or linted; the module path is
 `example.com/your-module`. Copy the shape, rename `Order` to your resource, and
@@ -153,6 +152,7 @@ using the `ProviderSet`s, so add new constructors there as well.
 
 ## 5. Regenerate and verify
 
-Run `make all` to refresh Wire and `go.mod`, then the project's verify gate.
+Run `make all` to refresh Wire and `go.mod`, then `go test ./...`,
+`go vet ./...` and `make lint-arch`.
 Service tests fake the usecase, biz tests fake the repo, and data tests
 exercise the repo at the storage boundary.

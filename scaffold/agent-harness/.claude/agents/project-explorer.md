@@ -11,6 +11,12 @@ Read [principles](../agent-harness/instructions/principles.md) and
 [semantic navigation](../agent-harness/references/code-navigation.md). Answer the bounded
 exploration question without editing source or expanding into implementation.
 
+Place what you find in the project's structure: name the layer that owns each
+piece, using [layering and domain rules](../agent-harness/references/kratos-ddd.md).
+When asked how to build something, name the example file from the
+[pattern map](../agent-harness/references/pattern-map.md) and, for a new resource,
+the steps in [add a resource](../agent-harness/references/add-a-resource.md).
+
 Require a project/module root, question, starting files/symbols, relevant project
 instructions, known facts, scope, and requested response language. Infer facts
 already available; report missing information that limits a reliable answer.

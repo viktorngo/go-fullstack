@@ -20,5 +20,5 @@ Read the errors, concurrency, or resource references when relevant.
 
 Return the reproducer, evidence, root cause (or remaining uncertainty), affected
 callers, and a regression case in the user's language. Hand an established fix to
-project-change, following [testing guidance](../../agent-harness/references/testing.md). If the cause
+[project-change](../project-change/SKILL.md), following [testing guidance](../../agent-harness/references/testing.md). If the cause
 is unproven, report that clearly rather than claiming a successful repair.

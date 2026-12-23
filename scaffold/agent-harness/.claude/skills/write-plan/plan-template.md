@@ -1,0 +1,27 @@
+# <Feature>: implementation plan
+
+Status: Draft
+
+- Spec: `docs/specs/YYYY-MM-DD-<feature>.md`
+- Branch: <new branch, the current branch, or "no Git repository, no commits">
+
+## Task 1: <working result>
+
+- Depends on: <task numbers or none>
+- Runs: <in order, or parallel with task N>
+- Layers: <`api`, `biz`, `data`, `service`, wiring, `web`>
+- Files: <paths to create or change>
+- Interfaces: <used and created, with signatures>
+- Example: <file from the pattern map, or none and the guide to follow>
+- Tests: <test names and what each proves>
+- Check: `<command>` → <expected result>
+- Commit: `<type: message>`
+
+- [ ] Write the tests and see them fail for the intended reason
+- [ ] Implement, and regenerate with <`make` command or nothing>
+- [ ] Run the check
+
+## Final check
+
+- [ ] `go test ./...`, `go vet ./...` and `make lint-arch` pass
+- [ ] Each acceptance criterion of the spec has evidence

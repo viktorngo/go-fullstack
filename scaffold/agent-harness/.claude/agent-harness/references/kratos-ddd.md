@@ -1,7 +1,6 @@
 # Domain-driven design in the Kratos scaffold
 
-Read the target project's applicable instructions, including `AGENTS.md` when
-present. This guide describes the scaffold defaults. Inspect the packages and
+Read the target project's applicable instructions, including `CLAUDE.md`. This guide describes the scaffold defaults. Inspect the packages and
 runtime components that the target project actually has.
 
 ## Model the business behavior
