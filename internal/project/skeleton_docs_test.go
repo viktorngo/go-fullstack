@@ -15,6 +15,7 @@ import (
 var skeletonGuides = []string{
 	"README.md",
 	".claude/agent-harness/references/add-a-resource.md",
+	".claude/agent-harness/instructions/project.md",
 }
 
 // newDocumentedSkeleton generates a none project with every component and
@@ -57,6 +58,7 @@ var createdByUser = []string{
 	"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.yaml", "atlas.hcl", "atlas.sum",
 	"error_reason.proto", "internal/data/ent/generate.go", "internal/data/ent/schema",
 	"clients/typescript/generated/", "deploy/migrations", "compose.override.yaml",
+	"docs/specs", "docs/plans",
 }
 
 // TestSkeletonGuidePathsExist checks that every repository path the none
@@ -80,7 +82,7 @@ func TestSkeletonGuidePathsExist(t *testing.T) {
 			}
 			candidates := []string{span}
 			if guide != "README.md" {
-				// add-a-resource.md also names files next to itself.
+				// Harness guides also name files next to themselves.
 				candidates = append(candidates, path.Join(path.Dir(guide), span))
 			}
 			found := false
@@ -149,7 +151,7 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	guides := map[string]string{"README.md": string(readme)}
-	for _, guide := range skeletonGuides[1:] {
+	for _, guide := range []string{".claude/agent-harness/references/add-a-resource.md"} {
 		content, err := os.ReadFile(filepath.Join(repoPath(agentHarnessSource), filepath.FromSlash(guide)))
 		if err != nil {
 			t.Fatal(err)

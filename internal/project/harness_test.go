@@ -349,3 +349,137 @@ func TestHarnessLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestHarnessClaudeMD(t *testing.T) {
+	created, err := os.ReadFile(filepath.Join(writeHarness(t), "CLAUDE.md"))
+	if err != nil || !strings.Contains(string(created), "\n"+harnessImport+"\n") {
+		t.Fatalf("CLAUDE.md = %q, %v", created, err)
+	}
+
+	const notice = "CLAUDE.md was kept. Add this line to it: " + harnessImport + "\n"
+	for _, tc := range []struct {
+		name, content string
+		notice        bool
+	}{
+		{"none", "", false},
+		{"own", "# Mine\n", true},
+		{"mentioned in prose", "Do not add " + harnessImport + " here.\n", true},
+		{"already imported", "# Mine\r\n" + harnessImport + "\r\n", false},
+	} {
+		extra := map[string]string{}
+		want := string(created)
+		if tc.content != "" {
+			extra["CLAUDE.md"], want = tc.content, tc.content
+		}
+		root := newHarnessRoot(t, []string{"cronjob"}, extra)
+		var out bytes.Buffer
+		if err := Add(testPins, &out, []string{agentHarnessAlias}, nil); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got, err := root.ReadFile("CLAUDE.md"); err != nil || string(got) != want {
+			t.Errorf("%s: CLAUDE.md = %q, %v", tc.name, got, err)
+		}
+		if strings.Contains(out.String(), notice) != tc.notice {
+			t.Errorf("%s: output = %q, want notice %t", tc.name, out.String(), tc.notice)
+		}
+	}
+}
+
+func TestSessionContext(t *testing.T) {
+	tools := []string{"bash", "cat", "dirname", "jq", "grep", "sed", "head", "sort", "cut"}
+	full := toolPath(t, append(tools, "git")...)
+	if err := os.Symlink("/bin/echo", filepath.Join(full, "gopls")); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		manifest = `{"components":["rest","worker","agent-harness-claude-code"],"example":"none"}`
+		plan     = "docs/plans/2026-01-02-billing.md"
+		install  = "commit-gate.sh install"
+	)
+	for _, tc := range []struct {
+		name         string
+		files        map[string]string
+		git          bool
+		path         string
+		want, absent []string
+	}{
+		{"components and open plan", map[string]string{
+			manifestName:                    manifest,
+			plan:                            "# Billing\n\n**Status:** Approved 2026-01-02\n\n- [x] one\n- [ ] two\n- [ ] three\n",
+			"docs/plans/2026-01-01-done.md": "Status: Approved 2026-01-01\n\n- [x] one\n",
+			".git/hooks/pre-commit":         "#!/bin/bash\n# Agent Harness Kit pre-commit hook and staged-review workflow.\n",
+		}, true, full, []string{"Installed components: rest, worker.", plan, "Status: Approved 2026-01-02", "2 open"}, []string{"done.md", install, "gopls", "Git"}},
+		{"gate missing", map[string]string{manifestName: manifest}, true, full, []string{install}, []string{"docs/plans", "gopls"}},
+		{"gate called from another hook", map[string]string{manifestName: manifest, ".git/hooks/pre-commit": "#!/bin/sh\nbash .claude/agent-harness/scripts/commit-gate.sh guard\n"}, true, full, nil, []string{install}},
+		{"foreign hook", map[string]string{manifestName: manifest, ".git/hooks/pre-commit": "#!/bin/sh\n"}, true, full, []string{install}, nil},
+		{"outside Git", map[string]string{manifestName: manifest}, false, full, []string{"not a Git repository"}, []string{install}},
+		{"no Git and no gopls", map[string]string{manifestName: manifest}, false, toolPath(t, tools...), []string{"Git is not installed", "gopls is not on PATH"}, []string{install}},
+		{"no manifest", nil, false, full, []string{"go-fullstack list"}, nil},
+		{"broken manifest", map[string]string{manifestName: "{"}, false, full, []string{"go-fullstack list"}, nil},
+		{"plan without status", map[string]string{manifestName: manifest, plan: "- [ ] one\n"}, false, full, []string{plan, "no Status line"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeHarness(t)
+			env := append(os.Environ(), "PATH="+tc.path, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+			if tc.git {
+				cmd := exec.Command("git", "init", "-q", dir)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%v\n%s", err, out)
+				}
+			}
+			for name, content := range tc.files {
+				file := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(content), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command(filepath.Join(tc.path, "bash"), filepath.Join(dir, ".claude/agent-harness/hooks/session-context.sh"))
+			cmd.Dir, cmd.Env, cmd.Stdin = t.TempDir(), env, strings.NewReader(`{"hook_event_name":"SessionStart","source":"startup"}`)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			var reply struct {
+				HookSpecificOutput struct{ HookEventName, AdditionalContext string }
+			}
+			if err != nil || stderr.Len() != 0 || json.Unmarshal(out, &reply) != nil || reply.HookSpecificOutput.HookEventName != "SessionStart" {
+				t.Fatalf("%v, stdout %q, stderr %q", err, out, stderr.String())
+			}
+			context := reply.HookSpecificOutput.AdditionalContext
+			if words := len(strings.Fields(context)); words > 150 {
+				t.Errorf("context has %d words", words)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(context, want) {
+					t.Errorf("missing %q in:\n%s", want, context)
+				}
+			}
+			for _, absent := range tc.absent {
+				if strings.Contains(context, absent) {
+					t.Errorf("unexpected %q in:\n%s", absent, context)
+				}
+			}
+		})
+	}
+}
+
+// harnessWordLimits keeps the texts Claude loads in every session short.
+var harnessWordLimits = map[string]int{
+	"CLAUDE.md": 60,
+	".claude/agent-harness/instructions/project.md":    700,
+	".claude/agent-harness/instructions/principles.md": 250,
+}
+
+func TestHarnessWordLimits(t *testing.T) {
+	dir := writeHarness(t)
+	for name, limit := range harnessWordLimits {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Error(err)
+		} else if words := len(strings.Fields(string(data))); words > limit {
+			t.Errorf("%s has %d words, limit %d", name, words, limit)
+		}
+	}
+}

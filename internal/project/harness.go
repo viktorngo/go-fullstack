@@ -9,13 +9,25 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 )
 
-const harnessSettings = ".claude/settings.json"
+const (
+	harnessSettings = ".claude/settings.json"
+	harnessClaudeMD = "CLAUDE.md"
+	// harnessImport is the line that loads the kit's instructions.
+	harnessImport = "@.claude/agent-harness/instructions/project.md"
+)
 
 // installHarness adapts the harness files to what the project already has.
-// Existing Claude Code settings are merged instead of colliding.
+// An existing CLAUDE.md is kept, and existing Claude Code settings are merged,
+// instead of colliding.
 func installHarness(root *os.Root, files map[string][]byte) ([]rewrite, error) {
+	if _, err := root.Lstat(harnessClaudeMD); err == nil {
+		delete(files, harnessClaudeMD)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
 	existing, err := root.ReadFile(harnessSettings)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -32,6 +44,21 @@ func installHarness(root *os.Root, files map[string][]byte) ([]rewrite, error) {
 		return nil, nil
 	}
 	return []rewrite{{name: harnessSettings, old: existing, next: merged}}, nil
+}
+
+// importsHarness reports whether the project's CLAUDE.md loads the kit's
+// instructions.
+func importsHarness(root *os.Root) bool {
+	content, err := root.ReadFile(harnessClaudeMD)
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(content)) {
+		if strings.TrimSpace(line) == harnessImport {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeHarnessSettings adds the kit's hook groups that existing lacks. A group

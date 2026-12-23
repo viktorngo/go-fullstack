@@ -279,8 +279,17 @@ func TestGateRunsArchLint(t *testing.T) {
 
 func TestReviewHookReportsMissingJQ(t *testing.T) {
 	r := newGateRepo(t)
+	r.env = append(r.env, "PATH="+toolPath(t, "bash", "cat", "dirname"))
+	if message := r.review("x"); !strings.Contains(message, "jq") {
+		t.Fatalf("message = %q", message)
+	}
+}
+
+// toolPath returns a directory holding only the named tools, to use as PATH.
+func toolPath(t *testing.T, tools ...string) string {
+	t.Helper()
 	bin := t.TempDir()
-	for _, tool := range []string{"bash", "cat", "dirname"} {
+	for _, tool := range tools {
 		path, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -289,8 +298,5 @@ func TestReviewHookReportsMissingJQ(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r.env = append(r.env, "PATH="+bin)
-	if message := r.review("x"); !strings.Contains(message, "jq") {
-		t.Fatalf("message = %q", message)
-	}
+	return bin
 }

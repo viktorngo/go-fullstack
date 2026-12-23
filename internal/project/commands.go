@@ -112,6 +112,9 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 	} else {
 		fmt.Fprintf(out, "Added %s\n", strings.Join(added, ", "))
 	}
+	if slices.Contains(added, claudeHarnessComponent) && !importsHarness(root) {
+		fmt.Fprintf(out, "%s was kept. Add this line to it: %s\n", harnessClaudeMD, harnessImport)
+	}
 	return nil
 }
 

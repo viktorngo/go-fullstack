@@ -1,31 +1,21 @@
-# Project working principles
+# Working principles
 
-- Read the project's instructions and existing code before choosing a solution.
-  Preserve project conventions and the user's scope within higher-priority rules.
-- Make the smallest complete change: update affected callers, tests, fixtures,
-  configuration, and documentation. Small does not mean leaving broken callers.
-- Reuse existing helpers and dependencies as the project uses them. Consider the
-  standard library before introducing another dependency. Add abstractions and
-  configuration for concrete needs, not hypothetical extensions.
-- Preserve validation, error information, cancellation, cleanup, and transaction
-  behavior when simplifying code. Prefer readable code over compressed code.
-- Use semantic navigation for symbols and types where available, including
-  gopls for Go. Use text search for literals, configuration, routes, SQL, and
-  locating entry points. Read the connected code before drawing conclusions.
-  A symbol's reference set is not a catalog of same-named declarations. If asked
-  to disambiguate names, search declarations separately before asserting absence.
-  In navigation reports, list verified qualified identities and source locations.
-  Avoid repository-wide totals or uniqueness claims unless separately enumerated
-  and checked. Prefer source locations to reconstructed code excerpts.
-- Reproduce bugs and investigate the cause before fixing. For reproducible bugs,
-  observe a regression test fail for the intended reason, then pass after the fix.
-- Match checks to the change and use the project's commands. Report the command,
-  exit status, scope, and failures. Source edits can invalidate earlier evidence.
-- Continue authorized work without routine requests to proceed. Ask only for a
-  missing decision that cannot reasonably be resolved from available context or
-  an action requiring additional authorization.
-- Respond in the user's language unless they request otherwise. Preserve code
-  identifiers, commands, paths, tool names, and structured field names. Pass the
-  requested response language when handing work to another agent.
-
-Read [workflow](workflow.md) for routing and only the references relevant to the task.
+- Read the project's instructions and the connected code before choosing a
+  solution. Follow the conventions already in use.
+- Make the smallest complete change: update affected callers, tests,
+  configuration and documentation. Add abstractions, options and dependencies
+  for concrete needs only.
+- Keep validation, error information, cancellation, cleanup and transactions
+  when simplifying code.
+- Write the test first and see it fail for the intended reason. Find the cause
+  of a bug before fixing it.
+- Use gopls for Go symbols and text search for literals, routes, configuration
+  and SQL. Name the locations you verified. Do not claim a symbol is absent or
+  unique without searching for it.
+- Report each check's command, result and scope. An edit after a check makes
+  its result stale. Say what you did not run.
+- Ask only for a decision that the request, the code and these documents do not
+  answer.
+- Reply and write specs and plans in the user's language. Keep code, commands,
+  paths and the field names of the templates unchanged. Tell agents which
+  language to use.
