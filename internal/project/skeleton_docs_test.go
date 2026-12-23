@@ -15,15 +15,14 @@ import (
 var skeletonGuides = []string{
 	"README.md",
 	".claude/agent-harness/references/add-a-resource.md",
-	".agents/references/add-a-resource.md",
 }
 
 // newDocumentedSkeleton generates a none project with every component and
-// both harnesses, so every path the guides may name can exist.
+// the agent harness, so every path the guides may name can exist.
 func newDocumentedSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "documented")
-	names := []string{"agent-harness-claude-code", "agent-harness-codex", "frontend", "frontend-react", "frontend-vue"}
+	names := []string{"agent-harness-claude-code", "frontend", "frontend-react", "frontend-vue"}
 	if err := newProject(testPins, dir, "example.com/documented", append(names, skeletonComponents...), exampleNone); err != nil {
 		t.Fatal(err)
 	}

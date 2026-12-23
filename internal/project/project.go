@@ -92,13 +92,14 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	default:
 		return state, nil, fmt.Errorf("invalid example %q in %s (valid values: %s, %s)", state.Example, manifestName, exampleNone, exampleOrder)
 	}
-	want := len(state.Components)
-	if slices.Contains(state.Components, agentHarnessAlias) {
-		// Older projects recorded both integrations as a single component.
-		want++
+	recorded := state.Components
+	if i := slices.Index(recorded, retiredCodexComponent); i >= 0 {
+		// Older projects may record the Codex harness. Its files stay in the
+		// project; the entry goes with the next manifest write.
+		recorded = slices.Delete(slices.Clone(recorded), i, i+1)
 	}
-	names, err := ParseNames(state.Components)
-	if err != nil || len(names) != want || validateComponentDependencies(names) != nil {
+	names, err := ParseNames(recorded)
+	if err != nil || len(names) != len(recorded) || validateComponentDependencies(names) != nil {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
 	}
 	state.Components = names

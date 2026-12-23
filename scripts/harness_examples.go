@@ -32,12 +32,8 @@ const (
 	exampleDir     = "examples/order"
 )
 
-// harnessReferenceDirs are the references/ directories of the two harness
-// roots (Claude Code and Codex); both receive identical examples.
-var harnessReferenceDirs = []string{
-	"scaffold/agent-harness/.claude/agent-harness/references",
-	"scaffold/agent-harness/.agents/references",
-}
+// harnessReferenceDir is the references/ directory of the agent harness.
+const harnessReferenceDir = "scaffold/agent-harness/.claude/agent-harness/references"
 
 // exampleSourcePath is where name lives in the template: the example overlay,
 // with Go files stored as <name>.tmpl.
@@ -133,22 +129,20 @@ func generate(root string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for _, ref := range harnessReferenceDirs {
-		dir := filepath.Join(root, ref, exampleDir)
-		if err := os.RemoveAll(dir); err != nil {
+	dir := filepath.Join(root, harnessReferenceDir, exampleDir)
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	for target, content := range want {
+		path := filepath.Join(dir, target)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
-		for target, content := range want {
-			path := filepath.Join(dir, target)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(path, content, 0o644); err != nil {
-				return err
-			}
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			return err
 		}
-		fmt.Fprintf(stdout, "wrote %d examples to %s\n", len(want), filepath.ToSlash(filepath.Join(ref, exampleDir)))
 	}
+	fmt.Fprintf(stdout, "wrote %d examples to %s\n", len(want), filepath.ToSlash(filepath.Join(harnessReferenceDir, exampleDir)))
 	return nil
 }
 
@@ -159,46 +153,45 @@ func drift(root string) ([]string, error) {
 		return nil, err
 	}
 	var problems []string
-	for _, ref := range harnessReferenceDirs {
-		dir := filepath.Join(root, ref, exampleDir)
-		have := map[string]bool{}
-		walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				if os.IsNotExist(err) {
-					return nil
-				}
-				return err
-			}
-			if entry.IsDir() {
+	dir := filepath.Join(root, harnessReferenceDir, exampleDir)
+	have := map[string]bool{}
+	walkErr := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) {
 				return nil
 			}
-			rel, _ := filepath.Rel(dir, path)
-			rel = filepath.ToSlash(rel)
-			have[rel] = true
-			label := filepath.ToSlash(filepath.Join(ref, exampleDir, rel))
-			expected, ok := want[rel]
-			if !ok {
-				problems = append(problems, label+" (unexpected file)")
-				return nil
-			}
-			content, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if !bytes.Equal(content, expected) {
-				problems = append(problems, label+" (differs from source)")
-			}
-			return nil
-		})
-		if walkErr != nil {
-			return nil, walkErr
+			return err
 		}
-		for target := range want {
-			if !have[target] {
-				problems = append(problems, filepath.ToSlash(filepath.Join(ref, exampleDir, target))+" (missing)")
-			}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, path)
+		rel = filepath.ToSlash(rel)
+		have[rel] = true
+		label := filepath.ToSlash(filepath.Join(harnessReferenceDir, exampleDir, rel))
+		expected, ok := want[rel]
+		if !ok {
+			problems = append(problems, label+" (unexpected file)")
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(content, expected) {
+			problems = append(problems, label+" (differs from source)")
+		}
+		return nil
+	})
+	if walkErr != nil {
+		return nil, walkErr
+	}
+	for target := range want {
+		if !have[target] {
+			problems = append(problems, filepath.ToSlash(filepath.Join(harnessReferenceDir, exampleDir, target))+" (missing)")
 		}
 	}
+
 	slices.Sort(problems)
 	return problems, nil
 }

@@ -158,8 +158,10 @@ func ParseNames(args []string) ([]string, error) {
 			name := strings.TrimSpace(word)
 			if name == agentHarnessAlias {
 				selected[claudeHarnessComponent] = true
-				selected[codexHarnessComponent] = true
 				continue
+			}
+			if name == retiredCodexComponent {
+				return nil, fmt.Errorf("component %q is no longer supported; use %q", name, claudeHarnessComponent)
 			}
 			if !slices.ContainsFunc(catalog, func(item component) bool { return item.name == name }) {
 				return nil, fmt.Errorf("unknown component %q", name)

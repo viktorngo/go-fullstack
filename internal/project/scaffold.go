@@ -27,10 +27,10 @@ const (
 	oauth2DisabledSource   = "oauth2-disabled.go"
 	agentHarnessAlias      = "agent-harness"
 	claudeHarnessComponent = "agent-harness-claude-code"
-	codexHarnessComponent  = "agent-harness-codex"
-	agentHarnessSource     = "scaffold/agent-harness"
-	claudeCommitGate       = ".claude/agent-harness/scripts/commit-gate.sh"
-	codexCommitGate        = ".codex/agent-harness/commit-gate.sh"
+	// retiredCodexComponent may still be recorded in older projects.
+	retiredCodexComponent = "agent-harness-codex"
+	agentHarnessSource    = "scaffold/agent-harness"
+	claudeCommitGate      = ".claude/agent-harness/scripts/commit-gate.sh"
 )
 
 // baseDir holds the example-free project skeleton. A file there sits at its
@@ -80,11 +80,10 @@ var catalog = []component{
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
 	{claudeHarnessComponent, "Agent harness for Claude Code", []string{agentHarnessSource + "/.claude/agent-harness"}},
-	{codexHarnessComponent, "Agent harness for Codex", []string{agentHarnessSource + "/.agents", agentHarnessSource + "/.codex"}},
 }
 
 func isRuntimeComponent(name string) bool {
-	return name != oauth2Component && name != claudeHarnessComponent && name != codexHarnessComponent
+	return name != oauth2Component && name != claudeHarnessComponent
 }
 
 func isAPIComponent(name string) bool {
@@ -413,15 +412,6 @@ func render(files []string, names []string, module, example string) (map[string]
 			result[target] = content
 		}
 	}
-	if slices.Contains(names, codexHarnessComponent) {
-		// Reuse the gate shipped with the standalone plugin in both bundles.
-		gate, err := templateFiles.ReadFile(agentHarnessSource + "/" + claudeCommitGate)
-		if err != nil {
-			return nil, err
-		}
-		result[codexCommitGate] = gate
-	}
-
 	for _, name := range names {
 		if !isRuntimeComponent(name) {
 			continue

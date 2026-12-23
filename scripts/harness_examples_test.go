@@ -106,24 +106,18 @@ var referencePath = regexp.MustCompile("`(examples/[^`\\s]+)`")
 
 func TestExampleReferencesResolve(t *testing.T) {
 	root := repoRoot(t)
-	var first []byte
-	for _, dir := range harnessReferenceDirs {
-		md, err := os.ReadFile(filepath.Join(root, dir, "add-a-resource.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if first == nil {
-			first = md
-		} else if !bytes.Equal(first, md) {
-			t.Error("add-a-resource.md differs between harness roots")
-		}
-		if missing := missingReferences(md, filepath.Join(root, dir)); len(missing) > 0 {
-			t.Errorf("%s: unresolved references %v", dir, missing)
-		}
-		if len(referencePath.FindAll(md, -1)) == 0 {
-			t.Errorf("%s: no example references found", dir)
-		}
+	const dir = harnessReferenceDir
+	md, err := os.ReadFile(filepath.Join(root, dir, "add-a-resource.md"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	if missing := missingReferences(md, filepath.Join(root, dir)); len(missing) > 0 {
+		t.Errorf("%s: unresolved references %v", dir, missing)
+	}
+	if len(referencePath.FindAll(md, -1)) == 0 {
+		t.Errorf("%s: no example references found", dir)
+	}
+
 	// Anti-vacuous: a bad reference is reported.
 	bad := missingReferences([]byte("see `examples/order/nope.go.txt`"), t.TempDir())
 	if len(bad) != 1 {
@@ -132,39 +126,31 @@ func TestExampleReferencesResolve(t *testing.T) {
 }
 
 // TestPatternMapReferencesResolve checks that every example file the pattern
-// map points at exists in both harness roots, that the two copies agree, and
-// that add-a-resource.md links to it.
+// map points at exists and that add-a-resource.md links to it.
 func TestPatternMapReferencesResolve(t *testing.T) {
 	root := repoRoot(t)
-	var first []byte
-	for _, dir := range harnessReferenceDirs {
-		md, err := os.ReadFile(filepath.Join(root, dir, "pattern-map.md"))
-		if err != nil {
-			t.Fatal(err)
+	const dir = harnessReferenceDir
+	md, err := os.ReadFile(filepath.Join(root, dir, "pattern-map.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := referencePath.FindAllSubmatch(md, -1)
+	if len(refs) == 0 {
+		t.Errorf("%s: pattern-map.md maps no example file", dir)
+	}
+	if missing := missingReferences(md, filepath.Join(root, dir)); len(missing) > 0 {
+		t.Errorf("%s: pattern-map.md points at missing files %v", dir, missing)
+	}
+	for _, want := range []string{"bidirectional stream", "WatchOrder", "server-streaming"} {
+		if !bytes.Contains(md, []byte(want)) {
+			t.Errorf("%s: pattern-map.md must mention %q", dir, want)
 		}
-		if first == nil {
-			first = md
-		} else if !bytes.Equal(first, md) {
-			t.Error("pattern-map.md differs between harness roots")
-		}
-		refs := referencePath.FindAllSubmatch(md, -1)
-		if len(refs) == 0 {
-			t.Errorf("%s: pattern-map.md maps no example file", dir)
-		}
-		if missing := missingReferences(md, filepath.Join(root, dir)); len(missing) > 0 {
-			t.Errorf("%s: pattern-map.md points at missing files %v", dir, missing)
-		}
-		for _, want := range []string{"bidirectional stream", "WatchOrder", "server-streaming"} {
-			if !bytes.Contains(md, []byte(want)) {
-				t.Errorf("%s: pattern-map.md must mention %q", dir, want)
-			}
-		}
-		guide, err := os.ReadFile(filepath.Join(root, dir, "add-a-resource.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Contains(guide, []byte("(pattern-map.md)")) {
-			t.Errorf("%s: add-a-resource.md must link pattern-map.md", dir)
-		}
+	}
+	guide, err := os.ReadFile(filepath.Join(root, dir, "add-a-resource.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(guide, []byte("(pattern-map.md)")) {
+		t.Errorf("%s: add-a-resource.md must link pattern-map.md", dir)
 	}
 }

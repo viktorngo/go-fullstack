@@ -17,7 +17,7 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 	}{
 		// The order example's cronjob expires stale orders in the database.
 		{"cronjob", []string{"cronjob"}, []string{"cronjob", "migrate", "mysql", "temporal"}},
-		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent, codexHarnessComponent}, []string{"cronjob", "migrate", "mysql", "temporal"}},
+		{"cronjob with agents", []string{"cronjob", claudeHarnessComponent}, []string{"cronjob", "migrate", "mysql", "temporal"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
 		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
 		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest", "temporal"}},

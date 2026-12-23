@@ -12,7 +12,7 @@ git_dir=$(git rev-parse --absolute-git-dir)
 state="$git_dir/agent-harness"
 approval_marker=AGENT_HARNESS_REVIEW
 # Share review state and approvals with a previously installed integration.
-if [ -f .claude/go-harness/scripts/commit-gate.sh ] || [ -f .codex/go-harness/commit-gate.sh ]; then
+if [ -f .claude/go-harness/scripts/commit-gate.sh ]; then
   state="$git_dir/go-harness"
   approval_marker=GO_HARNESS_REVIEW
 fi

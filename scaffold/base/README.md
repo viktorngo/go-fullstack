@@ -89,10 +89,8 @@ modified and check for conflicts without writing to the project.
 
 Follow the layering contract above. When an Agent Harness Kit is installed,
 coding agents read the same contract in
-`.claude/agent-harness/references/kratos-ddd.md` (Claude Code) or
-`.agents/references/kratos-ddd.md` (Codex), and a worked example in
-`.claude/agent-harness/references/add-a-resource.md` or
-`.agents/references/add-a-resource.md`.
+`.claude/agent-harness/references/kratos-ddd.md`, and a worked example in
+`.claude/agent-harness/references/add-a-resource.md`.
 
 1. **DTO**: create `api/<domain>/<version>/<resource>.proto` and
    `error_reason.proto`, with

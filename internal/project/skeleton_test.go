@@ -23,9 +23,6 @@ var allowExampleUnder = []string{
 	".claude/agent-harness/references/examples/",
 	".claude/agent-harness/references/add-a-resource.md",
 	".claude/agent-harness/references/pattern-map.md",
-	".agents/references/examples/",
-	".agents/references/add-a-resource.md",
-	".agents/references/pattern-map.md",
 }
 
 // mentionsExample reports whether text names the example: the removed Todo
@@ -253,9 +250,6 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
 		".claude/agent-harness/references/pattern-map.md",
-		".agents/references/examples/order/api/order/v1/order.proto",
-		".agents/references/add-a-resource.md",
-		".agents/references/pattern-map.md",
 	} {
 		write(rel)
 	}
@@ -265,11 +259,11 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 	for _, rel := range []string{
 		".claude/agent-harness/references/kratos-ddd.md",
 		".claude/agent-harness/skills/project-change/SKILL.md",
-		".agents/references/testing.md",
-		".agents/skills/project-plan/SKILL.md",
+		".claude/agent-harness/references/testing.md",
+		".claude/skills/write-plan/SKILL.md",
 		"internal/references/examples/notes.md",
 		"docs/references/add-a-resource.md",
-		".agents/references/other/add-a-resource.md",
+		".claude/agent-harness/references/other/add-a-resource.md",
 	} {
 		sub := t.TempDir()
 		path := filepath.Join(sub, filepath.FromSlash(rel))
@@ -289,7 +283,7 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 // order reference examples (they live in the harness, which is in base).
 func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
-	components := append([]string{"agent-harness-claude-code", "agent-harness-codex"}, skeletonComponents...)
+	components := append([]string{"agent-harness-claude-code"}, skeletonComponents...)
 	if err := newProject(testPins, dir, "example.com/skeleton", components, "none"); err != nil {
 		t.Fatal(err)
 	}
@@ -297,9 +291,6 @@ func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 		".claude/agent-harness/references/examples/order/internal/biz/order.go.txt",
 		".claude/agent-harness/references/add-a-resource.md",
 		".claude/agent-harness/references/pattern-map.md",
-		".agents/references/examples/order/internal/service/order.go.txt",
-		".agents/references/add-a-resource.md",
-		".agents/references/pattern-map.md",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("none project is missing %s: %v", rel, err)
