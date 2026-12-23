@@ -258,7 +258,7 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 	}
 	for _, rel := range []string{
 		".claude/agent-harness/references/kratos-ddd.md",
-		".claude/agent-harness/skills/project-change/SKILL.md",
+		".claude/skills/project-change/SKILL.md",
 		".claude/agent-harness/references/testing.md",
 		".claude/skills/write-plan/SKILL.md",
 		"internal/references/examples/notes.md",

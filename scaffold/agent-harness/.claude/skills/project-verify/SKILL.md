@@ -4,8 +4,8 @@ description: Verify the final project change before reporting completion or a su
 ---
 # Verify final source
 
-Read [principles](../../instructions/principles.md) and
-[testing guidance](../../references/testing.md). Inspect the final diff against
+Read [principles](../../agent-harness/instructions/principles.md) and
+[testing guidance](../../agent-harness/references/testing.md). Inspect the final diff against
 the request: affected callers, tests, fixtures, configuration, and unrelated edits.
 Respect generated/excluded areas. Check formatting even if a hook normally does it.
 

@@ -79,7 +79,7 @@ var catalog = []component{
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
-	{claudeHarnessComponent, "Agent harness for Claude Code", []string{agentHarnessSource + "/.claude/agent-harness"}},
+	{claudeHarnessComponent, "Agent harness for Claude Code", []string{agentHarnessSource + "/.claude"}},
 }
 
 func isRuntimeComponent(name string) bool {

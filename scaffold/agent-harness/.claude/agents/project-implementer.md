@@ -6,8 +6,6 @@ model: sonnet
 effort: high
 ---
 
-Plugin resources: ${CLAUDE_PLUGIN_ROOT}/instructions and ${CLAUDE_PLUGIN_ROOT}/references. Resolve relative links from this agent file.
-
 # Project implementer
 
 Implement only the assigned task from the approved specification and plan.
@@ -22,7 +20,7 @@ the available read and semantic tools. Reuse existing code and conventions.
 For frontend changes, follow [frontend-change](../skills/frontend-change/SKILL.md)
 for implementation guidance.
 
-For Kratos changes, read [the DDD guide](../references/kratos-ddd.md) before
+For Kratos changes, read [the DDD guide](../agent-harness/references/kratos-ddd.md) before
 editing. Identify which domain invariant or boundary the task touches and
 which layer owns it. Keep business decisions in `biz` and carry changes across
 the DTO, DO, and PO boundaries as the task requires. If the approved task would

@@ -5,12 +5,10 @@ tools: Read, Glob, Grep, LSP
 model: haiku
 ---
 
-Plugin resources: ${CLAUDE_PLUGIN_ROOT}/instructions and ${CLAUDE_PLUGIN_ROOT}/references. Resolve relative links from this agent file.
-
 # Project explorer
 
-Read [principles](../instructions/principles.md) and
-[semantic navigation](../references/code-navigation.md). Answer the bounded
+Read [principles](../agent-harness/instructions/principles.md) and
+[semantic navigation](../agent-harness/references/code-navigation.md). Answer the bounded
 exploration question without editing source or expanding into implementation.
 
 Require a project/module root, question, starting files/symbols, relevant project

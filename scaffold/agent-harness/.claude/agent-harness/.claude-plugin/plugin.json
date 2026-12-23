@@ -1,6 +1,0 @@
-{
-  "name": "agent-harness",
-  "version": "0.1.0",
-  "description": "Project development workflows for Go backends and TypeScript frontends, with semantic exploration, independent review, and lightweight hooks.",
-  "author": {"name": "Agent Harness Kit contributors"}
-}

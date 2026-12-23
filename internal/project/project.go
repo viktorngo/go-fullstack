@@ -315,6 +315,13 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 			return nil, err
 		}
 	}
+	if slices.Contains(added, claudeHarnessComponent) {
+		harnessUpdates, err := installHarness(root, files)
+		if err != nil {
+			return nil, err
+		}
+		updates = append(updates, harnessUpdates...)
+	}
 	addsRuntime := slices.ContainsFunc(added, isRuntimeComponent)
 	if addsRuntime || addsOAuth2 {
 		// Ent and the injectors use the project's module. Restore template

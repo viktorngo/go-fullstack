@@ -4,29 +4,29 @@ description: Turn an approved feature spec into an implementation plan for work 
 ---
 # Plan a project change
 
-Read [principles](../../instructions/principles.md), the spec and relevant
+Read [principles](../../agent-harness/instructions/principles.md), the spec and relevant
 source. Verify that the user approved the current spec before drafting a plan,
 including for a plan-only request. If spec approval is pending, use project-design
 and wait for the user. Existing requirements, authorization, and project
 conventions remain binding.
 
 Map affected components, callers, tests, and configuration using
-[semantic navigation](../../references/code-navigation.md) when needed. Create
+[semantic navigation](../../agent-harness/references/code-navigation.md) when needed. Create
 tasks that each deliver a meaningful, verifiable result. Name real file paths,
 dependencies, intended behavior, checks, and expected results. Use the
-[feature execution](../../references/feature-execution.md) rules to assign each
+[feature execution](../../agent-harness/references/feature-execution.md) rules to assign each
 implementation task an execution mode and identify which tasks become ready
 after a prerequisite. Fold setup into the task that needs it when it has no
 separate outcome.
 
-For Kratos domain or layer changes, apply [the DDD guide](../../references/kratos-ddd.md).
+For Kratos domain or layer changes, apply [the DDD guide](../../agent-harness/references/kratos-ddd.md).
 Map each changed rule to its `biz` owner and name the ports, adapter mappings,
 and wiring it affects. Give each implementer the relevant boundary and an
 acceptance case for the rule. Include repository checks and regeneration when
 the change reaches those boundaries.
 
 Include regression/test-first steps for meaningful logic and failures, using
-[testing guidance](../../references/testing.md). Choose review and final
+[testing guidance](../../agent-harness/references/testing.md). Choose review and final
 verification proportionate to risk. Include environment requirements and explicitly
 unrun live checks. Do not imply model evals or external services are offline tests.
 

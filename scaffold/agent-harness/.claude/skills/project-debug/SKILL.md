@@ -4,13 +4,13 @@ description: Investigate a bug, crash, failing test, or unexpected behavior befo
 ---
 # Diagnose a failure
 
-Read [principles](../../instructions/principles.md), the full error, instructions,
+Read [principles](../../agent-harness/instructions/principles.md), the full error, instructions,
 and recent relevant changes. Record expected versus observed behavior and the
 working directory, inputs, and build/environment constraints needed to reproduce.
 
 Reproduce the symptom or collect evidence when it is intermittent. Trace the
 data/error/context through connected code using
-[semantic navigation](../../references/code-navigation.md). Ask project-explorer a
+[semantic navigation](../../agent-harness/references/code-navigation.md). Ask project-explorer a
 bounded question when the flow is unfamiliar. Do not log secrets to investigate.
 
 Form a specific hypothesis and test it with the smallest informative observation
@@ -20,5 +20,5 @@ Read the errors, concurrency, or resource references when relevant.
 
 Return the reproducer, evidence, root cause (or remaining uncertainty), affected
 callers, and a regression case in the user's language. Hand an established fix to
-project-change, following [testing guidance](../../references/testing.md). If the cause
+project-change, following [testing guidance](../../agent-harness/references/testing.md). If the cause
 is unproven, report that clearly rather than claiming a successful repair.
