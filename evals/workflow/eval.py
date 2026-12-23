@@ -42,10 +42,11 @@ ALLOWED_TOOLS = ",".join([
     "Read", "Glob", "Grep", "LSP", "Edit", "Write", "Skill", "Agent",
     *(f"Bash({command}:*)" for command in (
         "go test", "go vet", "go build", "go generate", "go mod", "go get", "go list", "go doc", "gofmt", "make",
+        "go version", "go env", "go tool", "buf", "which", "command -v",
         "git status", "git diff", "git log", "git show", "git add", "git commit", "git switch", "git checkout",
         "git branch", "git rev-parse", "git restore", "git ls-files",
         "bash .claude/agent-harness/scripts/commit-gate.sh",
-        "ls", "cat", "head", "tail", "grep", "find", "wc", "mkdir", "cd", "pwd", "date", "echo",
+        "ls", "cat", "head", "tail", "grep", "find", "wc", "sed", "sort", "diff", "mkdir", "cd", "pwd", "date", "echo",
     )),
 ])
 DENIED_TOOLS = "Bash(git push:*),WebFetch,WebSearch"

@@ -117,6 +117,9 @@ class RunTest(unittest.TestCase):
         self.assertIn("--strict-mcp-config", first)
         self.assertEqual(first[first.index("--setting-sources") + 1], "project")
         self.assertIn("Bash(git push:*)", first[first.index("--disallowedTools") + 1])
+        allowed = first[first.index("--allowedTools") + 1].split(",")
+        for check in ("go version", "buf", "which", "command -v"):  # the toolchain checks before a first task
+            self.assertIn(f"Bash({check}:*)", allowed)
         resumed = workflow.claude_command("yes", "abc", None)
         self.assertEqual(resumed[resumed.index("--resume") + 1], "abc")
         self.assertNotIn("--model", resumed)
