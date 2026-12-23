@@ -1,6 +1,5 @@
 .git
-.agents
-.codex
+.claude
 .idea
 bin
 web/*/node_modules

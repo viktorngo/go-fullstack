@@ -24,7 +24,7 @@ scaffold/base/           The project skeleton: the files `go-fullstack new`
 scaffold/examples/order/ Example overlay for `--example order`: the Order
                          example (orders, inventory, outbox, consumer,
                          workflow, cronjob, SPAs).
-scaffold/agent-harness/  Agent Harness Kit sources (Claude Code, Codex).
+scaffold/agent-harness/  Agent Harness Kit sources (Claude Code).
 scripts/                 Template tools: harness_examples, example_order.
                          Never rendered into a project.
 demos/                   Dormant operations demos (Kubernetes,

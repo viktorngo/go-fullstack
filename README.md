@@ -69,7 +69,7 @@ Use ↑/↓ to move, Space to toggle each component, and Enter to create the
 project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
 `worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
 Select at least one runtime component. The checklist also offers `oauth2`
-for REST and gRPC and Agent Harness Kit integrations for coding tools.
+for REST and gRPC and the Agent Harness Kit for Claude Code.
 For scripts, pass a comma-separated list with `--components`.
 
 ### Choose the example
@@ -152,31 +152,26 @@ describes the removed Todo example and has not caught up with the Order API.
 
 ### Agent Harness Kit
 
-The Agent Harness Kit provides development skills, agent roles, and hooks for
-the whole project, including the Go backend and TypeScript frontends. Choose
-either integration or both in the `new` or `add` checklist, or select them
-by component name.
-
-| Tool | Component |
-| --- | --- |
-| Claude Code | `agent-harness-claude-code` |
-| Codex | `agent-harness-codex` |
-
-To install both during project creation:
+The Agent Harness Kit guides Claude Code in the generated project, including
+the Go backend and TypeScript frontends. It takes a feature through brainstorm,
+spec, plan and implementation, asks for your approval between the steps, and
+keeps the code in the project's layers. Select `agent-harness` in the `new` or
+`add` checklist, or by name:
 
 ```bash
 go-fullstack new my-service --module example.com/my-service \
-  --components rest,agent-harness-claude-code,agent-harness-codex
+  --components rest,agent-harness
 ```
 
-In a generated project, run `go-fullstack add` with the component names to
-install them later. `go-fullstack list` shows each integration separately.
-The `agent-harness` alias selects both. Installation preserves existing files
-and reports any collisions. For setup, see the
+Start `claude` in the project and describe a feature. `agent-harness` is an
+alias of the `agent-harness-claude-code` component. Installation preserves
+existing files and reports any collisions. For the workflow, the optional commit
+gate and updating an older project, see the
 [generated project guide](scaffold/base/README.md#agent-harness-kit).
 
-The DDD evals cover exploration, implementation, and review with either
-integration. [Exploration](evals/project-explorer/README.md),
+The [workflow evals](evals/workflow/README.md) run the four steps with a real
+Claude Code session. The DDD evals cover the agent roles:
+[exploration](evals/project-explorer/README.md),
 [implementation](evals/project-implementer/README.md), [review](evals/project-reviewer/README.md).
 
 ### Order frontend

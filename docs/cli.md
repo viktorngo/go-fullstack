@@ -86,7 +86,6 @@ Chọn ít nhất một component chạy được. Có thể chọn nhiều mode
 | `frontend-react` | SPA dùng React | REST backend |
 | `frontend-vue` | SPA dùng Vue | REST backend |
 | `agent-harness-claude-code` | Agent Harness Kit cho Claude Code | Claude Code |
-| `agent-harness-codex` | Agent Harness Kit cho Codex | Codex |
 
 Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_API` (với `--example order` là `FRONTEND_ORDER_API`) đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
 
@@ -154,14 +153,20 @@ Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent ho�
 
 ## 6. Dùng Agent Harness Kit
 
-Agent Harness Kit cung cấp skill, vai trò agent và hook cho toàn dự án, bao gồm backend Go và frontend TypeScript. Chọn một hoặc cả hai mục trong checklist của `new` hay `add`. Khi viết script, truyền `agent-harness-claude-code` hoặc `agent-harness-codex` trong `--components` của `new` hoặc làm đối số cho `add`.
+Agent Harness Kit hướng dẫn Claude Code làm việc theo cấu trúc của project, gồm backend Go và frontend TypeScript. Chọn mục này trong checklist của `new` hay `add`, hoặc truyền `agent-harness` (tên gọi khác của `agent-harness-claude-code`) trong `--components` hay làm đối số cho `add`. Sau đó chạy `claude` từ thư mục gốc project; Claude Code tự nạp `.claude/` và `CLAUDE.md`.
 
-| Công cụ | Thư mục cài đặt | Lệnh chạy từ thư mục gốc project |
-| --- | --- | --- |
-| Claude Code | `.claude/agent-harness/` | `claude --plugin-dir .claude/agent-harness` |
-| Codex | `.agents/`, `.codex/` | `codex` |
+Hãy mô tả tính năng bạn cần. Claude đi qua bốn bước và chờ bạn trả lời sau mỗi bước trong ba bước đầu:
 
-`go-fullstack list` hiển thị trạng thái cài đặt của từng tích hợp. Tên `agent-harness` chọn cả hai, kể cả khi dùng với `go-fullstack add` trong project hiện có. Xem cách gọi skill, cài công cụ hỗ trợ và bật kiểm tra trước commit trong [README mẫu](../scaffold/base/README.md#agent-harness-kit).
+| Bước | Skill | Kết quả | Bạn trả lời |
+| --- | --- | --- | --- |
+| 1 | `/brainstorm` | Câu hỏi, sau đó là các hướng làm kèm đề xuất; chưa sửa file nào | Chọn hướng |
+| 2 | `/write-spec` | Spec trong `docs/specs/`, có bảng thay đổi theo từng lớp | Duyệt spec |
+| 3 | `/write-plan` | Plan trong `docs/plans/`, mỗi task có file cần sửa, file mẫu và cách kiểm tra | Duyệt plan |
+| 4 | `/implement-plan` | Mã và test, commit theo từng task trên nhánh riêng | |
+
+Thay đổi nhỏ và rõ ràng được làm ngay, không cần spec hay plan. Nói "làm luôn" để bỏ qua các lần duyệt: test vẫn chạy, và Claude không commit nếu bạn không yêu cầu.
+
+Cách bật kiểm tra trước commit và cách cập nhật project tạo bằng phiên bản cũ nằm trong [README mẫu](../scaffold/base/README.md#agent-harness-kit).
 
 ## Xử lý lỗi thường gặp
 
