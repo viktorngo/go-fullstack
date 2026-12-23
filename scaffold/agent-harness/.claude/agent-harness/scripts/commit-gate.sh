@@ -17,6 +17,8 @@ if [ -f .claude/go-harness/scripts/commit-gate.sh ]; then
   approval_marker=GO_HARNESS_REVIEW
 fi
 
+kit_line='# Agent Harness Kit pre-commit hook and staged-review workflow.'
+
 hook_path() {
   if git config --get core.hooksPath >/dev/null; then
     fail 'core.hooksPath is configured; integrate commit-gate.sh guard into the existing pre-commit hook.'
@@ -32,12 +34,22 @@ if [ "$mode" = install ]; then
     exit 0
   fi
   mkdir -p "$(dirname "$hook")"
-  [ ! -e "$hook" ] && [ ! -L "$hook" ] || fail "Existing hook left intact: $hook"
+  installed=
+  if [ -e "$hook" ] || [ -L "$hook" ]; then
+    # Only an earlier copy of this script may be replaced.
+    [ ! -L "$hook" ] && [ -f "$hook" ] && grep -Fxq "$kit_line" "$hook" || fail "Existing hook left intact: $hook"
+    installed=yes
+  fi
   # Publish a complete executable without ever replacing a concurrent install.
   staged_hook=$(mktemp "$(dirname "$hook")/.agent-harness.XXXXXXXX")
   trap 'rm -f "$staged_hook"' EXIT
   cat "$script" > "$staged_hook"
   chmod +x "$staged_hook"
+  if [ -n "$installed" ]; then
+    mv -f "$staged_hook" "$hook"
+    printf 'Updated Agent Harness pre-commit in %s\n' "$hook"
+    exit 0
+  fi
   ln "$staged_hook" "$hook" || fail "Could not install $hook"
   printf 'Installed Agent Harness pre-commit in %s\n' "$hook"
   exit 0
@@ -53,10 +65,10 @@ snapshot() {
   fi
 }
 
-go_paths() {
-  # Disabling rename detection preserves the old path of a moved Go file.
+gated_paths() {
+  # Disabling rename detection preserves the old path of a moved file.
   git diff --name-only "$@" --no-renames "$base" "$tree" -- \
-    ':(glob)**/*.go' ':(glob)**/go.mod' ':(glob)**/go.sum'
+    ':(glob)**/*.go' ':(glob)**/go.mod' ':(glob)**/go.sum' ':(glob)**/*.proto'
 }
 
 active_token() {
@@ -92,14 +104,17 @@ check_modules() {
     printf 'Checking .%s\n' "${module#"$checkout"}"
     go test -count=1 ./...
     go vet ./...
+    if [ -f Makefile ] && grep -Eq '^lint-arch[[:space:]]*:([^=]|$)' Makefile; then
+      make lint-arch || fail "make lint-arch failed in .${module#"$checkout"}; the first run downloads the tool and needs network access."
+    fi
   done
 }
 
 if [ "$mode" = guard ]; then
   snapshot
-  changes=$(go_paths)
+  changes=$(gated_paths)
   [ -n "$changes" ] || exit 0
-  active_review || fail 'Stage the final Go diff and run commit-gate.sh prepare before requesting review.'
+  active_review || fail 'Stage the final Go or proto diff and run commit-gate.sh prepare before requesting review.'
   [ -s "$review/reviewer" ] || fail 'Wait for project-reviewer to complete and approve this staged diff.'
   [ -f "$review/checked" ] || fail 'Run commit-gate.sh check after review approval before committing.'
   exit 0
@@ -115,13 +130,13 @@ case "$mode" in
     snapshot
     old_token=
     if active_token; then old_token=$token; fi
-    [ -n "$(go_paths)" ] || fail 'Stage Go source or Go module changes before preparing review.'
+    [ -n "$(gated_paths)" ] || fail 'Stage Go source, Go module or proto changes before preparing review.'
     mkdir -p "$state"
     review=$(mktemp -d "$state/review.XXXXXXXX")
     token=${review##*/}
     printf '%s %s\n' "$head" "$tree" > "$review/snapshot"
     if [ "$#" -gt 0 ]; then printf '%s\0' "$@" > "$review/project-check"; fi
-    go_paths -z > "$review/go-paths"
+    gated_paths -z > "$review/go-paths"
     git diff --binary --full-index --no-ext-diff --no-textconv --no-renames "$base" "$tree" > "$review/patch"
     printf '%s\n' "$token" > "$review/current"
     mv -f "$review/current" "$state/current"
@@ -133,18 +148,36 @@ case "$mode" in
   record-handback|record-review)
     [ "$#" -eq 1 ] && [[ "$1" =~ ^[[:alnum:]_-]+$ ]] || fail 'Missing or invalid reviewer ID.'
     snapshot
-    active_review || exit 0
     # Look only at the final line, so an example or a quoted pass cannot
     # approve a report that actually ends with findings or is incomplete.
-    line=$(awk 'NF { line=$0 } END { print line }')
+    # Markdown code or bold marks around the whole line do not change it.
+    line=$(awk '{ gsub(/^[[:space:]`*]+|[[:space:]`*]+$/, "") } length { line=$0 } END { print line }')
+    if ! active_review; then
+      case "$line" in
+        "$approval_marker "*' PASS')
+          printf 'Review approval not recorded: the staged snapshot changed. Prepare it and request a fresh review.\n' >&2 ;;
+      esac
+      exit 0
+    fi
     expected="$approval_marker $token PASS"
     handback="$review/handback-$1"
     if [ "$mode" = record-handback ]; then
       printf '%s\n' "$line" > "$handback"
     else
-      if [ -f "$handback" ]; then read -r line < "$handback"; fi
-      [ "$line" = "$expected" ] || exit 0
-      printf '%s\n' "$1" > "$review/reviewer"
+      # A handback belongs to one stop, so a resumed reviewer is judged anew.
+      if [ -f "$handback" ]; then line=$(cat "$handback"); rm -f "$handback"; fi
+      if [ "$line" = "$expected" ]; then
+        printf '%s\n' "$1" > "$review/reviewer"
+        exit 0
+      fi
+      if [[ "$line" =~ ^"$approval_marker "review\.[[:alnum:]]+" PASS"$ ]]; then
+        printf 'Review approval not recorded: it names another snapshot.\n' >&2
+        exit 0
+      fi
+      revoked=
+      if [ -e "$review/reviewer" ]; then revoked=' The earlier approval of this snapshot was withdrawn.'; fi
+      rm -f "$review/reviewer" "$review/checked"
+      printf 'Review approval not recorded: the report does not end with "%s".%s\n' "$expected" "$revoked" >&2
     fi
     ;;
   check)
