@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -115,6 +116,11 @@ class RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CLAUDE.md"):
             workflow.require_instructions("UNKNOWN")
 
+    def test_the_session_uses_the_cli_of_this_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = workflow.session_env(Path(tmp))
+            self.assertEqual(Path(shutil.which("go-fullstack", path=env["PATH"])), Path(tmp) / "bin/go-fullstack")
+
     def test_command_limits_permissions_and_resumes(self):
         first = workflow.claude_command("hello", None, "haiku")
         self.assertNotIn("--resume", first)
@@ -126,6 +132,8 @@ class RunTest(unittest.TestCase):
         allowed = first[first.index("--allowedTools") + 1].split(",")
         for check in ("go version", "buf", "which", "command -v"):  # the toolchain checks before a first task
             self.assertIn(f"Bash({check}:*)", allowed)
+        for command in ("go-fullstack add", "atlas", "go run", "docker compose config"):  # what a plan runs
+            self.assertIn(f"Bash({command}:*)", allowed)
         resumed = workflow.claude_command("yes", "abc", None)
         self.assertEqual(resumed[resumed.index("--resume") + 1], "abc")
         self.assertNotIn("--model", resumed)

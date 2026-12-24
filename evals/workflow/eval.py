@@ -11,7 +11,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from workspace import commit, git, seed_project
+from workspace import ROOT, commit, git, seed_project
 
 MODULE = "example.com/notes"
 SPECS, PLANS = "docs/specs/", "docs/plans/"
@@ -42,7 +42,8 @@ ALLOWED_TOOLS = ",".join([
     "Read", "Glob", "Grep", "LSP", "Edit", "Write", "Skill", "Agent",
     *(f"Bash({command}:*)" for command in (
         "go test", "go vet", "go build", "go generate", "go mod", "go get", "go list", "go doc", "gofmt", "make",
-        "go version", "go env", "go tool", "buf", "which", "command -v",
+        "go version", "go env", "go tool", "go run", "go-fullstack add", "buf", "atlas", "docker compose config",
+        "which", "command -v",
         "git status", "git diff", "git log", "git show", "git add", "git commit", "git switch", "git checkout",
         "git branch", "git rev-parse", "git restore", "git ls-files",
         "bash .claude/agent-harness/scripts/commit-gate.sh",
@@ -171,6 +172,15 @@ def claude_command(prompt, session, model, plugin=None):
     return command
 
 
+def session_env(directory):
+    """Build the CLI from this repository, so that "go-fullstack add" writes the files under test."""
+    tools = directory / "bin"
+    env = {**os.environ, "GOWORK": "off"}
+    subprocess.run(("go", "build", "-o", str(tools / "go-fullstack"), "."), cwd=ROOT, env=env,
+                   check=True, capture_output=True, timeout=300)
+    return {**env, "PATH": f"{tools}{os.pathsep}{env['PATH']}"}
+
+
 PROBE = ("Without using any tool, answer from the project instructions already in your context: which command "
          "refreshes Wire and go.mod? Answer UNKNOWN when they do not say.")
 
@@ -185,6 +195,7 @@ class Run:
     def __init__(self, directory, case, model, commit_gate=False, plugin=None):
         self.directory, self.case, self.model, self.plugin = directory, case, model, plugin
         self.project = seed_project(directory, module=MODULE, components="rest,agent-harness", example=None)
+        self.env = session_env(directory)
         # The commits the harness makes must not depend on the user's Git setup.
         for name, value in (("user.name", "Agent Harness Eval"), ("user.email", "eval@example.invalid"),
                             ("commit.gpgsign", "false")):
@@ -196,7 +207,7 @@ class Run:
                            cwd=self.project, check=True, capture_output=True, timeout=60)
         self.files = snapshot(self.project)
         self.session, self.turns = None, []
-        probe = subprocess.run(claude_command(PROBE, None, model), cwd=self.project, stdin=subprocess.DEVNULL,
+        probe = subprocess.run(claude_command(PROBE, None, model), cwd=self.project, env=self.env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=600)
         if probe.returncode:
             raise ValueError(f"claude exited {probe.returncode}: {probe.stderr[-2000:]}")
@@ -205,7 +216,7 @@ class Run:
     def ask(self, prompt, stage=None):
         """Run one turn. Without a stage, it is a brainstorm turn until a spec appears."""
         number = len(self.turns) + 1
-        result = subprocess.run(claude_command(prompt, self.session, self.model, self.plugin), cwd=self.project,
+        result = subprocess.run(claude_command(prompt, self.session, self.model, self.plugin), cwd=self.project, env=self.env,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7200)
         (self.directory / f"turn-{number}.json").write_text(result.stdout, encoding="utf-8")
         (self.directory / f"turn-{number}.stderr").write_text(result.stderr, encoding="utf-8")
