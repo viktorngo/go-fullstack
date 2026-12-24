@@ -115,7 +115,7 @@ if [ "$mode" = guard ]; then
   changes=$(gated_paths)
   [ -n "$changes" ] || exit 0
   active_review || fail 'Stage the final Go or proto diff and run commit-gate.sh prepare before requesting review.'
-  [ -s "$review/reviewer" ] || fail 'Wait for project-reviewer to complete and approve this staged diff.'
+  [ -s "$review/reviewer" ] || fail 'Wait for project-reviewer to complete and approve this staged diff. If it already did, the hooks are not running: start Claude Code from the project root, trust the folder and request the review again.'
   [ -f "$review/checked" ] || fail 'Run commit-gate.sh check after review approval before committing.'
   exit 0
 fi
@@ -184,7 +184,7 @@ case "$mode" in
     [ "$#" -eq 0 ] || fail 'usage: commit-gate.sh check'
     snapshot
     active_review || fail 'The staged snapshot changed. Prepare it and obtain a fresh review.'
-    [ -s "$review/reviewer" ] || fail 'Wait for project-reviewer to complete and approve this staged diff.'
+    [ -s "$review/reviewer" ] || fail 'Wait for project-reviewer to complete and approve this staged diff. If it already did, the hooks are not running: start Claude Code from the project root, trust the folder and request the review again.'
     checked_review=$review
     rm -f "$checked_review/checked"
     temp=$(mktemp -d "${TMPDIR:-/tmp}/agent-harness-check.XXXXXXXX")

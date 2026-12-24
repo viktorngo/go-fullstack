@@ -251,6 +251,8 @@ func harnessHooks(t *testing.T, dir string) []harnessHook {
 	return hooks
 }
 
+// TestHarnessHooksRun covers a session that started at the project root and moved
+// into a subdirectory. Claude Code loads no hooks when it starts in one.
 func TestHarnessHooksRun(t *testing.T) {
 	dir := writeHarness(t)
 	workDir := filepath.Join(dir, "internal", "biz")
@@ -354,6 +356,10 @@ func TestHarnessClaudeMD(t *testing.T) {
 	created, err := os.ReadFile(filepath.Join(writeHarness(t), "CLAUDE.md"))
 	if err != nil || !strings.Contains(string(created), "\n"+harnessImport+"\n") {
 		t.Fatalf("CLAUDE.md = %q, %v", created, err)
+	}
+	// The import and the hooks load only when Claude starts from the project root.
+	if !strings.Contains(string(created), "read that file now") || !strings.Contains(string(created), "from the project root") {
+		t.Errorf("CLAUDE.md does not cover a session started in a subdirectory: %q", created)
 	}
 
 	const notice = "CLAUDE.md was kept. Add this line to it: " + harnessImport + "\n"
@@ -535,6 +541,14 @@ func TestHarnessWorkflowSkills(t *testing.T) {
 		}
 	}
 
+	// The architecture lint and the Order consumer allow this import.
+	if rules := read(".claude/agent-harness/instructions/project.md"); !strings.Contains(rules, "| `service` | nothing | DTO ↔ DO | `api`, `biz`, `internal/transport`") {
+		t.Error("project.md does not let service import internal/transport")
+	}
+	if text := read(".claude/skills/implement-plan/SKILL.md"); !strings.Contains(text, "Final check") {
+		t.Error("implement-plan does not say when to tick the plan's Final check")
+	}
+
 	spec := read(".claude/skills/write-spec/spec-template.md")
 	for _, row := range []string{"| `api/` |", "| `internal/biz` |", "| `internal/data` |", "| `internal/service` |", "| `internal/server`, `cmd/server/components` |", "| `web/` |"} {
 		if !strings.Contains(spec, "\n"+row) {
@@ -544,6 +558,21 @@ func TestHarnessWorkflowSkills(t *testing.T) {
 	for name, text := range map[string]string{"spec": spec, "plan": read(".claude/skills/write-plan/plan-template.md")} {
 		if !strings.Contains(text, "\nStatus: Draft\n") {
 			t.Errorf("%s template does not start as a draft", name)
+		}
+	}
+}
+
+// TestUpgradeGuideNamesEveryRecordedKit covers the manifests of older versions,
+// where any of these names makes "add agent-harness" report the kit as installed.
+func TestUpgradeGuideNamesEveryRecordedKit(t *testing.T) {
+	for _, example := range []string{exampleNone, exampleOrder} {
+		readme := string(renderFor(t, []string{"rest"}, example)["README.md"])
+		_, step, _ := strings.Cut(readme, "\n3. Remove ")
+		step, _, _ = strings.Cut(step, "\n4. ")
+		for _, component := range []string{"`agent-harness`", "`agent-harness-claude-code`", "`agent-harness-codex`"} {
+			if !strings.Contains(step, component) {
+				t.Errorf("example %q: step 3 does not name %s", example, component)
+			}
 		}
 	}
 }

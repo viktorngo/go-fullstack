@@ -129,6 +129,7 @@ func TestGateApprovalFlow(t *testing.T) {
 	}
 	line := r.change("a.go", gateChange)
 	r.wantGate(false, "project-reviewer", "guard")
+	r.wantGate(false, "start Claude Code from the project root", "guard")
 	r.wantGate(false, "project-reviewer", "check")
 	if message := r.review("No findings.\n\n" + line); message != "" {
 		t.Fatalf("approval reported %q", message)

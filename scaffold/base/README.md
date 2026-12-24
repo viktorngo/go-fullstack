@@ -326,8 +326,8 @@ move them, so replace the kit by hand:
 2. Move your own edits out of `.claude/agent-harness`, then delete that folder.
    If the Codex component was installed, delete the kit's files in `.agents`
    and `.codex` too, and keep anything you added there.
-3. Remove `agent-harness-claude-code` and `agent-harness-codex` from
-   `components` in `.boilerplate.json`.
+3. Remove `agent-harness`, `agent-harness-claude-code` and
+   `agent-harness-codex` from `components` in `.boilerplate.json`.
 4. Run `go-fullstack add agent-harness`. It adds its hooks to an existing
    `.claude/settings.json` and keeps an existing `CLAUDE.md`, printing the one
    line you then add to that file.

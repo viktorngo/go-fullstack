@@ -27,7 +27,7 @@ Data flows client → DTO → `service` → DO → `biz` → DO → `data` → P
 
 | Layer | Owns | Converts | May import | Never imports |
 | --- | --- | --- | --- | --- |
-| `service` | nothing | DTO ↔ DO | `api`, `biz` | `data` |
+| `service` | nothing | DTO ↔ DO | `api`, `biz`, `internal/transport` | `data` |
 | `biz` | DO, repo interface | nothing | `api` error reasons only | `service`, `data`, storage clients |
 | `data` | PO | DO ↔ PO | `biz` | `service`, DTOs |
 

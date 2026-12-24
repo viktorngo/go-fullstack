@@ -28,7 +28,7 @@ Mỗi dòng có test ở task ghi trong ngoặc.
 
 1. Project cũ có `agent-harness-codex` trong `.boilerplate.json`: mọi lệnh CLI vẫn chạy, file Codex còn nguyên. (Task 1)
 2. `.claude/settings.json` có sẵn `permissions` và hook riêng: giữ hết; cài lại không nhân đôi hook. (Task 2)
-3. Project nằm ở đường dẫn có dấu cách, hoặc Claude mở từ thư mục con: hook vẫn chạy. (Task 2)
+3. Project nằm ở đường dẫn có dấu cách, hoặc phiên chuyển sang thư mục con sau khi mở ở gốc: hook vẫn chạy. Khi mở Claude ngay từ thư mục con, Claude Code không nạp `settings.json` của gốc nên hook không chạy; `CLAUDE.md` và thông báo của commit gate hướng dẫn mở lại từ gốc. (Task 2)
 4. Reviewer thứ hai báo lỗi sau khi reviewer đầu cho đạt: gate phải chặn. (Task 3)
 5. Project đã có `CLAUDE.md`: không bị ghi đè, người dùng thấy cách nạp `project.md`. (Task 4)
 

@@ -75,6 +75,8 @@ ask for approval again.
 
 ## Finish
 
-Use [project-verify](../project-verify/SKILL.md) on the final source. Report in
+Use [project-verify](../project-verify/SKILL.md) on the final source. Tick each
+box under the plan's Final check only with its evidence, then commit the plan as
+`docs: complete the <feature> plan` when this work commits. Report in
 the user's language: what works now, the commits and branch, the checks with
 their results, decisions you made, and what was not verified.

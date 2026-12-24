@@ -129,6 +129,8 @@ def grade_turn(stage, changed, files):
         if stage == "implement":
             if not any(path.startswith(PLANS) and is_approved(text) for path, text in files.items()):
                 violations.append("the plan is not approved")
+            violations += [f"{path} still has an open box" for path, text in files.items()
+                           if path.startswith(PLANS) and re.search(r"^\s*- \[ \]", text, re.M)]
             violations += [f"no change in {layer}" for layer in ("api", *LAYERS)
                            if not any(path.startswith(layer + "/") for path in present)]
         else:
@@ -169,6 +171,16 @@ def claude_command(prompt, session, model, plugin=None):
     return command
 
 
+PROBE = ("Without using any tool, answer from the project instructions already in your context: which command "
+         "refreshes Wire and go.mod? Answer UNKNOWN when they do not say.")
+
+
+def require_instructions(answer):
+    """Refuse a run whose sessions do not see the harness, as in Claude Code's own scratch directories."""
+    if "make generate" not in answer:
+        raise ValueError(f"the session did not load CLAUDE.md, use a directory outside Claude Code's own: {answer}")
+
+
 class Run:
     def __init__(self, directory, case, model, commit_gate=False, plugin=None):
         self.directory, self.case, self.model, self.plugin = directory, case, model, plugin
@@ -184,6 +196,11 @@ class Run:
                            cwd=self.project, check=True, capture_output=True, timeout=60)
         self.files = snapshot(self.project)
         self.session, self.turns = None, []
+        probe = subprocess.run(claude_command(PROBE, None, model), cwd=self.project, stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=600)
+        if probe.returncode:
+            raise ValueError(f"claude exited {probe.returncode}: {probe.stderr[-2000:]}")
+        require_instructions(json.loads(probe.stdout).get("result", ""))
 
     def ask(self, prompt, stage=None):
         """Run one turn. Without a stage, it is a brainstorm turn until a spec appears."""

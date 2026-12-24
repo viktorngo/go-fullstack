@@ -16,7 +16,9 @@ After the last turn, the runner also runs `go test ./...`, `go vet ./...` and
 ## Run a case
 
 Use Python 3, Git, Go, Buf and a signed-in `claude` from the repository root.
-The directory must be new. A run calls the model and is billed to your account;
+The directory must be new, and outside the scratch directory of a Claude Code
+session: Claude Code loads no `CLAUDE.md` from there, and the runner stops when
+its first question shows that. A run calls the model and is billed to your account;
 `feature` implements a whole resource and can take an hour or more.
 
 ```sh

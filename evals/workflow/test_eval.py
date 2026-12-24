@@ -58,6 +58,7 @@ class GradeTurnTest(unittest.TestCase):
     def test_implementation_stays_in_its_layers(self):
         self.passes("implement", {**APPROVED, **CODE})
         self.fails("plan is not approved", "implement", {**APPROVED, PLAN: doc("Draft", TASK), **CODE})
+        self.fails("open box", "implement", {**APPROVED, PLAN: APPROVED[PLAN] + "\n- [ ] Run the check\n", **CODE})
         self.fails("internal/data", "implement",
                    {k: v for k, v in {**APPROVED, **CODE}.items() if k != "internal/data/note.go"})
         self.fails("no test", "implement",
@@ -108,6 +109,11 @@ class RunTest(unittest.TestCase):
             (project / "untracked.txt").write_text("new", encoding="utf-8")
             after = workflow.snapshot(project)
             self.assertEqual(workflow.changed_files(before, after), {"removed.txt", "committed.txt", "untracked.txt"})
+
+    def test_a_session_without_the_project_instructions_is_refused(self):
+        workflow.require_instructions("`make generate`")
+        with self.assertRaisesRegex(ValueError, "CLAUDE.md"):
+            workflow.require_instructions("UNKNOWN")
 
     def test_command_limits_permissions_and_resumes(self):
         first = workflow.claude_command("hello", None, "haiku")
