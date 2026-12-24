@@ -121,6 +121,42 @@ class RunTest(unittest.TestCase):
             env = workflow.session_env(Path(tmp))
             self.assertEqual(Path(shutil.which("go-fullstack", path=env["PATH"])), Path(tmp) / "bin/go-fullstack")
 
+    def play_feature(self, statuses):
+        """Play the feature case against scripted (spec, plan) statuses of each turn after the plan."""
+        session = workflow.Run.__new__(workflow.Run)
+        session.case, session.files, asked = "feature", {"start": ""}, []
+        script = iter(statuses)
+
+        def ask(prompt, stage=None, before=None):
+            asked.append((prompt, stage, before))
+            if stage in ("implement", "revise") or before is not None:
+                spec, plan = next(script)
+                session.files = {workflow.SPECS + "a.md": f"Status: {spec}\n", workflow.PLANS + "a.md": f"Status: {plan}\n"}
+            return stage or "spec"
+
+        session.ask = ask
+        session.play()
+        return asked[3:]
+
+    def test_a_document_revised_during_implementation_is_approved_again(self):
+        ok = "Approved 2026-01-02"
+        asked = self.play_feature([("Draft", ok), (ok, "Draft"), (ok, ok)])
+        self.assertEqual([prompt for prompt, _, _ in asked],
+                         ["Tôi duyệt plan này.", "Tôi duyệt spec này.", "Tôi duyệt plan này."])
+        for _, stage, before in asked:
+            self.assertEqual((stage, before), ("implement", {"start": ""}))  # graded as one implementation
+
+    def test_revisions_end(self):
+        asked = self.play_feature([("Draft", "Draft")] * 20)
+        self.assertEqual(len(asked), 1 + workflow.MAX_REVISIONS)
+
+    def test_a_revision_is_not_graded_as_the_finished_feature(self):
+        draft = {workflow.SPECS + "a.md": "Status: Draft\n", workflow.PLANS + "a.md": "Status: Approved 2026-01-02\n- [ ] x\n"}
+        self.assertEqual(workflow.revised_document(draft), workflow.SPECS + "a.md")
+        self.assertEqual(workflow.grade_turn("revise", set(draft), draft), [])
+        code = {**draft, "internal/biz/a.go": 'package biz\n\nimport "example.com/notes/internal/data"\n'}
+        self.assertEqual(len(workflow.grade_turn("revise", set(code), code)), 1)
+
     def test_command_limits_permissions_and_resumes(self):
         first = workflow.claude_command("hello", None, "haiku")
         self.assertNotIn("--resume", first)

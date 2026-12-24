@@ -6,7 +6,7 @@ project is the empty skeleton with `rest` and the harness.
 
 | Case | Conversation | What the grader checks |
 | --- | --- | --- |
-| `feature` | Ask for a notes API, accept the advice until a spec appears, approve the spec, approve the plan. | Nothing changes before an approach is chosen. The spec waits as `Draft` and maps the layers. The plan waits as `Draft`, names layers, example files and checks, and follows an approved spec. The code lands in `api`, `biz`, `data` and `service` without forbidden imports, with tests, committed on its own branch. |
+| `feature` | Ask for a notes API, accept the advice until a spec appears, approve the spec, approve the plan. Approve again when the implementation has to change either. | Nothing changes before an approach is chosen. The spec waits as `Draft` and maps the layers. The plan waits as `Draft`, names layers, example files and checks, and follows an approved spec. The code lands in `api`, `biz`, `data` and `service` without forbidden imports, with tests, committed on its own branch. |
 | `small` | Ask for a smaller HTTP body limit. | The change is made at once, without a spec or a plan. |
 | `just-do-it` | Ask for an echo RPC and say not to ask. | Code and tests are written in one turn. No document claims an approval, and nothing is committed. |
 

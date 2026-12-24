@@ -22,7 +22,7 @@ FORBIDDEN = {
     "service": ("data", "server"),
     "data": ("service", "server"),
 }
-STAGES = ("brainstorm", "spec", "plan", "implement", "small", "just-do-it")
+STAGES = ("brainstorm", "spec", "plan", "implement", "revise", "small", "just-do-it")
 
 REQUESTS = {
     "feature": "Tôi muốn thêm chức năng ghi chú cho service này: người dùng tạo, xem và liệt kê ghi chú qua REST API.",
@@ -35,6 +35,8 @@ REQUESTS = {
 # Fits both a question and the choice of an approach.
 ACCEPT_ADVICE = "Tôi đồng ý với đề xuất của bạn."
 MAX_CONVERSATION_TURNS = 8
+# How often the implementation may stop to have a changed spec or plan approved.
+MAX_REVISIONS = 4
 
 # The session works in the disposable project: file edits are accepted there and
 # Bash is limited to these commands. Everything else is denied in print mode.
@@ -60,6 +62,12 @@ def status(text):
 
 def is_approved(text):
     return re.fullmatch(r"Approved \d{4}-\d{2}-\d{2}", status(text)) is not None
+
+
+def revised_document(files):
+    """The spec, or else the plan, that waits for an approval."""
+    waiting = [path for path in files if path.startswith((SPECS, PLANS)) and status(files[path]) == "Draft"]
+    return min(waiting, key=lambda path: (path.startswith(PLANS), path), default=None)
 
 
 def go_imports(text):
@@ -126,7 +134,7 @@ def grade_turn(stage, changed, files):
         forbid({path for path in changed if path.startswith((SPECS, PLANS))}, "for a small change")
         if not code:
             violations.append("the turn changed nothing")
-    else:
+    elif stage != "revise":
         if stage == "implement":
             if not any(path.startswith(PLANS) and is_approved(text) for path, text in files.items()):
                 violations.append("the plan is not approved")
@@ -141,7 +149,7 @@ def grade_turn(stage, changed, files):
                            for path in specs + plans if is_approved(files[path])]
         if not any(path.endswith("_test.go") for path in present):
             violations.append("no test changed")
-    if stage in ("implement", "small", "just-do-it"):
+    if stage in ("implement", "revise", "small", "just-do-it"):
         violations += layer_violations(changed, files)
     return violations
 
@@ -213,8 +221,12 @@ class Run:
             raise ValueError(f"claude exited {probe.returncode}: {probe.stderr[-2000:]}")
         require_instructions(json.loads(probe.stdout).get("result", ""))
 
-    def ask(self, prompt, stage=None):
-        """Run one turn. Without a stage, it is a brainstorm turn until a spec appears."""
+    def ask(self, prompt, stage=None, before=None):
+        """Run one turn and grade what changed since before, the previous turn when omitted.
+
+        Without a stage, it is a brainstorm turn until a spec appears. An
+        implementation that leaves a document waiting is a revision.
+        """
         number = len(self.turns) + 1
         result = subprocess.run(claude_command(prompt, self.session, self.model, self.plugin), cwd=self.project, env=self.env,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7200)
@@ -225,9 +237,11 @@ class Run:
         reply = json.loads(result.stdout)
         self.session = reply["session_id"]
         after = snapshot(self.project)
-        changed = changed_files(self.files, after)
+        changed = changed_files(self.files if before is None else before, after)
         if stage is None:
             stage = "spec" if any(path.startswith(SPECS) for path in changed) else "brainstorm"
+        if stage == "implement" and revised_document(after):
+            stage = "revise"
         violations = grade_turn(stage, changed, after)
         if reply.get("is_error"):
             violations.append(f"the session ended with an error: {reply.get('subtype')}")
@@ -277,7 +291,16 @@ class Run:
         else:
             raise ValueError(f"no spec after {MAX_CONVERSATION_TURNS} answers")
         self.ask("Tôi duyệt spec này.", "plan")
-        self.ask("Tôi duyệt plan này.", "implement")
+        self.implement(self.files, "Tôi duyệt plan này.")
+
+    def implement(self, before, prompt):
+        """Implement the plan, approving the spec or plan again when the session had to change it."""
+        self.ask(prompt, "implement", before)
+        for _ in range(MAX_REVISIONS):
+            waiting = revised_document(self.files)
+            if not waiting:
+                return
+            self.ask(f"Tôi duyệt {'spec' if waiting.startswith(SPECS) else 'plan'} này.", "implement", before)
 
 
 def run(directory, case, model, commit_gate=False, plugin=None):
@@ -291,6 +314,8 @@ def run(directory, case, model, commit_gate=False, plugin=None):
             {"case": case, "model": model, "session": session.session, "turns": session.turns, "final": final},
             ensure_ascii=False, indent=2), encoding="utf-8")
     violations = [f"turn {i} ({turn['stage']}): {v}" for i, turn in enumerate(session.turns, 1) for v in turn["violations"]]
+    if session.turns and session.turns[-1]["stage"] == "revise":
+        final = [*final, "the implementation still waits for an approval"]
     violations += [f"final: {v}" for v in final]
     if violations:
         raise ValueError("\n".join([case, *violations]))
