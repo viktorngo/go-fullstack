@@ -19,7 +19,10 @@ Use Python 3, Git, Go, Buf and a signed-in `claude` from the repository root.
 The directory must be new, and outside the scratch directory of a Claude Code
 session: Claude Code loads no `CLAUDE.md` from there, and the runner stops when
 its first question shows that. A run calls the model and is billed to your account;
-`feature` implements a whole resource and can take an hour or more.
+`feature` implements a whole resource and can take an hour or more. Its plan may
+also ask for a first Atlas migration or a server smoke run. Without `atlas` and
+Docker, or when a command is denied, the session leaves that box open and the
+case fails.
 
 ```sh
 eval_run="$(mktemp -d)/workflow"
@@ -37,6 +40,7 @@ the session writes, so use a machine where that is acceptable.
 
 The run directory keeps `project/`, each turn as `turn-N.json` and
 `turn-N.diff`, and `result.json` with the replies, violations and denied tools.
+`cost_usd` counts the whole session up to that turn, so do not add the turns up.
 Read the replies as well: the grader sees which files changed, not whether the
 questions and approaches made sense.
 
