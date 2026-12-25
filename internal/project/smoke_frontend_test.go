@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -32,6 +33,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 
 	compose := smokeComposeProject(t, project, composeFile,
 		"ORDER_HTTP_PORT=0",
+		"ORDER_TEMPORAL_UI_PORT=0",
 		"ORDER_FRONTEND_"+strings.ToUpper(framework)+"_PORT=0",
 	)
 	var config struct {
@@ -106,24 +108,45 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	t.Logf("%s served its SPA and placed and read order %s through internal REST", frontend, order.ID)
 }
 
-// testSmokeSkeletonFrontend serves the default intro page through Compose. The
-// default project has no Order API, so the bundle must not call one.
-func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
+// testSmokeSkeletonStack takes the default project through its first API: it adds
+// a proto, a service, a topic and an SPA that imports the generated SDK, then
+// builds every image and runs every mode through Compose. "go test ./..." in the
+// project passes even when an image does not build or a mode cannot start.
+func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
 	t.Helper()
 	temp := t.TempDir()
 	project := filepath.Join(temp, "skeleton")
 	const frontend = "frontend-react"
-	components := []string{"rest", frontend}
+	components := []string{"rest", "grpc", "consumer", "worker", "cronjob", frontend}
 	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
 	checkSmokeComponents(t, project, components)
-	compose := smokeComposeProject(t, project, composeFile, "SKELETON_HTTP_PORT=0", "SKELETON_FRONTEND_REACT_PORT=0")
+	addSmokeGreeter(t, ctx, project)
+	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_REACT_PORT=0")
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 	defer cancel()
-	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100")
+	// The cronjob ends by itself, which "up --wait" reports as a failure.
+	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100", "rest", "grpc", "consumer", "worker", frontend)
 	services := strings.Fields(runSmokeCompose(t, ctx, compose, "ps", "--all", "--services"))
 	slices.Sort(services)
-	if want := []string{frontend, "mysql", "rest"}; !slices.Equal(services, want) {
+	if want := []string{"consumer", frontend, "grpc", "kafka", "kafka-topics", "migrate", "mysql", "rest", "temporal", "worker"}; !slices.Equal(services, want) {
 		t.Fatalf("started services %v, want %v", services, want)
+	}
+	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "cronjob")
+	for {
+		state := runSmokeCompose(t, upCtx, compose, "ps", "--all", "--format", "{{.State}} {{.ExitCode}}", "cronjob")
+		if state == "exited 0" {
+			break
+		}
+		if strings.HasPrefix(state, "exited") {
+			t.Fatalf("cronjob %s, want exit code 0", state)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	topics := runSmokeCompose(t, ctx, compose, "logs", "--no-log-prefix", "kafka-topics")
+	for _, topic := range []string{"greeting.events", "greeting.events.dlq"} {
+		if !slices.Contains(strings.Split(topics, "\n"), "topic created: "+topic) {
+			t.Fatalf("kafka-topics did not create %s:\n%s", topic, topics)
+		}
 	}
 	address := runSmokeCompose(t, ctx, compose, "port", frontend, "3000")
 	_, page := getSmokeFrontend(t, ctx, address, "/", "text/html")
@@ -135,7 +158,104 @@ func testSmokeSkeletonFrontend(t *testing.T, ctx context.Context, cli string) {
 	if !bytes.Contains(javascript, []byte("generated with go-fullstack")) || bytes.Contains(javascript, []byte("/v1/orders")) {
 		t.Fatalf("frontend bundle %s is not the example-free intro page", bundle[1])
 	}
-	t.Logf("%s served the default intro page", frontend)
+	if !bytes.Contains(javascript, []byte("/v1/hello")) {
+		t.Fatalf("frontend bundle %s has no call of the generated SDK", bundle[1])
+	}
+	_, body := getSmokeFrontend(t, ctx, address, "/v1/hello?name=smoke", smokeProtoJSON)
+	var reply struct {
+		Message string `json:"message"`
+	}
+	smokeOK(t, json.Unmarshal(body, &reply), "decode SayHello response")
+	if reply.Message != "Hello smoke" {
+		t.Fatalf("SayHello through the frontend proxy returned %q", reply.Message)
+	}
+	t.Logf("%s served the intro page and called the first API through internal REST", frontend)
+}
+
+// addSmokeGreeter adds a first API to a skeleton project the way its README
+// describes, and declares a topic in compose.override.yaml.
+func addSmokeGreeter(t *testing.T, ctx context.Context, project string) {
+	t.Helper()
+	readme, err := os.ReadFile(filepath.Join(project, "README.md"))
+	smokeOK(t, err, "read generated README")
+	files := map[string]string{
+		"api/greeter/v1/greeter.proto": `syntax = "proto3";
+
+package greeter.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "example.com/boilerplate-smoke/skeleton/api/greeter/v1;v1";
+
+service GreeterService {
+  rpc SayHello(SayHelloRequest) returns (SayHelloReply) {
+    option (google.api.http) = {get: "/v1/hello"};
+  }
+}
+
+message SayHelloRequest {
+  string name = 1;
+}
+
+message SayHelloReply {
+  string message = 1;
+}
+`,
+		"internal/service/greeter.go": `package service
+
+import (
+	"context"
+
+	v1 "example.com/boilerplate-smoke/skeleton/api/greeter/v1"
+)
+
+type GreeterService struct {
+	v1.UnimplementedGreeterServiceServer
+}
+
+func (GreeterService) SayHello(_ context.Context, req *v1.SayHelloRequest) (*v1.SayHelloReply, error) {
+	return &v1.SayHelloReply{Message: "Hello " + req.GetName()}, nil
+}
+`,
+		"compose.override.yaml": `services:
+  kafka-topics:
+    environment:
+      KAFKA_TOPICS: greeting.events greeting.events.dlq
+`,
+	}
+	for _, name := range []string{"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.go"} {
+		files[name] = fencedAfter(t, string(readme), name)
+	}
+	for name, content := range files {
+		path := filepath.Join(project, filepath.FromSlash(name))
+		smokeOK(t, os.MkdirAll(filepath.Dir(path), 0755), "create directory of "+name)
+		smokeOK(t, os.WriteFile(path, []byte(content), 0644), "write "+name)
+	}
+	replaceSmokeText(t, filepath.Join(project, "internal", "server", "http.go"),
+		"import (\n", "import (\n\tgreeterv1 \"example.com/boilerplate-smoke/skeleton/api/greeter/v1\"\n\t\"example.com/boilerplate-smoke/skeleton/internal/service\"\n",
+		"\treturn srv\n", "\tgreeterv1.RegisterGreeterServiceHTTPServer(srv.Server, service.GreeterService{})\n\treturn srv\n")
+	replaceSmokeText(t, filepath.Join(project, "web", "frontend-react", "src", "main.tsx"),
+		"import { createRoot } from 'react-dom/client';\n",
+		"import { createRoot } from 'react-dom/client';\n\nimport { greeterServiceSayHello } from '../../../clients/typescript/generated';\n\nvoid greeterServiceSayHello({ query: { name: 'smoke' } });\n")
+	buildSmokeCommand(t, ctx, project, "make", "client-ts")
+	buildSmokeCommand(t, ctx, project, "go", "mod", "tidy")
+	buildSmokeCommand(t, ctx, project, "go", "test", "./...")
+}
+
+// replaceSmokeText replaces old, new pairs in a file; each old text must occur
+// exactly once.
+func replaceSmokeText(t *testing.T, path string, pairs ...string) {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	smokeOK(t, err, "read "+path)
+	text := string(content)
+	for i := 0; i < len(pairs); i += 2 {
+		if strings.Count(text, pairs[i]) != 1 {
+			t.Fatalf("%s has %d occurrences of %q, want 1", path, strings.Count(text, pairs[i]), pairs[i])
+		}
+		text = strings.Replace(text, pairs[i], pairs[i+1], 1)
+	}
+	smokeOK(t, os.WriteFile(path, []byte(text), 0644), "write "+path)
 }
 
 type smokeOrder struct {

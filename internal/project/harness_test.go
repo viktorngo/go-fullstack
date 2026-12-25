@@ -562,6 +562,33 @@ func TestHarnessWorkflowSkills(t *testing.T) {
 	}
 }
 
+// TestHarnessChecksImagesAndStack keeps the checks that "go test ./..." cannot
+// replace in every text an agent follows before it reports a change as done: a
+// project can pass its tests while its images do not build or its processes
+// panic on the shipped configs.
+func TestHarnessChecksImagesAndStack(t *testing.T) {
+	dir := writeHarness(t)
+	for name, wants := range map[string][]string{
+		"skills/project-verify/SKILL.md":              {"gofmt -l", "docker compose build", "docker compose up"},
+		"skills/frontend-change/SKILL.md":             {"docker compose build"},
+		"skills/write-plan/plan-template.md":          {"docker compose build", "docker compose up"},
+		"agent-harness/references/testing.md":         {"docker compose build", "docker compose up", "TestLoadShippedConfig"},
+		"agent-harness/references/review-criteria.md": {"`Dockerfile`", "`configs/`", "KAFKA_TOPICS"},
+		"agent-harness/references/add-a-resource.md":  {"docker compose build", "KAFKA_TOPICS"},
+	} {
+		text, err := os.ReadFile(filepath.Join(dir, ".claude", filepath.FromSlash(name)))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(text), want) {
+				t.Errorf("%s does not mention %q", name, want)
+			}
+		}
+	}
+}
+
 // TestUpgradeGuideNamesEveryRecordedKit covers the manifests of older versions,
 // where any of these names makes "add agent-harness" report the kit as installed.
 func TestUpgradeGuideNamesEveryRecordedKit(t *testing.T) {

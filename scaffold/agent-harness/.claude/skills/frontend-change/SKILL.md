@@ -36,6 +36,10 @@ stylesheet, find its consumers among the applications installed in the project.
   application: `make lint-frontend`, then `npm test` and `npm run build` in its
   directory. When shared code changes, verify the installed applications that
   consume it.
+- Run `docker compose build <app>` when an app starts to import a file outside
+  its own directory, such as the generated SDK, or when its dependencies change.
+  The image contains only what the `Dockerfile` copies, so a local build can
+  pass while the image fails.
 - For visible or interactive changes, exercise the changed flow in a browser
   using the project's test setup or a local runtime. Include the error path when
   applicable. Check keyboard and focus behavior for changed controls and a

@@ -52,8 +52,8 @@ func TestSmokeBoilerplate(t *testing.T) {
 	t.Run("delivery", func(t *testing.T) {
 		testSmokeDelivery(t, ctx, cli)
 	})
-	t.Run("skeleton-react", func(t *testing.T) {
-		testSmokeSkeletonFrontend(t, ctx, cli)
+	t.Run("skeleton-stack", func(t *testing.T) {
+		testSmokeSkeletonStack(t, ctx, cli)
 	})
 	for _, framework := range []string{"react", "vue"} {
 		t.Run(framework, func(t *testing.T) {
@@ -238,12 +238,19 @@ func startSmokeStack(t *testing.T, ctx context.Context, project, kafkaAddr strin
 
 type smokeCompose func(context.Context, ...string) (string, error)
 
+// smokeComposeProject runs Docker Compose in dir under a unique project name.
+// With an empty file Compose finds its files itself, which is the only way it
+// also loads compose.override.yaml.
 func smokeComposeProject(t *testing.T, dir, file string, env ...string) smokeCompose {
 	t.Helper()
 	project := "boilerplate-smoke-" + uuid.NewString()
 	t.Logf("starting isolated Docker Compose project %s", project)
 	compose := func(ctx context.Context, args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", project, "-f", file}, args...)...)
+		global := []string{"compose", "-p", project}
+		if file != "" {
+			global = append(global, "-f", file)
+		}
+		cmd := exec.CommandContext(ctx, "docker", append(global, args...)...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), env...)
 		output, err := cmd.CombinedOutput()

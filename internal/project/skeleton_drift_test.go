@@ -238,9 +238,7 @@ var skeletonDrift = map[string]driftRule{
 		replace: [][2]string{{"${TEMPORAL_TASK_QUEUE:{{SERVICE_NAME}}}", "${TEMPORAL_TASK_QUEUE:orders}"}},
 	},
 	"Dockerfile": {
-		// No Order SDK without a resource.
 		realOnly: []hunk{
-			{first: "COPY clients/typescript/ ./clients/typescript/"},
 			{first: "COPY web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/"},
 		},
 		skeletonOnly: []hunk{

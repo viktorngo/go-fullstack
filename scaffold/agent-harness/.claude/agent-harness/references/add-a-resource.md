@@ -172,6 +172,11 @@ using the `ProviderSet`s, so add new constructors there as well. A consumer
 handler runs only after `NewKafkaServer` in `internal/server/kafka.go` registers
 its topic.
 
+Compose creates only the topics that `KAFKA_TOPICS` of the `kafka-topics` service
+lists. Set it in `compose.override.yaml` to every topic and its `.dlq` topic,
+separated by spaces. When a mode starts to use the database, Kafka or Temporal,
+check in the Compose files that it has the address and the `depends_on`.
+
 - `examples/order/internal/service/order.go.txt`
 - `examples/order/internal/service/order_test.go.txt`
 - `examples/order/internal/service/order_event.go.txt`
@@ -184,7 +189,8 @@ its topic.
 
 Run `make all` to refresh Wire and `go.mod`, then `go test ./...`,
 `go vet ./...` and `make lint-arch`. With a changed table or query, also run the
-MySQL tests; with a changed frontend, `make test-frontend`. See
-[testing](testing.md).
+MySQL tests; with a changed frontend, `make test-frontend`. Run
+`docker compose build`, and ask the user before you start the stack to try the
+resource. See [testing](testing.md).
 Service tests fake the usecase, biz tests fake the repo, and data tests
 exercise the repo at the storage boundary.

@@ -73,9 +73,10 @@ func TestComposeTemporalByExample(t *testing.T) {
 		{exampleOrder, []string{"rest"}, []string{"rest"}},
 		{exampleOrder, []string{"grpc", "frontend"}, []string{"grpc"}},
 		{exampleOrder, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "cronjob", "grpc", "rest", "worker"}},
-		{exampleNone, []string{"worker", "cronjob"}, []string{"worker"}},
+		{exampleNone, []string{"cronjob"}, nil},
+		{exampleNone, []string{"worker", "cronjob"}, []string{"cronjob", "worker"}},
 		{exampleNone, []string{"rest", "grpc", "consumer"}, nil},
-		{exampleNone, []string{"rest", "grpc", "consumer", "worker"}, []string{"consumer", "worker"}},
+		{exampleNone, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "cronjob", "grpc", "rest", "worker"}},
 	} {
 		t.Run(tc.example+" "+strings.Join(tc.modes, ","), func(t *testing.T) {
 			data, err := renderComposeFor(tc.modes, true, tc.example, "example.com/acme/shop")
@@ -182,7 +183,7 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 			t.Errorf("compose lacks %s:\n%s", want, compose)
 		}
 	}
-	for _, want := range []string{"MYSQL_DATABASE: order", "for topic in order.events order.events.dlq; do"} {
+	for _, want := range []string{"MYSQL_DATABASE: order", "KAFKA_TOPICS: order.events order.events.dlq"} {
 		if !strings.Contains(compose, want) {
 			t.Errorf("compose lacks %q:\n%s", want, compose)
 		}
@@ -192,10 +193,49 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 	}
 }
 
+// TestComposeSkeletonBackends checks that every skeleton mode built on the data
+// layer gets the backends of the installed components, so a mode can use the
+// database, Kafka or Temporal without a Compose override.
+func TestComposeSkeletonBackends(t *testing.T) {
+	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "worker", "cronjob"}, true, exampleNone, "example.com/acme/shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model composeModel
+	if err := yaml.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"rest", "grpc", "consumer", "worker", "cronjob"} {
+		want := []string{"migrate", "temporal"}
+		if mode == "consumer" {
+			want = []string{"kafka-topics", "migrate", "temporal"}
+		}
+		deps, _ := model.Services[mode]["depends_on"].(map[string]any)
+		if got := slices.Sorted(maps.Keys(deps)); !slices.Equal(got, want) {
+			t.Errorf("%s depends_on %v, want %v", mode, got, want)
+		}
+		env, _ := model.Services[mode]["environment"].(map[string]any)
+		if env["KRATOS_DATABASE_DRIVER"] != "mysql" {
+			t.Errorf("%s: KRATOS_DATABASE_DRIVER = %v, want mysql", mode, env["KRATOS_DATABASE_DRIVER"])
+		}
+		for _, name := range []string{"KRATOS_DATABASE_SOURCE", "KRATOS_KAFKA_BROKERS", "KRATOS_TEMPORAL_HOST_PORT"} {
+			if env[name] == nil {
+				t.Errorf("%s has no %s", mode, name)
+			}
+		}
+	}
+
+	// The skeleton declares no topic; the project lists its own in an override.
+	topics, _ := model.Services["kafka-topics"]["environment"].(map[string]any)
+	if value, ok := topics["KAFKA_TOPICS"]; !ok || value != "" {
+		t.Errorf("KAFKA_TOPICS = %v (set: %v), want an empty value to override", value, ok)
+	}
+}
+
 // TestComposeCronjobDatabaseByExample checks the order example's cronjob
-// reaches the database while the skeleton's needs none, and that without the
-// migrate job no mode waits for the one-shot cronjob, which has no readiness
-// check.
+// reaches the database while a skeleton with only a cronjob has no data layer
+// and needs none, and that without the migrate job no mode waits for the
+// one-shot cronjob, which has no readiness check.
 func TestComposeCronjobDatabaseByExample(t *testing.T) {
 	data, err := renderComposeFor([]string{"cronjob"}, true, exampleNone, "example.com/acme/shop")
 	if err != nil {

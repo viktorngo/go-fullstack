@@ -36,3 +36,18 @@ describe a skipped check or an earlier passing run as verification of the final 
   them in the `mysql-test` job.
 - **Frontend**: `make test-frontend` runs Vitest in every installed frontend.
   Put a test beside the code as `*.test.ts` or `*.test.tsx`.
+- **Configs**: `TestLoadShippedConfig` in `cmd/server` loads the real `configs/`.
+  Keep it, and add a check there for a value your change cannot start without.
+  Durations are in seconds (`86400s`); `24h` stops every process at startup.
+- **Images**: run `docker compose build` after a change to the `Dockerfile`,
+  `.dockerignore`, `go.mod`, a `package.json`, or a file that an SPA imports from
+  outside its own directory. An image contains only what the `Dockerfile` copies.
+- **Running stack**: run `docker compose up --build -d --wait` after a change to
+  `configs/`, a Compose file or a migration, and when a mode starts to use the
+  database, a topic or Temporal. A Temporal client connects on first use, so a
+  mode with the wrong address starts healthy and fails later: exercise the flow
+  itself. Get authorization first, because this starts services and replaces the
+  containers of a stack that is already running. If you cannot, report it as not
+  run. With the `cronjob` mode installed, `--wait` exits 1 when the job ends, even
+  if it succeeded: check in `docker compose ps --all` that `cronjob` exited with
+  0 and every other mode is healthy.

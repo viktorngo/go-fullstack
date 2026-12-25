@@ -18,6 +18,8 @@ FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
 # Each SPA tsconfig extends this shared file.
 COPY web/tsconfig.json ./web/
+# The SPAs import the SDK that "make client-ts" generates here.
+COPY clients/typescript/ ./clients/typescript/
 
 FROM spa-source AS vanilla-build
 WORKDIR /src/web/frontend

@@ -26,4 +26,6 @@ Status: Draft
 
 - [ ] `go test ./...`, `go vet ./...` and `make lint-arch` pass
 - [ ] MySQL tests ran, not skipped, and `make test-frontend` passes: <each one, or not affected>
+- [ ] `docker compose build` passes: <or not affected>
+- [ ] The change works on `docker compose up --build -d --wait`, with the user's permission: <or not affected>
 - [ ] Each acceptance criterion of the spec has evidence

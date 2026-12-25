@@ -1,0 +1,19 @@
+package main
+
+import "testing"
+
+// TestLoadShippedConfig loads the real configs/ the way every process does at
+// startup, so a value the config proto cannot hold (a duration written as 24h
+// instead of 86400s, for example) fails here and not when a container starts.
+func TestLoadShippedConfig(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("loading configs/: %v", r)
+		}
+	}()
+	bc, cleanup := loadConfig("../../configs")
+	defer cleanup()
+	if bc.GetServer().GetStopTimeout().AsDuration() <= 0 {
+		t.Error("server.stop_timeout is not set")
+	}
+}

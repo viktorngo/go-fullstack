@@ -133,13 +133,15 @@ services:
     image: deviceinsight/kafkactl:v5.22.0
     environment:
       BROKERS: kafka:9092
+      # Space-separated; list each consumed topic and its .dlq topic.
+      KAFKA_TOPICS: todo.events todo.events.dlq
     depends_on:
       kafka:
         condition: service_healthy
     entrypoint: [sh, -ec]
     command:
       - |
-        for topic in todo.events todo.events.dlq; do
+        for topic in $$KAFKA_TOPICS; do
           if ! kafkactl describe topic "$$topic" >/dev/null 2>&1; then
             kafkactl create topic "$$topic" --partitions 3 --replication-factor 1
           fi

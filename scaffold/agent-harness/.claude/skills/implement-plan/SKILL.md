@@ -30,7 +30,7 @@ Without a Git repository, work without commits.
    the project's `make` commands; never edit generated files.
 4. Run the task's check, `go test ./...`, `go vet ./...` and `make lint-arch`,
    and the checks in [testing](../../agent-harness/references/testing.md) that
-   `go test ./...` can miss when the task touches storage or `web/`.
+   `go test ./...` can miss when the task touches what they cover.
 5. Tick the task's boxes and stage only this task's files. Add the spec and
    plan to the first commit.
 6. Give project-reviewer the staged patch as a file, the acceptance criteria

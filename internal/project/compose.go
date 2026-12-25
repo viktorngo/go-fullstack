@@ -43,7 +43,7 @@ func usesDatabase(name string) bool {
 
 // exampleUsesDatabase reports whether a mode reads the database in a project
 // of example: besides the long-running modes, the order example's cronjob
-// expires stale orders. The skeleton's cronjob job needs no database.
+// expires stale orders. A skeleton with only a cronjob has no data layer.
 func exampleUsesDatabase(name, example string) bool {
 	return usesDatabase(name) || (example != exampleNone && name == "cronjob")
 }
@@ -56,7 +56,8 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 // written with the placeholder "todo" (TODO_ environment names, the todo
 // database, user and image); the example renames it to "order" (ORDER_), and
 // for example "none" it is replaced with a prefix derived from the module and
-// the Kafka topic job is left out, since the skeleton declares no topics.
+// the Kafka topic job starts with an empty list, since the skeleton declares no
+// topics.
 func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
 	skeleton := example == exampleNone
 	data, err := readBase("compose.yaml")
@@ -73,7 +74,12 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	}
 
 	model := composeModel{Services: make(map[string]map[string]any)}
-	modeUsesDatabase := func(name string) bool { return exampleUsesDatabase(name, example) }
+	// The skeleton's cronjob gets the backends once another mode brings the data
+	// layer, so its job can use a repo without a Compose override.
+	hasDataLayer := slices.ContainsFunc(names, usesDatabase)
+	modeUsesDatabase := func(name string) bool {
+		return exampleUsesDatabase(name, example) || (name == "cronjob" && hasDataLayer)
+	}
 	hasDatabase := slices.ContainsFunc(names, modeUsesDatabase)
 	// Without the migrate job the other modes wait for the first long-running
 	// one; the one-shot cronjob has no readiness check to wait for.
@@ -93,20 +99,23 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	hasConsumer := slices.Contains(names, "consumer")
 	if hasConsumer {
 		model.Services["kafka"] = template.Services["kafka"]
-		if !skeleton {
-			model.Services["kafka-topics"] = template.Services["kafka-topics"]
+		topics := template.Services["kafka-topics"]
+		if skeleton {
+			env, ok := topics["environment"].(map[string]any)
+			if !ok {
+				return nil, errors.New("template Compose service kafka-topics has no environment")
+			}
+			env["KAFKA_TOPICS"] = ""
 		}
+		model.Services["kafka-topics"] = topics
 	}
 	hasWorker := slices.Contains(names, "worker")
-	// usesTemporal reports whether a mode builds a Temporal client. In the
-	// skeleton only the worker does, and the consumer alongside one. In the
+	// usesTemporal reports whether a mode can start or signal workflows. In the
 	// example every mode with a database does: REST, gRPC and the cronjob
-	// build the order usecase, which signals the fulfillment workflow.
+	// build the order usecase, which signals the fulfillment workflow. In the
+	// skeleton the same modes do once a worker is installed to run workflows.
 	usesTemporal := func(name string) bool {
-		if !skeleton {
-			return modeUsesDatabase(name)
-		}
-		return name == "worker" || (name == "consumer" && hasWorker)
+		return modeUsesDatabase(name) && (!skeleton || hasWorker)
 	}
 	if slices.ContainsFunc(names, usesTemporal) {
 		model.Services["temporal"] = template.Services["temporal"]
@@ -137,6 +146,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		readinessPort := readinessPorts[name]
 		if modeUsesDatabase(name) {
 			env["KRATOS_DATABASE_SOURCE"] = template.AppEnv["KRATOS_DATABASE_SOURCE"]
+			if skeleton {
+				// configs/database.yaml opens no database without a driver.
+				env["KRATOS_DATABASE_DRIVER"] = "mysql"
+			}
 			if withMigrations {
 				deps["migrate"] = serviceDependency{Condition: "service_completed_successfully"}
 			} else {
@@ -156,9 +169,7 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		case "grpc":
 			service["ports"] = []string{"127.0.0.1:${TODO_GRPC_PORT:-9000}:9000"}
 		case "consumer":
-			if !skeleton {
-				deps["kafka-topics"] = serviceDependency{Condition: "service_completed_successfully"}
-			}
+			deps["kafka-topics"] = serviceDependency{Condition: "service_completed_successfully"}
 		}
 		if usesTemporal(name) {
 			deps["temporal"] = healthy

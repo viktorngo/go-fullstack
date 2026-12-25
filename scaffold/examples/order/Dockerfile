@@ -16,6 +16,7 @@ ENTRYPOINT ["./server"]
 
 FROM node:24-bookworm-slim AS spa-source
 WORKDIR /src
+# The SPAs import the SDK that "make client-ts" generates here.
 COPY clients/typescript/ ./clients/typescript/
 COPY web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/
 

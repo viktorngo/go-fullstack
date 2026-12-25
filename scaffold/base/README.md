@@ -218,9 +218,13 @@ Temporal clients there; those belong in `internal/data`.
 ## Before you start
 
 - **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
-  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_SOURCE`
-  to the app, but the configs declare no database, so the app does not use it
-  until you configure one (see [Run components directly](#run-components-directly)).
+  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_DRIVER`
+  and `KRATOS_DATABASE_SOURCE` to these modes and to `cronjob`. A process started
+  directly opens no database until you set both (see
+  [Run components directly](#run-components-directly)).
+- **Kafka topics in Compose.** Kafka does not create topics on first use. List
+  yours in `KAFKA_TOPICS` (see
+  [Docker Compose configuration](#docker-compose-configuration)).
 - **Network calls from the SPAs.** When a frontend is installed,
   `make lint-frontend` rejects direct `fetch`, `XMLHttpRequest`, `EventSource`,
   `WebSocket` and HTTP client imports under `web/`, and inline ESLint comments
@@ -234,7 +238,10 @@ Temporal clients there; those belong in `internal/data`.
   under `/v1/` or change `internal/server/spa.go`.
 - **TypeScript SDK.** With `rest` installed, `clients/typescript/config.ts`
   configures an SDK in `clients/typescript/generated/`, which does not exist
-  yet. Run `make client-ts` after your first proto to generate it.
+  yet. Run `make client-ts` after your first proto to generate it. The SPA
+  images copy `clients/typescript/`. If an SPA imports another file from outside
+  its own directory, add a `COPY` for it to the `spa-source` stage of the
+  `Dockerfile`, then check with `docker compose build`.
 
 ## OAuth2 for REST and gRPC
 
@@ -351,17 +358,32 @@ move them, so replace the kit by hand:
 ## Docker Compose configuration
 
 MySQL is available for modes that use a database, the consumer adds Kafka, and
-the worker adds Temporal. The `cronjob` mode runs once per start.
+the worker adds Temporal. `rest`, `grpc`, `consumer`, `worker` and `cronjob` get
+the addresses of all three that are installed; a project with only `cronjob` has
+none of them. The `cronjob` mode runs once per start, so
+`docker compose up --wait` exits 1 when the job ends, even if it succeeded.
+`docker compose ps --all` shows its exit code.
 `go-fullstack add` updates `compose.boilerplate.yaml` to match the installed
 components. Put Compose overrides in `compose.override.yaml`. An existing
 custom Compose entry point can include `./compose.boilerplate.yaml` to load the
 generated services.
 
+The one-shot `kafka-topics` service creates the topics listed in `KAFKA_TOPICS`,
+which is empty in a new project. Add each topic and its dead-letter topic in
+`compose.override.yaml`, separated by spaces:
+
+```yaml
+services:
+  kafka-topics:
+    environment:
+      KAFKA_TOPICS: <resource>.events <resource>.events.dlq
+```
+
 ## Run components directly
 
-Compose starts a MySQL service, but the configs declare no database, so the app does not connect to it. To use it, set `data.database.driver`
-and `data.database.source` in a config file, or `KRATOS_DATABASE_SOURCE`, with
-a DSN that includes `parseTime=true`.
+`configs/database.yaml` leaves the database driver empty, so a process started
+directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
+`KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true`. Compose sets both.
 
 ### Database migrations
 
@@ -388,7 +410,7 @@ docker rm -f migration-test
 
 ### Configuration
 
-`configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer and worker are 8081, 8082, 8083 and 8084 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
+`configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. `go test ./cmd/server` loads the files in `configs/`. Write durations in seconds (`86400s`); a value such as `24h` stops every process at startup. The readiness and liveness ports for REST, gRPC, consumer and worker are 8081, 8082, 8083 and 8084 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 
 Swagger is off by default. Set `server.http.swagger_enabled: true` in
 `configs/rest.yaml` for local use. Keep it `false` in production. With Compose,

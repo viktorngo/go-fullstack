@@ -121,10 +121,14 @@ var frontendExample = []string{
 	"web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml",
 }
 
+// frontendNone keeps the SDK directory in Git, so that the SPA image builds
+// before the first "make client-ts" and in a project without the REST API.
+var frontendNone = []string{"clients/typescript/.gitkeep"}
+
 // frontendFiles returns the shared frontend files for an example.
 func frontendFiles(example string) []string {
 	if example == exampleNone {
-		return frontendCore
+		return slices.Concat(frontendCore, frontendNone)
 	}
 	return slices.Concat(frontendCore, frontendExample)
 }
@@ -137,7 +141,7 @@ var base = []string{
 	".gitignore", ".dockerignore", "LICENSE", "README.md", "Dockerfile", "Makefile",
 	".gitlab-ci.yml", ".go-arch-lint.yml", "internal/archtest",
 	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
-	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
+	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/config_test.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
@@ -182,7 +186,7 @@ const exampleOAuth2Test = "internal/server/order_test.go"
 // operation.go from the overlay and its own ProviderSets from exampleFiles.
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
-	"api/.gitkeep",
+	"api/.gitkeep", "configs/database.yaml",
 	"internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
 }
 

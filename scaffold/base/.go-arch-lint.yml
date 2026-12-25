@@ -22,6 +22,8 @@ excludeFiles:
   - '^.*_test\.go$'
   - '^.*/internal/data/ent/.*$'
   - '^.*/testdata/.*$'
+  # npm packages may ship Go files.
+  - '^.*/node_modules/.*$'
 
 components:
   root:          { in: . }

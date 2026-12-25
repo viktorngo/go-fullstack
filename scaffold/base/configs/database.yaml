@@ -1,0 +1,7 @@
+# No database is opened while the driver is empty. Compose sets both values. For
+# a direct run set KRATOS_DATABASE_DRIVER=mysql and KRATOS_DATABASE_SOURCE, a DSN
+# with parseTime=true. Never write a DSN with a password in this file.
+data:
+  database:
+    driver: ${DATABASE_DRIVER:}
+    source: ${DATABASE_SOURCE:}

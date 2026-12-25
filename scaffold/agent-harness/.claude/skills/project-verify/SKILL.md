@@ -7,7 +7,9 @@ description: Verify the final project change before reporting completion or a su
 Read [principles](../../agent-harness/instructions/principles.md) and
 [testing guidance](../../agent-harness/references/testing.md). Inspect the final diff against
 the request: affected callers, tests, fixtures, configuration, and unrelated edits.
-Respect generated/excluded areas. Check formatting even if a hook normally does it.
+Respect generated/excluded areas. Check formatting even if a hook normally does
+it: the hook misses files written by shell commands, so `gofmt -l cmd internal`
+must print nothing.
 
 Identify the affected components and their build, test, and static-check commands.
 Run the checks from the appropriate directories with the required environment.
@@ -19,6 +21,18 @@ change, run the MySQL tests that
 them without `MYSQL_TEST_DSN`. Include targeted regression
 evidence and concurrency checks when warranted. Obtain authorization before
 installing tools or starting external services.
+
+Passing tests do not show that the images build or that the processes start.
+[Testing guidance](../../agent-harness/references/testing.md) says which changes
+need these two checks:
+
+- **Images**: run `docker compose build`.
+- **Running stack**: ask the user for permission to run
+  `docker compose up --build -d --wait`, then exercise the change. Ask before
+  you report the work as done, not after.
+
+If Docker is unavailable or the user declines, list the check as not run. Do not
+call the change ready to run or deploy.
 
 For planned features, also check every acceptance criterion of the spec, the
 plan's boxes, and the actual commits.

@@ -366,7 +366,7 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 		t.Error(".gitlab-ci.yml still mentions the order example")
 	}
 	compose, _ := os.ReadFile(filepath.Join(dir, "compose.boilerplate.yaml"))
-	for _, unwanted := range []string{"kafka-topics", "TODO_"} {
+	for _, unwanted := range []string{"order.events", "TODO_"} {
 		if strings.Contains(string(compose), unwanted) {
 			t.Errorf("compose.boilerplate.yaml contains %q", unwanted)
 		}
@@ -383,6 +383,71 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 	}
 	if !strings.Contains(string(dockerfile), "FROM runtime AS migration") {
 		t.Error("Dockerfile has no migration stage for the migrate job")
+	}
+}
+
+// TestFrontendImageCopiesTypeScriptSDK checks that the SPA build stage receives
+// the generated TypeScript SDK, and that the directory it copies exists in
+// every project with an SPA, also without the REST API and before the first
+// "make client-ts".
+func TestFrontendImageCopiesTypeScriptSDK(t *testing.T) {
+	for _, names := range [][]string{{"rest", "frontend-react"}, {"frontend"}, {"consumer", "frontend-vue"}} {
+		t.Run(strings.Join(names, ","), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "skeleton")
+			if err := newProject(testPins, dir, "example.com/skeleton", names, exampleNone); err != nil {
+				t.Fatal(err)
+			}
+			source := readFile(t, dir, "Dockerfile")
+			_, source, _ = strings.Cut(source, "AS spa-source")
+			source, _, _ = strings.Cut(source, "\nFROM ")
+			if !strings.Contains(source, "\nCOPY clients/typescript/ ./clients/typescript/\n") {
+				t.Errorf("the spa-source stage does not copy clients/typescript:\n%s", source)
+			}
+			if entries, err := os.ReadDir(filepath.Join(dir, "clients", "typescript")); err != nil || len(entries) == 0 {
+				t.Errorf("clients/typescript holds nothing Git can keep: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+// TestSkeletonShippedConfigTest checks that every project carries the test that
+// loads its real configs/, and that the test rejects a value the process would
+// panic on at startup.
+func TestSkeletonShippedConfigTest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go test in a generated project")
+	}
+	for _, tc := range []struct {
+		example string
+		names   []string
+	}{
+		{exampleNone, skeletonComponents},
+		{exampleNone, []string{"frontend"}},
+		{exampleOrder, []string{"rest", "worker"}},
+	} {
+		t.Run(tc.example+" "+strings.Join(tc.names, ","), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "skeleton")
+			if err := newProject(testPins, dir, "example.com/skeleton", tc.names, tc.example); err != nil {
+				t.Fatal(err)
+			}
+			run := func() (string, error) {
+				cmd := exec.Command("go", "test", "-count=1", "-v", "-run", "^TestLoadShippedConfig$", "./cmd/server")
+				cmd.Dir = dir
+				output, err := cmd.CombinedOutput()
+				return string(output), err
+			}
+			if output, err := run(); err != nil || !strings.Contains(output, "--- PASS: TestLoadShippedConfig") {
+				t.Fatalf("shipped configs: %v\n%s", err, output)
+			}
+			// protojson reads durations in seconds only.
+			bad := []byte("server:\n  stop_timeout: 24h\n")
+			if err := os.WriteFile(filepath.Join(dir, "configs", "config.yaml"), bad, 0644); err != nil {
+				t.Fatal(err)
+			}
+			if output, err := run(); err == nil || !strings.Contains(output, "--- FAIL: TestLoadShippedConfig") {
+				t.Fatalf("the test accepted stop_timeout: 24h: %v\n%s", err, output)
+			}
+		})
 	}
 }
 
@@ -601,6 +666,18 @@ func TestArchLintFailsOnBadImport(t *testing.T) {
 	}
 	if output, err := archLintCheck(t, dir); err != nil {
 		t.Fatalf("go-arch-lint rejected the generated project: %v\n%s", err, output)
+	}
+
+	// npm packages may ship Go files; "make lint-frontend" installs one.
+	dependency := filepath.Join(dir, "web", ".lint", "node_modules", "flatted", "golang", "pkg", "flatted")
+	if err := os.MkdirAll(dependency, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dependency, "flatted.go"), []byte("package flatted\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := archLintCheck(t, dir); err != nil {
+		t.Fatalf("go-arch-lint checked node_modules: %v\n%s", err, output)
 	}
 
 	// A sub-package of internal/data belongs to the data component: it may
