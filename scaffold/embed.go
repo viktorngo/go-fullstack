@@ -13,7 +13,7 @@ import "embed"
 //
 //go:embed base/.gitignore base/.dockerignore base/.gitlab-ci.yml base/.go-arch-lint.yml
 //go:embed base/LICENSE base/README.md base/Dockerfile base/Makefile base/compose.yaml
-//go:embed base/buf.yaml base/buf.gen.config.yaml base/openapi-ts.config.mjs base/oauth2-disabled.go.tmpl
+//go:embed base/atlas.hcl all:base/deploy base/buf.yaml base/buf.gen.config.yaml base/openapi-ts.config.mjs base/oauth2-disabled.go.tmpl
 //go:embed all:base/api base/clients/typescript/config.ts base/cmd base/configs base/internal
 //go:embed base/web/tsconfig.json base/web/*/package.json base/web/*/package-lock.json base/web/*/index.html
 //go:embed base/web/*/tsconfig.json base/web/*/src base/web/frontend-vue/vite.config.ts

@@ -60,6 +60,37 @@ func TestStopBeforeStartPreventsPolling(t *testing.T) {
 	}
 }
 
+// A consumer without handlers stays up, so the other servers of its process
+// (an outbox relay, for example) and the health probes keep running.
+func TestStartWithoutHandlersIdlesUntilStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		srv := NewServer(Logger(slog.New(slog.DiscardHandler)))
+		if srv.Ready(t.Context()) == nil {
+			t.Fatal("ready before Start")
+		}
+		started := make(chan error, 1)
+		go func() { started <- srv.Start(t.Context()) }()
+		synctest.Wait()
+		select {
+		case err := <-started:
+			t.Fatalf("Start returned %v before Stop", err)
+		default:
+		}
+		if err := srv.Ready(t.Context()); err != nil {
+			t.Fatalf("Ready while idle: %v", err)
+		}
+		if err := srv.Stop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-started; err != nil {
+			t.Fatalf("Start = %v", err)
+		}
+		if srv.Ready(t.Context()) == nil {
+			t.Fatal("ready after Stop")
+		}
+	})
+}
+
 type produceBufferedHook chan struct{}
 
 func (h produceBufferedHook) OnProduceRecordBuffered(*kgo.Record) { close(h) }

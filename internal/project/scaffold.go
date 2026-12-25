@@ -54,7 +54,8 @@ type component struct {
 
 var catalog = []component{
 	{"rest", "REST API", []string{
-		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go",
+		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
+		"internal/server/http_error_test.go",
 		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs", "clients/typescript/config.ts",
 	}},
 	{"grpc", "gRPC API", []string{
@@ -140,7 +141,15 @@ var base = []string{
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
-var exampleMigrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations"}
+// migrationFiles are the Atlas config, the migrate command and the migration
+// test of every project with a database mode; each example adds its own SQL.
+var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go"}
+
+var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations", "internal/data/migrations_schema_test.go")
+
+// noneMigrationFiles keep the empty migration directory in Git, so that the
+// migration image builds before the first migration exists.
+var noneMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations/.gitkeep")
 
 var exampleFiles = []string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
@@ -152,7 +161,7 @@ var exampleFiles = []string{
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
-	"internal/observability/operation.go",
+	"internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
 	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
@@ -174,7 +183,7 @@ const exampleOAuth2Test = "internal/server/order_test.go"
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep",
-	"internal/observability/operation.go", "internal/service/service.go",
+	"internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
 }
 
 // apiTests are the API tests that need more than one component: the OAuth2
@@ -263,6 +272,7 @@ func sourcePaths(names []string, example string) []string {
 	}
 	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)
+		files = append(files, noneMigrationFiles...)
 	}
 	if hasFrontend {
 		files = append(files, frontendFiles(example)...)

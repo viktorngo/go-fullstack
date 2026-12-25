@@ -153,11 +153,11 @@ checks for its source branch to avoid duplicate runs.
 | `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of each installed SPA |
-| `mysql-outbox` | `consumer` is installed | Outbox integration test against a disposable MySQL 8.4 instance |
+| `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations, compares them with the Ent schema and runs the outbox tests |
 
 The optional jobs detect their inputs in the repository, so adding a
 component with `go-fullstack add` activates its checks on the next push.
-The MySQL job uses credentials scoped to its disposable database.
+The MySQL server of the job is disposable and has no password.
 
 ## Agent Harness Kit
 
@@ -255,6 +255,17 @@ After editing an Ent schema, run `go generate ./internal/data/ent` and
 `ent://` schema loader. Commit the reviewed SQL and `atlas.sum`. Keep
 `auto_migrate` disabled while using the shared Atlas history.
 
+`go test ./internal/data` checks `atlas.sum`. The tests that apply the
+migrations and compare them with the Ent schema need a disposable MySQL server
+on which the account may create databases; they skip when `MYSQL_TEST_DSN` is
+not set:
+
+```bash
+docker run --rm -d --name migration-test -p 127.0.0.1:13307:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4
+MYSQL_TEST_DSN='root@tcp(127.0.0.1:13307)/' go test -count=1 ./internal/data/...
+docker rm -f migration-test
+```
+
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 
 Swagger is off by default. Set `server.http.swagger_enabled: true` in
@@ -281,6 +292,9 @@ Go serves `web/<mode>/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
 alongside the frontend or set `FRONTEND_ORDER_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
+
+Run `make test-frontend` to run the Vitest tests of each installed SPA. They
+start the app in jsdom and replace `web/orders.ts`, so they need no backend.
 
 Run `make lint-frontend` to check that API calls go through `web/orders.ts` and
 the generated SDK. The Frontend contract workflow runs lint on pushes and pull

@@ -1,0 +1,83 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
+	"github.com/gorilla/websocket"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/typepb"
+)
+
+const internalDetail = "dial tcp db.internal:3306: refused"
+
+func TestHTTPHidesInternalErrors(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	for path, err := range map[string]error{
+		"/internal": errors.New(internalDetail),
+		"/missing":  kratoserrors.NotFound("WIDGET_NOT_FOUND", "widget not found").WithCause(errors.New(internalDetail)),
+	} {
+		srv.Route("/").GET(path, func(ctx kratoshttp.Context) error {
+			_, failure := ctx.Middleware(func(context.Context, any) (any, error) { return nil, err })(ctx, nil)
+			return failure
+		})
+	}
+	for path, want := range map[string]struct {
+		code int
+		body string
+	}{
+		"/internal": {http.StatusInternalServerError, "internal error"},
+		"/missing":  {http.StatusNotFound, "widget not found"},
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		if rec.Code != want.code || !strings.Contains(body, want.body) || strings.Contains(body, "db.internal") {
+			t.Errorf("GET %s = %d %s", path, rec.Code, body)
+		}
+	}
+}
+
+func TestWebSocketHidesInternalErrors(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	for path, serve := range map[string]func(grpc.ServerStream) error{
+		"/internal": func(grpc.ServerStream) error { return errors.New(internalDetail) },
+		"/missing": func(grpc.ServerStream) error {
+			return kratoserrors.NotFound("WIDGET_NOT_FOUND", "widget not found").WithCause(errors.New(internalDetail))
+		},
+		"/receive": func(stream grpc.ServerStream) error { return stream.RecvMsg(&typepb.Type{}) },
+	} {
+		srv.Route("/").GET(path, srv.streams.handler("/fixtures.Echo/Exchange", nil, serve))
+	}
+	endpoint := httptest.NewServer(srv)
+	defer endpoint.Close()
+	for path, want := range map[string]string{
+		"/internal": "internal error",
+		"/missing":  "widget not found",
+		"/receive":  "code = 400", // the client sent a malformed message
+	} {
+		conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(endpoint.URL, "http")+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"name":`)); err != nil {
+			t.Fatal(err)
+		}
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := string(data)
+		if !strings.HasPrefix(message, webSocketError) || !strings.Contains(message, want) || strings.Contains(message, "db.internal") {
+			t.Errorf("%s sent %q, want %q", path, message, want)
+		}
+	}
+}

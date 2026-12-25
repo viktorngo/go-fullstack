@@ -92,7 +92,7 @@ base. Conventions are in `scaffold/examples/order/README.md`.
 CI job `example-order` materializes the same project and runs vet, tests
 (MySQL outbox included), Ent/Wire drift, that the overlay's copies of the
 generated protobuf code and `openapi.yaml` match a fresh generation, the
-lint of all three SPAs and the TypeScript SDK drift check. CI job
+lint, tests and build of all three SPAs and the TypeScript SDK drift check. CI job
 `skeleton` runs `make test-skeleton`. The CLI gofmt-formats rendered Go;
 `TestOverlayGoIsFormatted` keeps the overlay's `.go.tmpl` sources
 gofmt-clean.

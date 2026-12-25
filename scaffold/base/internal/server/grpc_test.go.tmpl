@@ -3,10 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 func TestGRPCStreamInterceptorForwardsMiddlewareContextForAnyService(t *testing.T) {
@@ -29,4 +35,52 @@ func TestGRPCStreamInterceptorForwardsMiddlewareContextForAnyService(t *testing.
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("stream error = %v, want %v", err, wantErr)
 	}
+}
+
+func TestGRPCHidesInternalErrors(t *testing.T) {
+	failure := errors.New("dial tcp db.internal:3306: refused")
+	srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, nil)
+	srv.RegisterService(&grpc.ServiceDesc{
+		ServiceName: "fixtures.Failing",
+		HandlerType: (*any)(nil),
+		Methods: []grpc.MethodDesc{{
+			MethodName: "Get",
+			Handler: func(_ any, ctx context.Context, _ func(any) error, intercept grpc.UnaryServerInterceptor) (any, error) {
+				return intercept(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/fixtures.Failing/Get"},
+					func(context.Context, any) (any, error) { return nil, failure })
+			},
+		}},
+		Streams: []grpc.StreamDesc{{
+			StreamName:    "Watch",
+			Handler:       func(any, grpc.ServerStream) error { return failure },
+			ServerStreams: true,
+		}},
+	}, nil)
+	endpoint, err := srv.Endpoint() // starts listening
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Start(context.Background()) }()
+	t.Cleanup(srv.Server.Stop)
+	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	check := func(method string, err error) {
+		t.Helper()
+		if st := status.Convert(err); st.Code() != codes.Internal || strings.Contains(st.String(), "db.internal") {
+			t.Errorf("%s returned %v", method, err)
+		}
+	}
+	check("unary", conn.Invoke(t.Context(), "/fixtures.Failing/Get", &emptypb.Empty{}, &emptypb.Empty{}))
+	stream, err := conn.NewStream(t.Context(), &grpc.StreamDesc{ServerStreams: true}, "/fixtures.Failing/Watch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.CloseSend(); err != nil {
+		t.Fatal(err)
+	}
+	check("stream", stream.RecvMsg(&emptypb.Empty{}))
 }

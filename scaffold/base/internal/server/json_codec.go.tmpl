@@ -1,0 +1,51 @@
+package server
+
+import (
+	"reflect"
+
+	"github.com/go-kratos/kratos/v3/encoding"
+	"github.com/go-kratos/kratos/v3/encoding/json"
+	"github.com/go-kratos/kratos/v3/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+func init() {
+	// Importing the two packages registers their codecs before this runs.
+	encoding.RegisterCodec(jsonCodec{
+		Codec: encoding.GetCodec(json.Name),
+		proto: encoding.GetCodec(protojson.Name),
+	})
+}
+
+// jsonCodec makes application/json follow openapi.yaml. The Kratos json codec
+// runs messages through encoding/json, which ignores camelCase names, rejects
+// enum strings and replies in snake_case. Messages use the proto3 JSON format
+// here; any other value keeps the Kratos codec.
+type jsonCodec struct {
+	encoding.Codec
+	proto encoding.Codec
+}
+
+func (c jsonCodec) Marshal(v any) ([]byte, error) {
+	if _, ok := v.(proto.Message); ok {
+		return c.proto.Marshal(v)
+	}
+	return c.Codec.Marshal(v)
+}
+
+func (c jsonCodec) Unmarshal(data []byte, v any) error {
+	if _, ok := v.(proto.Message); ok {
+		return c.proto.Unmarshal(data, v)
+	}
+	// With `body: "<field>"` Kratos binds a pointer to the message field,
+	// which is still nil.
+	if field := reflect.ValueOf(v); len(data) > 0 && field.Kind() == reflect.Pointer && !field.IsNil() {
+		if message := field.Elem(); message.Kind() == reflect.Pointer && message.Type().Implements(reflect.TypeFor[proto.Message]()) {
+			if message.IsNil() {
+				message.Set(reflect.New(message.Type().Elem()))
+			}
+			return c.proto.Unmarshal(data, message.Interface())
+		}
+	}
+	return c.Codec.Unmarshal(data, v)
+}

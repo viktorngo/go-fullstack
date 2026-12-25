@@ -240,7 +240,7 @@ func TestHTTPOrderOwnership(t *testing.T) {
 	}
 	// orders.admin reads every order but pays for no customer.
 	var order struct {
-		CustomerID string `json:"customer_id"`
+		CustomerID string
 	}
 	if code, reason := s.call(t, http.MethodGet, "/v1/orders/"+aliceOrder, admin, "", &order); code != http.StatusOK || order.CustomerID != "alice" {
 		t.Fatalf("admin get = %d %s %+v", code, reason, order)
@@ -258,14 +258,14 @@ func TestHTTPOrderOwnership(t *testing.T) {
 		t.Fatalf("bob filtering by customer = %d %s, want 400 INVALID_ARGUMENT", code, reason)
 	}
 
-	var paid struct{ Status orderv1.OrderStatus }
-	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", alice, "{}", &paid); code != http.StatusOK || paid.Status != orderv1.OrderStatus_ORDER_STATUS_PAID {
+	var paid struct{ Status string }
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", alice, "{}", &paid); code != http.StatusOK || paid.Status != orderv1.OrderStatus_ORDER_STATUS_PAID.String() {
 		t.Fatalf("alice pay = %d %s %+v", code, reason, paid)
 	}
 	var cancelled struct {
-		CancelReason orderv1.CancelReason `json:"cancel_reason"`
+		CancelReason string
 	}
-	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+bobOrder+"/cancel", admin, "{}", &cancelled); code != http.StatusOK || cancelled.CancelReason != orderv1.CancelReason_CANCEL_REASON_CUSTOMER {
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+bobOrder+"/cancel", admin, "{}", &cancelled); code != http.StatusOK || cancelled.CancelReason != orderv1.CancelReason_CANCEL_REASON_CUSTOMER.String() {
 		t.Fatalf("admin cancel = %d %s %+v", code, reason, cancelled)
 	}
 	if want := []string{"payment-received " + aliceOrder, "cancelled " + bobOrder}; !slices.Equal(s.signals.calls(), want) {
@@ -325,9 +325,9 @@ func TestHTTPOrderListFilter(t *testing.T) {
 	type page struct {
 		Orders []struct {
 			ID     string
-			Status orderv1.OrderStatus
+			Status string
 		}
-		NextPageToken string `json:"next_page_token"`
+		NextPageToken string
 	}
 	list := func(token, query string) page {
 		t.Helper()
@@ -341,8 +341,8 @@ func TestHTTPOrderListFilter(t *testing.T) {
 	var got []string
 	for p := list(alice, filter.Encode()); ; {
 		for _, order := range p.Orders {
-			if order.Status != orderv1.OrderStatus_ORDER_STATUS_RESERVED {
-				t.Fatalf("filtered list returned %s in %v", order.ID, order.Status)
+			if order.Status != orderv1.OrderStatus_ORDER_STATUS_RESERVED.String() {
+				t.Fatalf("filtered list returned %s in %s", order.ID, order.Status)
 			}
 			got = append(got, order.ID)
 		}
@@ -389,9 +389,9 @@ func TestHTTPOrderSignalFailure(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		s.srv.ServeHTTP(rec, req)
-		var order struct{ Status orderv1.OrderStatus }
+		var order struct{ Status string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &order)
-		if rec.Code != http.StatusOK || order.Status != tc.want || strings.Contains(rec.Body.String(), "7233") {
+		if rec.Code != http.StatusOK || order.Status != tc.want.String() || strings.Contains(rec.Body.String(), "7233") {
 			t.Fatalf("POST %s = %d %s; want 200 and %v", tc.path, rec.Code, rec.Body, tc.want)
 		}
 	}
@@ -405,7 +405,7 @@ func TestHTTPOrderLocalCaller(t *testing.T) {
 	s := newOrderHTTP(t, nil)
 	id := s.place(t, "")
 	var order struct {
-		CustomerID string `json:"customer_id"`
+		CustomerID string
 	}
 	if code, reason := s.call(t, http.MethodGet, "/v1/orders/"+id, "", "", &order); code != http.StatusOK || order.CustomerID != service.LocalCaller.Subject {
 		t.Fatalf("get = %d %s %+v", code, reason, order)

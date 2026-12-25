@@ -167,6 +167,7 @@ type Server struct {
 	tracer *kotel.Tracer
 
 	joined     atomic.Bool
+	idle       atomic.Bool // running without handlers
 	client     atomic.Pointer[kgo.Client]
 	mu         sync.Mutex
 	stopping   bool
@@ -198,6 +199,7 @@ func (s *Server) Handle(topic string, h Handler) {
 }
 
 // Start joins the group and runs the poll / handle / commit loop until Stop.
+// Without handlers it connects to nothing and waits for Stop.
 func (s *Server) Start(ctx context.Context) error {
 	workCtx, cancelWork := context.WithCancel(ctx)
 	defer cancelWork()
@@ -218,7 +220,13 @@ func (s *Server) Start(ctx context.Context) error {
 	defer close(done)
 
 	if len(s.handlers) == 0 {
-		return errors.New("kafka: no handler registered")
+		// Failing here would also stop the servers that share the process,
+		// such as an outbox relay.
+		s.logger.Warn("kafka: no handler registered; consuming nothing")
+		s.idle.Store(true)
+		defer s.idle.Store(false)
+		<-pollCtx.Done()
+		return nil
 	}
 	if len(s.brokers) == 0 || s.group == "" {
 		return errors.New("kafka: brokers and group are required")
@@ -269,11 +277,15 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 // Ready requires a successful group assignment, even for a member with no
-// partitions, and current connectivity to a broker.
+// partitions, and current connectivity to a broker. A server running without
+// handlers has no group to join and is ready.
 func (s *Server) Ready(ctx context.Context) error {
 	s.mu.Lock()
 	stopping := s.stopping
 	s.mu.Unlock()
+	if !stopping && s.idle.Load() {
+		return nil
+	}
 	cl := s.client.Load()
 	if stopping || cl == nil || !s.joined.Load() {
 		return errors.New("kafka: consumer group not ready")

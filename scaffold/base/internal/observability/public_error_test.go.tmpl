@@ -1,0 +1,74 @@
+package observability
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func TestPublicError(t *testing.T) {
+	const secret = "Error 1146: table shop.widgets"
+	cause := errors.New(secret)
+	for _, tc := range []struct {
+		name     string
+		err      error
+		wantHTTP int32
+		wantGRPC codes.Code
+		reason   string
+		message  string
+		logged   bool
+	}{
+		{"unknown", cause, 500, codes.Internal, "INTERNAL", "internal error", true},
+		{"business error", kratoserrors.NotFound("WIDGET_NOT_FOUND", "widget not found").WithCause(cause), 404, codes.NotFound, "WIDGET_NOT_FOUND", "widget not found", false},
+		{"wrapped business error", fmt.Errorf(secret+": %w", kratoserrors.NotFound("WIDGET_NOT_FOUND", "widget not found")), 404, codes.NotFound, "WIDGET_NOT_FOUND", "widget not found", false},
+		{"internal with a reason", kratoserrors.InternalServer("WIDGET_BROKEN", secret).WithMetadata(map[string]string{"sql": secret}), 500, codes.Internal, "WIDGET_BROKEN", "internal error", true},
+		{"unavailable", kratoserrors.ServiceUnavailable("DRAINING", "try again later").WithCause(cause), 503, codes.Unavailable, "DRAINING", "try again later", true},
+		{"status of the request", fmt.Errorf(secret+": %w", status.Error(codes.InvalidArgument, "bad name")), 400, codes.InvalidArgument, "", "bad name", false},
+		{"status of a dependency", status.Error(codes.Unavailable, secret), 503, codes.Unavailable, "INTERNAL", "internal error", true},
+		{"status unimplemented", status.Error(codes.Unimplemented, "method Get not implemented"), 501, codes.Unimplemented, "", "method Get not implemented", false},
+		{"canceled", fmt.Errorf(secret+": %w", context.Canceled), 499, codes.Canceled, "CANCELED", "request canceled", false},
+		{"deadline", fmt.Errorf(secret+": %w", context.DeadlineExceeded), 504, codes.DeadlineExceeded, "DEADLINE_EXCEEDED", "request timed out", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+
+			_, err := Server("test")(func(context.Context, any) (any, error) { return nil, tc.err })(t.Context(), nil)
+
+			// What the HTTP error encoder writes and what gRPC sends.
+			public := kratoserrors.FromError(err)
+			if public.Code != tc.wantHTTP || public.Reason != tc.reason || public.Message != tc.message {
+				t.Errorf("HTTP error = %d %q %q, want %d %q %q", public.Code, public.Reason, public.Message, tc.wantHTTP, tc.reason, tc.message)
+			}
+			if len(public.Metadata) > 0 {
+				t.Errorf("metadata = %v", public.Metadata)
+			}
+			if st, _ := status.FromError(err); st.Code() != tc.wantGRPC || st.Message() != tc.message {
+				t.Errorf("gRPC status = %s %q, want %s %q", st.Code(), st.Message(), tc.wantGRPC, tc.message)
+			}
+			if got := strings.Contains(logs.String(), "request failed"); got != tc.logged {
+				t.Errorf("logged = %v, want %v: %s", got, tc.logged, &logs)
+			}
+		})
+	}
+}
+
+// Callers above the middleware, such as the WebSocket handler and the trace,
+// still see what went wrong.
+func TestPublicErrorKeepsCause(t *testing.T) {
+	cause := errors.New("connection refused")
+	_, err := Server("test")(func(context.Context, any) (any, error) { return nil, cause })(t.Context(), nil)
+	if !errors.Is(err, cause) {
+		t.Fatalf("%v does not wrap %v", err, cause)
+	}
+}

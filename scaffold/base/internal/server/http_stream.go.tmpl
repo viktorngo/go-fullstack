@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-kratos/kratos/v3/encoding"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/gorilla/websocket"
 	"google.golang.org/genproto/googleapis/api/annotations"
@@ -211,7 +212,9 @@ func (s *webSockets) handler(operation string, bodyField protoreflect.FieldDescr
 		code := websocket.CloseNormalClosure
 		if err != nil {
 			_ = conn.SetWriteDeadline(deadline)
-			_ = conn.WriteMessage(websocket.TextMessage, []byte(webSocketError+err.Error()))
+			// Error() prints the cause, which must stay on the server.
+			public := kratoserrors.FromError(err).WithCause(nil)
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(webSocketError+public.Error()))
 			code = websocket.CloseInternalServerErr
 		}
 		_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, ""), deadline)
@@ -273,7 +276,7 @@ func (s *webSocketStream) RecvMsg(m any) error {
 	case websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway):
 		return io.EOF
 	case err != nil:
-		return err
+		return kratoserrors.ClientClosed("WEBSOCKET_READ", "read WebSocket message").WithCause(err)
 	case bytes.Equal(data, []byte(webSocketEnd)):
 		return io.EOF
 	case bytes.HasPrefix(data, []byte(webSocketError)):
@@ -288,7 +291,7 @@ func (s *webSocketStream) RecvMsg(m any) error {
 		target = message.ProtoReflect().Mutable(s.bodyField).Message().Interface()
 	}
 	if err := s.decoder.Unmarshal(data, target); err != nil {
-		return err
+		return kratoserrors.BadRequest("CODEC", "body unmarshal "+err.Error())
 	}
 	if err := kratoshttp.DefaultRequestQuery(s.req, m); err != nil {
 		return err

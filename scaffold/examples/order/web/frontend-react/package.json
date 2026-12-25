@@ -2,12 +2,14 @@
   "name": "order-frontend-react",
   "private": true,
   "type": "module",
-  "scripts": { "build": "tsc && vite build" },
+  "scripts": { "build": "tsc && vite build", "test": "vitest run --environment jsdom" },
   "dependencies": { "react": "19.2.9", "react-dom": "19.2.9" },
   "devDependencies": {
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
+    "jsdom": "29.1.1",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
   }
 }

@@ -115,8 +115,9 @@ README lists the runtime dependencies and commands for each component.
 
 New projects include `.gitlab-ci.yml`. Push the generated files to a GitLab
 repository with a runner that supports container images. The pipeline builds
-and tests Go code and checks installed frontends. In an Order project with
-`consumer`, it also runs the MySQL outbox test. [Generated project guide](scaffold/base/README.md#gitlab-ci)
+and tests Go code and checks installed frontends. In a project with `rest`,
+`grpc`, `consumer`, or `worker`, it also applies the migrations to a disposable
+MySQL. [Generated project guide](scaffold/base/README.md#gitlab-ci)
 
 `go-fullstack add` updates the generated Compose model as components are
 installed. [Generated project Quick Start](scaffold/base/README.md#quick-start)
@@ -203,6 +204,7 @@ Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_ORDER_API`
 to point to another REST backend, or `FRONTEND_DIST` to point Go to the
 deployed directory containing `index.html`. The deployed frontend needs
 the Go process and the build directory.
+Run `make test-frontend` to run the Vitest tests of each installed SPA.
 Run `make lint-frontend` to check API usage across the SPAs. Route Order API
 calls through `web/orders.ts`, which uses the generated SDK. SPA builds use the
 committed SDK. After changing the REST contract, run `make client-ts` and commit
@@ -351,9 +353,10 @@ shadow the base file in every Order project. After changing a file used by
 the harness examples, run `make harness-examples`.
 
 CI job `example-order` materializes the same project and runs `go vet`,
-`go test ./...` with MySQL for the outbox test, Ent and Wire drift checks,
+`go test ./...` with MySQL for the migration and outbox tests, Ent and Wire drift checks,
 a check that the overlay's copies of the generated protobuf code and
-`openapi.yaml` match a fresh generation, the lint of all three SPAs, and the
+`openapi.yaml` match a fresh generation, the lint, tests and build of all three
+SPAs, and the
 OpenAPI and TypeScript SDK drift check. Rendered Go is gofmt-formatted by
 the CLI itself; `TestOverlayGoIsFormatted` keeps the overlay's `.go.tmpl`
 sources gofmt-clean.

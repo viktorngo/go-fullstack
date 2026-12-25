@@ -25,10 +25,32 @@ var allowExampleUnder = []string{
 	".claude/agent-harness/references/pattern-map.md",
 }
 
+// npmIntegrity matches the checksum of a package in an npm lock file. It is
+// random base64, so it can contain "todo" by chance.
+var npmIntegrity = regexp.MustCompile(`"integrity": "sha\d+-[A-Za-z0-9+/=]+"`)
+
+// mentionsTodo reports whether text names the removed Todo example.
+func mentionsTodo(text string) bool {
+	return strings.Contains(strings.ToLower(npmIntegrity.ReplaceAllString(text, "")), "todo")
+}
+
+func TestMentionsTodoSkipsOnlyChecksums(t *testing.T) {
+	for text, want := range map[string]bool{
+		`"integrity": "sha512-wtF8fVtodOhD/V=="`:                            false,
+		`"node_modules/todo-sdk": {"integrity": "sha512-wtF8fVtodOhD/V=="}`: true,
+		`"resolved": "https://registry.npmjs.org/todo/-/todo-1.tgz"`:        true,
+		`"integrity": "sha512-AAAA==", "name": "Todo"`:                      true,
+	} {
+		if got := mentionsTodo(text); got != want {
+			t.Errorf("mentionsTodo(%s) = %v, want %v", text, got, want)
+		}
+	}
+}
+
 // mentionsExample reports whether text names the example: the removed Todo
 // example or the order example's domain (orderDomain).
 func mentionsExample(text string) bool {
-	return strings.Contains(strings.ToLower(text), "todo") || orderDomain.MatchString(text)
+	return mentionsTodo(text) || orderDomain.MatchString(text)
 }
 
 var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob", "oauth2"}
@@ -195,9 +217,7 @@ func rootTreeMentions(t *testing.T, mentions func(string) bool, exempt []string)
 // TestRootTreeHasNoTodo keeps the removed Todo example out of the
 // example-free skeleton.
 func TestRootTreeHasNoTodo(t *testing.T) {
-	found, staleExempt := rootTreeMentions(t, func(text string) bool {
-		return strings.Contains(strings.ToLower(text), "todo")
-	}, rootTodoExempt)
+	found, staleExempt := rootTreeMentions(t, mentionsTodo, rootTodoExempt)
 	if len(found) > 0 {
 		t.Errorf("skeleton files mention todo:\n%s", strings.Join(found, "\n"))
 	}
@@ -342,23 +362,27 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 		}
 	}
 	ci, _ := os.ReadFile(filepath.Join(dir, ".gitlab-ci.yml"))
-	if strings.Contains(string(ci), "mysql-outbox") {
-		t.Error(".gitlab-ci.yml still has the mysql-outbox job")
+	if orderDomain.Match(ci) {
+		t.Error(".gitlab-ci.yml still mentions the order example")
 	}
 	compose, _ := os.ReadFile(filepath.Join(dir, "compose.boilerplate.yaml"))
-	for _, unwanted := range []string{"migrate:", "kafka-topics", "TODO_"} {
+	for _, unwanted := range []string{"kafka-topics", "TODO_"} {
 		if strings.Contains(string(compose), unwanted) {
 			t.Errorf("compose.boilerplate.yaml contains %q", unwanted)
 		}
+	}
+	if !strings.Contains(string(compose), "  migrate:") {
+		t.Error("compose.boilerplate.yaml has no migrate job")
 	}
 	if !strings.Contains(string(compose), "${SKELETON_HTTP_PORT:-8000}") {
 		t.Error("compose.boilerplate.yaml does not name variables after the module")
 	}
 	dockerfile, _ := os.ReadFile(filepath.Join(dir, "Dockerfile"))
-	for _, missing := range []string{"atlas.hcl", "deploy/migrations", "web/order.css"} {
-		if strings.Contains(string(dockerfile), missing) {
-			t.Errorf("Dockerfile references %s, which the skeleton does not have", missing)
-		}
+	if strings.Contains(string(dockerfile), "web/order.css") {
+		t.Error("Dockerfile references web/order.css, which the skeleton does not have")
+	}
+	if !strings.Contains(string(dockerfile), "FROM runtime AS migration") {
+		t.Error("Dockerfile has no migration stage for the migrate job")
 	}
 }
 
@@ -526,6 +550,7 @@ func TestFrontendSkeleton(t *testing.T) {
 				t.Skip("npm needs the network")
 			}
 			runIn(t, dir, "npm", "--prefix", "web/"+name, "ci", "--no-audit", "--no-fund")
+			runIn(t, dir, "npm", "--prefix", "web/"+name, "test")
 			runIn(t, dir, "npm", "--prefix", "web/"+name, "run", "build")
 			if _, err := os.Stat(filepath.Join(app, "dist", "index.html")); err != nil {
 				t.Fatal(err)

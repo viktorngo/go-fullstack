@@ -55,9 +55,9 @@ func pathLike(span string) bool {
 // createdByUser are paths the guides tell the reader to create, so they are
 // absent from a fresh project on purpose.
 var createdByUser = []string{
-	"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.yaml", "atlas.hcl", "atlas.sum",
+	"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.yaml", "atlas.sum",
 	"error_reason.proto", "internal/data/ent/generate.go", "internal/data/ent/schema",
-	"clients/typescript/generated/", "deploy/migrations", "compose.override.yaml",
+	"clients/typescript/generated/", "compose.override.yaml",
 	"docs/specs", "docs/plans",
 }
 

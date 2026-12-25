@@ -22,6 +22,26 @@ arch-lint:
   script:
     - go run github.com/fe3dback/go-arch-lint@v1.19.3 check
 
+# Storage tests on MySQL; without MYSQL_TEST_DSN they skip, as in go-check.
+mysql-test:
+  rules:
+    - exists:
+        - internal/data/migrations_test.go
+  services:
+    - name: mysql:8.4
+      alias: mysql
+      variables:
+        HEALTHCHECK_TCP_PORT: "3306"
+  # A disposable CI database: root without a password, reachable only from
+  # this job, so no credential is stored here.
+  variables:
+    MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    MYSQL_TEST_DSN: "root@tcp(mysql:3306)/?timeout=5s"
+  script:
+    - |
+      timeout 90 bash -c 'until (: >/dev/tcp/mysql/3306) 2>/dev/null; do sleep 1; done'
+    - go test -count=1 ./internal/data/...
+
 frontend-check:
   image: node:24-bookworm-slim
   rules:
@@ -36,5 +56,6 @@ frontend-check:
       for app in web/frontend web/frontend-react web/frontend-vue; do
         [ -f "$app/package-lock.json" ] || continue
         npm --prefix "$app" ci
+        npm --prefix "$app" test
         npm --prefix "$app" run build
       done

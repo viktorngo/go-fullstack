@@ -11,6 +11,7 @@
 package tools
 
 import (
+	_ "ariga.io/atlas/sql/migrate"
 	_ "entgo.io/ent"
 	_ "entgo.io/ent/dialect"
 	_ "entgo.io/ent/dialect/entsql"

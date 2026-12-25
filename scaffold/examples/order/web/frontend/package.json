@@ -2,6 +2,11 @@
   "name": "order-frontend",
   "private": true,
   "type": "module",
-  "scripts": { "build": "tsc && vite build" },
-  "devDependencies": { "typescript": "5.9.3", "vite": "7.3.8" }
+  "scripts": { "build": "tsc && vite build", "test": "vitest run --environment jsdom" },
+  "devDependencies": {
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  }
 }

@@ -68,7 +68,7 @@ docker compose down
 
 CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác. CLI không hỏi về `--example`; bỏ cờ này nghĩa là dùng khung rỗng.
 
-`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `consumer`, pipeline chạy thêm test tích hợp outbox với MySQL tạm. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/base/README.md#gitlab-ci)
+`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build các SPA đã cài. Nếu có `rest`, `grpc`, `consumer` hoặc `worker`, pipeline áp dụng migration lên một MySQL tạm; project Order còn so migration với schema Ent và chạy test outbox. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/base/README.md#gitlab-ci)
 
 ## 3. Chọn component
 
@@ -89,7 +89,7 @@ Chọn ít nhất một component chạy được. Có thể chọn nhiều mode
 
 Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_API` (với `--example order` là `FRONTEND_ORDER_API`) đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
 
-Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `consumer` và `worker`, nhưng cấu hình chưa khai báo database nên ứng dụng chưa kết nối tới MySQL. Cột phụ thuộc trong bảng trên mô tả project `--example order`.
+Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `consumer` và `worker`, nhưng cấu hình chưa khai báo database nên ứng dụng chưa kết nối tới MySQL; chỉ job `migrate` kết nối để áp dụng `deploy/migrations/`. Cột phụ thuộc trong bảng trên mô tả project `--example order`.
 
 ### Cổng trên máy khi chạy Compose
 

@@ -172,7 +172,7 @@ func newProject(pins Pins, directory, module string, names []string, example str
 	if err != nil {
 		return err
 	}
-	compose, err := renderComposeFor(names, example != exampleNone, example, module)
+	compose, err := renderComposeFor(names, true, example, module)
 	if err != nil {
 		return err
 	}
@@ -271,6 +271,17 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
 				return slices.Contains(exampleMigrationFiles, name)
+			})
+		}
+	}
+	if state.Example == exampleNone && slices.ContainsFunc(names, usesDatabase) {
+		withMigrations, err = canMigrate(root, paths)
+		if err != nil {
+			return nil, err
+		}
+		if !withMigrations {
+			paths = slices.DeleteFunc(paths, func(name string) bool {
+				return slices.Contains(noneMigrationFiles, name)
 			})
 		}
 	}
@@ -452,4 +463,32 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 		updates = append(updates, rewrite{"go.sum", oldSums, []byte(next)})
 	}
 	return updates, nil
+}
+
+// canMigrate reports whether a project without an example can build and run
+// the Compose migrate job once paths are added. Skeletons created before it
+// shipped migrations have no migration stage in their Dockerfile.
+func canMigrate(root *os.Root, paths []string) (bool, error) {
+	dockerfile, err := root.ReadFile("Dockerfile")
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Contains(dockerfile, []byte("FROM runtime AS migration")) {
+		return false, nil
+	}
+	for _, name := range []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations/.gitkeep"} {
+		if slices.Contains(paths, name) {
+			continue
+		}
+		// The placeholder may be gone once the project has migrations.
+		if _, err := root.Stat(strings.TrimSuffix(name, "/.gitkeep")); errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }

@@ -1,0 +1,109 @@
+package data
+
+import (
+	"context"
+	stdsql "database/sql"
+	"os"
+	"strings"
+	"testing"
+
+	atlasmigrate "ariga.io/atlas/sql/migrate"
+	"github.com/go-sql-driver/mysql"
+	"github.com/google/uuid"
+)
+
+const (
+	migrationsDir = "../../deploy/migrations"
+	// mysqlDSNEnv names the DSN of a disposable MySQL server. The account must
+	// be allowed to create databases; each test uses a database of its own.
+	mysqlDSNEnv = "MYSQL_TEST_DSN"
+)
+
+// Atlas refuses to apply a directory whose files do not match atlas.sum.
+func TestMigrationChecksum(t *testing.T) {
+	dir, files := migrationFiles(t)
+	if len(files) == 0 {
+		t.Skip("the project has no migration yet")
+	}
+	if err := atlasmigrate.Validate(dir); err != nil {
+		t.Fatalf("%v; see Database migrations in README.md", err)
+	}
+}
+
+func TestMigrationsApplyMySQL(t *testing.T) {
+	if err := newMigratedMySQL(t).PingContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newMigratedMySQL returns a new MySQL database with every migration applied,
+// dropped when the test ends. It skips the test when mysqlDSNEnv is not set.
+// Use it for repo tests too: they then run against the schema of production.
+func newMigratedMySQL(t *testing.T) *stdsql.DB {
+	t.Helper()
+	dsn := os.Getenv(mysqlDSNEnv)
+	if dsn == "" {
+		t.Skipf("set %s to run against MySQL", mysqlDSNEnv)
+	}
+	config, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatalf("%s is not a valid DSN", mysqlDSNEnv)
+	}
+	// Cleanups run after t.Context() is canceled.
+	ctx := context.Background()
+	config.DBName, config.ParseTime = "", true
+	server := openMySQL(t, config)
+	name := "migration_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if _, err := server.ExecContext(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := server.ExecContext(ctx, "DROP DATABASE "+name); err != nil {
+			t.Error(err)
+		}
+	})
+
+	config.DBName = name
+	db := openMySQL(t, config)
+	_, files := migrationFiles(t)
+	for _, file := range files {
+		statements, err := file.Stmts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, statement := range statements {
+			if _, err := db.ExecContext(ctx, statement); err != nil {
+				t.Fatalf("%s: %v", file.Name(), err)
+			}
+		}
+	}
+	return db
+}
+
+// migrationFiles returns the migrations in the order Atlas applies them.
+func migrationFiles(t *testing.T) (*atlasmigrate.LocalDir, []atlasmigrate.File) {
+	t.Helper()
+	dir, err := atlasmigrate.NewLocalDir(migrationsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := dir.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, files
+}
+
+func openMySQL(t *testing.T, config *mysql.Config) *stdsql.DB {
+	t.Helper()
+	db, err := stdsql.Open("mysql", config.FormatDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
+}

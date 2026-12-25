@@ -22,10 +22,11 @@ arch-lint:
   script:
     - go run github.com/fe3dback/go-arch-lint@v1.19.3 check
 
-mysql-outbox:
+# Storage tests on MySQL; without MYSQL_TEST_DSN they skip, as in go-check.
+mysql-test:
   rules:
     - exists:
-        - internal/data/order_outbox_mysql_test.go
+        - internal/data/migrations_test.go
   services:
     - name: mysql:8.4
       alias: mysql
@@ -35,12 +36,13 @@ mysql-outbox:
   # this job, so no credential is stored here.
   variables:
     MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    MYSQL_TEST_DSN: "root@tcp(mysql:3306)/?timeout=5s"
     MYSQL_DATABASE: order_test
     ORDER_OUTBOX_TEST_MYSQL_DSN: "root@tcp(mysql:3306)/order_test?parseTime=true&timeout=5s"
   script:
     - |
       timeout 90 bash -c 'until (: >/dev/tcp/mysql/3306) 2>/dev/null; do sleep 1; done'
-    - go test -count=1 ./internal/data
+    - go test -count=1 ./internal/data/...
 
 frontend-check:
   image: node:24-bookworm-slim
@@ -56,5 +58,6 @@ frontend-check:
       for app in web/frontend web/frontend-react web/frontend-vue; do
         [ -f "$app/package-lock.json" ] || continue
         npm --prefix "$app" ci
+        npm --prefix "$app" test
         npm --prefix "$app" run build
       done

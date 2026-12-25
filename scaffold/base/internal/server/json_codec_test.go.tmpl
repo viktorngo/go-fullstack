@@ -1,0 +1,118 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/go-kratos/kratos/v3/encoding"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+	"google.golang.org/protobuf/types/known/typepb"
+)
+
+// openapi.yaml documents application/json with camelCase names and enum
+// strings, so both must reach the handler and come back in the reply.
+func TestJSONFollowsOpenAPI(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	var got *typepb.Field
+	srv.Route("/").POST("/fields", func(ctx kratoshttp.Context) error {
+		var in typepb.Field
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		got = &in
+		return ctx.Result(http.StatusOK, &in)
+	})
+	for name, body := range map[string]string{
+		"camelCase names and enum strings":  `{"kind":"TYPE_INT64","number":7,"typeUrl":"example.com/Item"}`,
+		"snake_case names and enum numbers": `{"kind":3,"number":7,"type_url":"example.com/Item"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got = nil
+			rec := postJSON(srv, "/fields", body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			if got.GetKind() != typepb.Field_TYPE_INT64 || got.GetNumber() != 7 || got.GetTypeUrl() != "example.com/Item" {
+				t.Fatalf("handler received %v", got)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Errorf("content type %q", ct)
+			}
+			var reply map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+				t.Fatal(err)
+			}
+			if reply["kind"] != "TYPE_INT64" || reply["typeUrl"] != "example.com/Item" {
+				t.Errorf("reply = %s", rec.Body)
+			}
+		})
+	}
+	t.Run("mistyped value is rejected", func(t *testing.T) {
+		if rec := postJSON(srv, "/fields", `{"number":"seven"}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+// A method with `body: "source_context"` binds a pointer to a message field.
+func TestJSONBindsBodyField(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	var in typepb.Type
+	srv.Route("/").POST("/types", func(ctx kratoshttp.Context) error {
+		if err := ctx.Bind(&in.SourceContext); err != nil {
+			return err
+		}
+		return ctx.Result(http.StatusOK, &in)
+	})
+	rec := postJSON(srv, "/types", `{"fileName":"item.proto"}`)
+	if rec.Code != http.StatusOK || in.GetSourceContext().GetFileName() != "item.proto" {
+		t.Fatalf("status %d, received %v: %s", rec.Code, &in, rec.Body)
+	}
+}
+
+func TestJSONEncodesErrors(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	srv.Route("/").POST("/fail", func(kratoshttp.Context) error {
+		return kratoserrors.NotFound("ITEM_NOT_FOUND", "item not found")
+	})
+	rec := postJSON(srv, "/fail", `{}`)
+	var reply struct {
+		Code            int
+		Reason, Message string
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusNotFound || reply.Code != http.StatusNotFound || reply.Reason != "ITEM_NOT_FOUND" || reply.Message != "item not found" {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+}
+
+// Kratos uses the same codec for plain Go values, such as JSON config files.
+func TestJSONKeepsPlainValues(t *testing.T) {
+	codec := encoding.GetCodec("json")
+	want := map[string]any{"snake_name": "x"}
+	data, err := codec.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := codec.Unmarshal(data, &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("round trip = %v, %v", got, err)
+	}
+}
+
+func postJSON(h http.Handler, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}

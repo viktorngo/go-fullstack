@@ -18,3 +18,5 @@ app.innerHTML = `
     <p>Start with <code>README.md</code> in the project root. It covers the layering contract, how to add your first resource and how to manage components.</p>
   </main>`;
 app.querySelector('h1')!.textContent = projectName;
+
+export {}; // makes this file a module, so main.test.ts can import it

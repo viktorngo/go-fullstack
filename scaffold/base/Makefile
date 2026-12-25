@@ -32,6 +32,12 @@ ifneq ($(FRONTEND_TARGETS),)
 $(FRONTEND_TARGETS):
 	npm --prefix web/$@ ci
 	npm --prefix web/$@ run build
+
+.PHONY: test-frontend
+test-frontend:
+	@for app in $(FRONTEND_TARGETS); do \
+		npm --prefix web/$$app ci && npm --prefix web/$$app test || exit 1; \
+	done
 endif
 
 build:

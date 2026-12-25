@@ -41,6 +41,12 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - name: Set up Node.js
+        # The frontend skeleton tests run npm in generated projects.
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+
       - name: Get dependencies
         run: go mod download
 
@@ -69,6 +75,20 @@ jobs:
     # test-skeleton) and runs go vet and go test in it: the skeleton's own
     # tests (cmd/server, internal/server, transports, archtest) run only there.
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          # A disposable CI database: root has no password and is reachable
+          # only from this job.
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -89,6 +109,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Generate, vet and test the skeleton
+        env:
+          MYSQL_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
         run: make test-skeleton DIR="$RUNNER_TEMP/skeleton"
 
       - name: Generated skeleton code is up to date
@@ -210,6 +232,7 @@ jobs:
         working-directory: ${{ runner.temp }}/example-order
         env:
           ORDER_OUTBOX_TEST_MYSQL_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/order_test?parseTime=true&timeout=5s
+          MYSQL_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
         run: go test ./...
 
       - name: Ent code is up to date
@@ -249,6 +272,15 @@ jobs:
           npm --prefix web/.lint ci
           npm --prefix web/.lint run lint
           npm --prefix web/.lint test
+
+      - name: Test and build the frontends
+        working-directory: ${{ runner.temp }}/example-order
+        run: |
+          for app in frontend frontend-react frontend-vue; do
+            npm --prefix "web/$app" ci --no-audit --no-fund || exit 1
+            npm --prefix "web/$app" test || exit 1
+            npm --prefix "web/$app" run build || exit 1
+          done
 
       - name: Check generated TypeScript SDK
         working-directory: ${{ runner.temp }}/example-order

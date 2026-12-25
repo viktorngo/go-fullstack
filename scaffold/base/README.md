@@ -26,6 +26,11 @@ client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
   constructor returns the interface: `func New<Resource>Repo(d *Data) biz.<Resource>Repo`.
 - `service` validates requests, converts DTO to DO, calls the usecase and
   returns `biz` errors. It holds no business rules and no storage access.
+- Clients see the reason and message of a typed error. `observability.Server`
+  replaces every other error and every 500 with `internal error` (gRPC
+  `Internal`) and logs the original, so a message in a typed error must be
+  safe to show. A handler that is not generated from a proto gets this only
+  when it runs through `ctx.Middleware`.
 - `data` maps driver errors to `biz` typed errors and keeps driver types inside
   `internal/data`.
 - Pass the incoming `ctx` down every call. Do not create `context.Background()`
@@ -81,9 +86,14 @@ modified and check for conflicts without writing to the project.
 | --- | --- | --- |
 | `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL (Compose) once a database is configured |
 | `grpc` | gRPC on port 9000 | MySQL (Compose) once a database is configured |
-| `consumer` | Kafka consumer transport | Kafka |
+| `consumer` | Kafka consumer transport; idles until a handler is registered | Kafka |
 | `worker` | Temporal worker | Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
+
+REST accepts and returns `application/json` in the
+[proto3 JSON format](https://protobuf.dev/programming-guides/json/) that
+`openapi.yaml` describes: camelCase names, enum names, RFC 3339 timestamps and
+64-bit integers as strings. `application/protojson` gives the same format.
 
 ## Add your first resource
 
@@ -179,11 +189,12 @@ coding agents read the same contract in
      `//go:generate go run -mod=mod entgo.io/ent/cmd/ent generate --feature sql/lock ./schema`;
    - run `make generate`, build the `*ent.Client` on top of the driver in
      `NewData`, and implement `biz.<Resource>Repo` in `internal/data/`;
-   - for versioned migrations, add `atlas.hcl` with an `ent://internal/data/ent/schema`
-     source and a `file://deploy/migrations` directory, then run
-     `atlas migrate diff <name> --env ent` and commit the reviewed SQL and `atlas.sum`.
-     Add a migration stage to the Dockerfile and a `migrate` service to Compose
-     when you apply migrations there.
+   - create the first migration with `atlas migrate diff <name> --env ent` and
+     commit the reviewed SQL and `atlas.sum`; `atlas.hcl`, the Dockerfile stage
+     and the Compose service are already there (see
+     [Database migrations](#database-migrations));
+   - test the repo on the database that `newMigratedMySQL` in
+     `internal/data/migrations_test.go` returns, so it runs on the migrated schema.
    Register the repo constructor in `data.ProviderSet`. Packages under
    `internal/data/<sub>/` belong to the `data` layer too.
 4. **Service**: add `internal/service/<resource>.go`, register it in
@@ -215,6 +226,9 @@ Temporal clients there; those belong in `internal/data`.
   `WebSocket` and HTTP client imports under `web/`, and inline ESLint comments
   are ignored. Before the first API call, add an API client module and allow
   it in `web/.lint/eslint.config.mjs`.
+- **Frontend tests.** Each SPA has Vitest with jsdom and a first test in
+  `web/<frontend>/src/main.test.ts`. Put tests next to the code as `src/**/*.test.ts` (or
+  `.tsx`) and run them with `make test-frontend`, or `npm test` in one app.
 - **API proxy.** The Go frontend server proxies `/v1` and `/v1/` to the URL in
   `FRONTEND_API` (Compose sets it to the `rest` service). Put your REST routes
   under `/v1/` or change `internal/server/spa.go`.
@@ -257,8 +271,8 @@ before sending tokens outside local development.
 ## GitLab CI
 
 Commit `.gitlab-ci.yml` with the generated project and push it to GitLab. Use
-a runner that supports container images. Branch pushes and merge requests
-trigger the pipeline. An open merge request takes over checks for its source
+a runner that supports container images and service containers. Branch pushes
+and merge requests trigger the pipeline. An open merge request takes over checks for its source
 branch to avoid duplicate runs.
 
 | Job | When it runs | Checks |
@@ -266,6 +280,7 @@ branch to avoid duplicate runs.
 | `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of each installed SPA |
+| `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations |
 
 ## Agent Harness Kit
 
@@ -347,6 +362,31 @@ generated services.
 Compose starts a MySQL service, but the configs declare no database, so the app does not connect to it. To use it, set `data.database.driver`
 and `data.database.source` in a config file, or `KRATOS_DATABASE_SOURCE`, with
 a DSN that includes `parseTime=true`.
+
+### Database migrations
+
+`deploy/migrations` holds the SQL that Atlas applies, listed in `atlas.sum`.
+Compose runs a one-shot `migrate` service before any mode that uses MySQL;
+it does nothing while the directory is empty. To run a mode directly, install
+the Atlas CLI, set `ATLAS_DATABASE_URL` to the URL of the migration account
+(`mysql://...`, not the DSN of the app) and run `go run ./cmd/server migrate`.
+
+After you change an Ent schema, run `go generate ./internal/data/ent`, then
+`atlas migrate diff <name> --env ent` with the standard Atlas CLI (its
+`ent://` loader is not in the Community build; it needs Docker). Review the SQL
+and commit it with `atlas.sum`. Never edit a migration that has been applied.
+
+`go test ./internal/data` checks `atlas.sum`. The tests that apply the
+migrations need a disposable MySQL server on which the account may create
+databases; they skip when `MYSQL_TEST_DSN` is not set:
+
+```bash
+docker run --rm -d --name migration-test -p 127.0.0.1:13307:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4
+MYSQL_TEST_DSN='root@tcp(127.0.0.1:13307)/' go test -count=1 ./internal/data/...
+docker rm -f migration-test
+```
+
+### Configuration
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer and worker are 8081, 8082, 8083 and 8084 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 
