@@ -106,6 +106,35 @@ func TestHTTPPayloadLimit(t *testing.T) {
 	}
 }
 
+// zeroInventoryService records the last AdjustStock request that reaches it.
+type zeroInventoryService struct {
+	orderv1.UnimplementedInventoryServiceServer
+	last *orderv1.AdjustStockRequest
+}
+
+func (s *zeroInventoryService) AdjustStock(_ context.Context, req *orderv1.AdjustStockRequest) (*orderv1.InventoryItem, error) {
+	s.last = req
+	return &orderv1.InventoryItem{Sku: req.GetSku()}, nil
+}
+
+// The HTTP server rejects a REQUIRED field that holds zero, but an empty
+// shelf and a free item are valid stock.
+func TestHTTPAdjustStockAcceptsZero(t *testing.T) {
+	inventory := &zeroInventoryService{}
+	srv := newHTTPServer(&conf.Server{}, nil)
+	orderv1.RegisterInventoryServiceHTTPServer(srv.Server, inventory)
+	req := httptest.NewRequest(http.MethodPost, "/v1/inventory-items/SHIRT/adjust", strings.NewReader(`{"onHand":0,"unitPrice":"0"}`))
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	srv.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("response = %d %s, want 200", response.Code, response.Body)
+	}
+	if got := inventory.last; got.GetSku() != "SHIRT" || got.OnHand == nil || got.GetOnHand() != 0 || got.UnitPrice == nil || got.GetUnitPrice() != 0 {
+		t.Fatalf("request = %v, want SHIRT with explicit zeros", got)
+	}
+}
+
 func TestWebSocketPayloadLimit(t *testing.T) {
 	const readLimit = 128
 	streams := newWebSockets(readLimit)

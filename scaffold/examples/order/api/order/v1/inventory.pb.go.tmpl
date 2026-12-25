@@ -309,11 +309,13 @@ type AdjustStockRequest struct {
 	// Stock keeping unit of the item to adjust or create.
 	Sku string `protobuf:"bytes,1,opt,name=sku,proto3" json:"sku,omitempty"`
 	// New number of units in stock. Must not be negative or below the reserved
-	// quantity.
-	OnHand int32 `protobuf:"varint,2,opt,name=on_hand,json=onHand,proto3" json:"on_hand,omitempty"`
+	// quantity. Must be sent, and 0 is valid: it is not marked REQUIRED because
+	// the HTTP server rejects a REQUIRED field that holds zero.
+	OnHand *int32 `protobuf:"varint,2,opt,name=on_hand,json=onHand,proto3,oneof" json:"on_hand,omitempty"`
 	// New price of one unit in VNĐ minor units. Must not be negative. Orders
-	// already placed keep the price they froze.
-	UnitPrice     int64 `protobuf:"varint,3,opt,name=unit_price,json=unitPrice,proto3" json:"unit_price,omitempty"`
+	// already placed keep the price they froze. Must be sent, and 0 is valid,
+	// as for on_hand.
+	UnitPrice     *int64 `protobuf:"varint,3,opt,name=unit_price,json=unitPrice,proto3,oneof" json:"unit_price,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -356,15 +358,15 @@ func (x *AdjustStockRequest) GetSku() string {
 }
 
 func (x *AdjustStockRequest) GetOnHand() int32 {
-	if x != nil {
-		return x.OnHand
+	if x != nil && x.OnHand != nil {
+		return *x.OnHand
 	}
 	return 0
 }
 
 func (x *AdjustStockRequest) GetUnitPrice() int64 {
-	if x != nil {
-		return x.UnitPrice
+	if x != nil && x.UnitPrice != nil {
+		return *x.UnitPrice
 	}
 	return 0
 }
@@ -392,12 +394,15 @@ const file_order_v1_inventory_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x16\n" +
 	"\x06filter\x18\x03 \x01(\tR\x06filter\x12\x19\n" +
-	"\border_by\x18\x04 \x01(\tR\aorderBy\"m\n" +
+	"\border_by\x18\x04 \x01(\tR\aorderBy\"\x88\x01\n" +
 	"\x12AdjustStockRequest\x12\x15\n" +
 	"\x03sku\x18\x01 \x01(\tB\x03\xe0A\x02R\x03sku\x12\x1c\n" +
-	"\aon_hand\x18\x02 \x01(\x05B\x03\xe0A\x02R\x06onHand\x12\"\n" +
+	"\aon_hand\x18\x02 \x01(\x05H\x00R\x06onHand\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"unit_price\x18\x03 \x01(\x03B\x03\xe0A\x02R\tunitPrice2\xf1\x02\n" +
+	"unit_price\x18\x03 \x01(\x03H\x01R\tunitPrice\x88\x01\x01B\n" +
+	"\n" +
+	"\b_on_handB\r\n" +
+	"\v_unit_price2\xf1\x02\n" +
 	"\x10InventoryService\x12w\n" +
 	"\x12ListInventoryItems\x12#.order.v1.ListInventoryItemsRequest\x1a\x1a.order.v1.InventoryItemSet\" \x82\xd3\xe4\x93\x02\x1a\x12\x18/v1/inventory-items/list\x12q\n" +
 	"\vAdjustStock\x12\x1c.order.v1.AdjustStockRequest\x1a\x17.order.v1.InventoryItem\"+\x82\xd3\xe4\x93\x02%:\x01*\" /v1/inventory-items/{sku}/adjust\x12q\n" +
@@ -443,6 +448,7 @@ func file_order_v1_inventory_proto_init() {
 	if File_order_v1_inventory_proto != nil {
 		return
 	}
+	file_order_v1_inventory_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -24,6 +24,7 @@ service InventoryService {
   // the inventory item if it does not exist yet. For staff.
   // Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
   // negative or below the reserved quantity, or unit_price is negative.
+  // Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
   rpc AdjustStock (AdjustStockRequest) returns (InventoryItem) {
     option (google.api.http) = {
       post: "/v1/inventory-items/{sku}/adjust"
@@ -104,9 +105,11 @@ message AdjustStockRequest {
   // Stock keeping unit of the item to adjust or create.
   string sku = 1 [(google.api.field_behavior) = REQUIRED];
   // New number of units in stock. Must not be negative or below the reserved
-  // quantity.
-  int32 on_hand = 2 [(google.api.field_behavior) = REQUIRED];
+  // quantity. Must be sent, and 0 is valid: it is not marked REQUIRED because
+  // the HTTP server rejects a REQUIRED field that holds zero.
+  optional int32 on_hand = 2;
   // New price of one unit in VNĐ minor units. Must not be negative. Orders
-  // already placed keep the price they froze.
-  int64 unit_price = 3 [(google.api.field_behavior) = REQUIRED];
+  // already placed keep the price they froze. Must be sent, and 0 is valid,
+  // as for on_hand.
+  optional int64 unit_price = 3;
 }

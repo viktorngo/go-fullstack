@@ -47,7 +47,7 @@ func newOrderFixture(t *testing.T) *orderFixture {
 	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals, slog.New(slog.DiscardHandler))
 	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(time.Millisecond)}}
 	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, stock: stock, repo: repo, signals: signals}
-	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
+	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: proto.Int32(10), UnitPrice: proto.Int64(150000)}); err != nil {
 		t.Fatal(err)
 	}
 	return f

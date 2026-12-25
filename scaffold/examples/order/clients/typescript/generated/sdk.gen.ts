@@ -38,6 +38,7 @@ export const inventoryServiceGetInventoryItem = <ThrowOnError extends boolean = 
  * the inventory item if it does not exist yet. For staff.
  * Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
  * negative or below the reserved quantity, or unit_price is negative.
+ * Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
  */
 export const inventoryServiceAdjustStock = <ThrowOnError extends boolean = false>(options: Options<InventoryServiceAdjustStockData, ThrowOnError>): RequestResult<InventoryServiceAdjustStockResponses, unknown, ThrowOnError> => (options.client ?? client).post<InventoryServiceAdjustStockResponses, unknown, ThrowOnError>({
     url: '/v1/inventory-items/{sku}/adjust',

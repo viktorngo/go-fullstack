@@ -14,14 +14,16 @@ export type OrderV1AdjustStockRequest = {
     sku: string;
     /**
      * New number of units in stock. Must not be negative or below the reserved
-     * quantity.
+     * quantity. Must be sent, and 0 is valid: it is not marked REQUIRED because
+     * the HTTP server rejects a REQUIRED field that holds zero.
      */
-    onHand: number;
+    onHand?: number;
     /**
      * New price of one unit in VNĐ minor units. Must not be negative. Orders
-     * already placed keep the price they froze.
+     * already placed keep the price they froze. Must be sent, and 0 is valid,
+     * as for on_hand.
      */
-    unitPrice: string;
+    unitPrice?: string;
 };
 
 /**

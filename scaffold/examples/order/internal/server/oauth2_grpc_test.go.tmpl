@@ -19,6 +19,7 @@ import (
 	health "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -303,7 +304,7 @@ func TestGRPCOrderScopes(t *testing.T) {
 			return err
 		}},
 		{"AdjustStock", "inventory.write", func(ctx context.Context) error {
-			_, err := s.inventory.AdjustStock(ctx, &orderv1.AdjustStockRequest{Sku: "SHIRT", OnHand: 10, UnitPrice: 150000})
+			_, err := s.inventory.AdjustStock(ctx, &orderv1.AdjustStockRequest{Sku: "SHIRT", OnHand: proto.Int32(10), UnitPrice: proto.Int64(150000)})
 			return err
 		}},
 	} {

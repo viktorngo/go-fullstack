@@ -61,9 +61,10 @@ func (s *InventoryService) ListInventoryItems(ctx context.Context, req *v1.ListI
 }
 
 // AdjustStock sets the units on hand and the unit price of a sku, creating
-// the item when it does not exist yet.
+// the item when it does not exist yet. Both values must be sent, so that an
+// omitted one never becomes zero.
 func (s *InventoryService) AdjustStock(ctx context.Context, req *v1.AdjustStockRequest) (*v1.InventoryItem, error) {
-	if strings.TrimSpace(req.GetSku()) == "" {
+	if strings.TrimSpace(req.GetSku()) == "" || req.OnHand == nil || req.UnitPrice == nil {
 		return nil, biz.ErrInventoryInvalidArgument
 	}
 	item, err := s.uc.Adjust(ctx, req.GetSku(), req.GetOnHand(), req.GetUnitPrice())

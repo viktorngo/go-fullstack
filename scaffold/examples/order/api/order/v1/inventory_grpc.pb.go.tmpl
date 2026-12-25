@@ -40,6 +40,7 @@ type InventoryServiceClient interface {
 	// the inventory item if it does not exist yet. For staff.
 	// Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
 	// negative or below the reserved quantity, or unit_price is negative.
+	// Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
 	AdjustStock(ctx context.Context, in *AdjustStockRequest, opts ...grpc.CallOption) (*InventoryItem, error)
 	// GetInventoryItem returns a single inventory item by its sku.
 	// Returns NOT_FOUND (INVENTORY_NOT_FOUND) if no item exists with that sku.
@@ -101,6 +102,7 @@ type InventoryServiceServer interface {
 	// the inventory item if it does not exist yet. For staff.
 	// Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
 	// negative or below the reserved quantity, or unit_price is negative.
+	// Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
 	AdjustStock(context.Context, *AdjustStockRequest) (*InventoryItem, error)
 	// GetInventoryItem returns a single inventory item by its sku.
 	// Returns NOT_FOUND (INVENTORY_NOT_FOUND) if no item exists with that sku.

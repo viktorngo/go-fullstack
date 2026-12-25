@@ -7,11 +7,12 @@ import (
 
 	v1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	"github.com/viktorngo/go-fullstack/internal/biz"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestInventoryServiceAdjustAndGet(t *testing.T) {
 	f := newOrderFixture(t)
-	item, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: 4, UnitPrice: 120000})
+	item, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: proto.Int32(4), UnitPrice: proto.Int64(120000)})
 	if err != nil || item.GetOnHand() != 4 || item.GetUnitPrice() != 120000 || item.GetVersion() != 2 {
 		t.Fatalf("adjust = %v, %v", item, err)
 	}
@@ -25,12 +26,19 @@ func TestInventoryServiceAdjustAndGet(t *testing.T) {
 	assertReason(t, err, http.StatusNotFound, v1.ErrorReason_INVENTORY_NOT_FOUND.String())
 	_, err = f.inventory.GetInventoryItem(customerA, &v1.GetInventoryItemRequest{Sku: " "})
 	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
-	_, err = f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{})
-	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
 	for _, req := range []*v1.AdjustStockRequest{
-		{Sku: "SHIRT", OnHand: -1, UnitPrice: 1},
-		{Sku: "SHIRT", OnHand: 0, UnitPrice: 1}, // below the reserved unit
-		{Sku: "SHIRT", OnHand: 5, UnitPrice: -1},
+		{},
+		// An omitted value must not silently become zero.
+		{Sku: "SOCK", OnHand: proto.Int32(1)},
+		{Sku: "SOCK", UnitPrice: proto.Int64(1)},
+	} {
+		_, err = f.inventory.AdjustStock(staff, req)
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+	for _, req := range []*v1.AdjustStockRequest{
+		{Sku: "SHIRT", OnHand: proto.Int32(-1), UnitPrice: proto.Int64(1)},
+		{Sku: "SHIRT", OnHand: proto.Int32(0), UnitPrice: proto.Int64(1)}, // below the reserved unit
+		{Sku: "SHIRT", OnHand: proto.Int32(5), UnitPrice: proto.Int64(-1)},
 	} {
 		_, err = f.inventory.AdjustStock(staff, req)
 		assertReason(t, err, http.StatusBadRequest, v1.ErrorReason_INVENTORY_INVALID_ADJUSTMENT.String())
@@ -40,7 +48,7 @@ func TestInventoryServiceAdjustAndGet(t *testing.T) {
 func TestListInventoryItemsPages(t *testing.T) {
 	f := newOrderFixture(t)
 	for _, sku := range []string{"CAP", "SOCK"} {
-		if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: sku, OnHand: 1, UnitPrice: 1}); err != nil {
+		if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: sku, OnHand: proto.Int32(1), UnitPrice: proto.Int64(1)}); err != nil {
 			t.Fatal(err)
 		}
 	}
