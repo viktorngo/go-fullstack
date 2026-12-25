@@ -2,6 +2,7 @@ package project
 
 import (
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -268,6 +269,37 @@ func TestComposeCronjobDatabaseByExample(t *testing.T) {
 		env, _ := model.Services[service]["environment"].(map[string]any)
 		if env["KRATOS_DATABASE_SOURCE"] == nil {
 			t.Errorf("%s has no KRATOS_DATABASE_SOURCE", service)
+		}
+	}
+}
+
+// TestComposeImagesUseLatest keeps the pulled Compose images on latest. A
+// pinned temporalio/temporal:1.6.2 bundled a UI whose Content-Security-Policy
+// Chrome 158 and later block, so the Temporal page stayed blank.
+func TestComposeImagesUseLatest(t *testing.T) {
+	template, err := readBase("compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile("testdata/smoke.compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string][]byte{"compose.yaml": template, "smoke.compose.yaml": fixture} {
+		var model composeModel
+		if err := yaml.Unmarshal(data, &model); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		for name, service := range model.Services {
+			image, _ := service["image"].(string)
+			// Services built from the project, and Atlas, which must match the
+			// version the migration image in the Dockerfile copies.
+			if image == "" || service["build"] != nil || strings.HasPrefix(image, "todo-service:") || strings.HasPrefix(image, "arigaio/atlas:") {
+				continue
+			}
+			if !strings.HasSuffix(image, ":latest") {
+				t.Errorf("%s: service %s uses %s, want the latest tag", file, name, image)
+			}
 		}
 	}
 }

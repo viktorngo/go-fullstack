@@ -8,7 +8,7 @@ services:
     command: [migrate, apply, --env, deploy]
 
   mysql:
-    image: mysql:8.4
+    image: mysql:latest
     # A disposable test database: root has no password and the port is bound
     # to 127.0.0.1 only, so the fixture stores no credential.
     environment:
@@ -23,7 +23,7 @@ services:
       retries: 30
 
   kafka:
-    image: apache/kafka-native:4.2.2
+    image: apache/kafka-native:latest
     ports: ["127.0.0.1:${SMOKE_KAFKA_PORT:?required}:29092"]
     environment:
       KAFKA_NODE_ID: "1"
@@ -44,7 +44,7 @@ services:
       retries: 30
 
   temporal:
-    image: temporalio/temporal:1.6.2
+    image: temporalio/temporal:latest
     command: [server, start-dev, --ip, 0.0.0.0, --headless]
     ports: ["127.0.0.1::7233"]
     healthcheck:
