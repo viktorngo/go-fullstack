@@ -193,6 +193,11 @@ Other skills are `/project-change`, `/frontend-change`, `/project-debug`,
 `/project-review` and `/project-verify`. The agents are `project-explorer`,
 `project-implementer` and `project-reviewer`.
 
+Claude builds new UI in `frontend-react` and `frontend-vue` with shadcn. To use
+another library, name it in your request, or under "Project rules" in
+`CLAUDE.md` for every request. An app that already has a component library keeps
+it, and the plain TypeScript `frontend` cannot use shadcn.
+
 Keep Bash, jq, Go/gofmt and gopls on PATH. The `gopls-lsp` plugin gives Claude
 Code semantic navigation of Go code.
 

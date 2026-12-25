@@ -13,6 +13,10 @@ stylesheet, find its consumers among the applications installed in the project.
 
 ## Implement the change
 
+- When the user names no UI library, build UI with shadcn. Before the first UI
+  edit, read [shadcn](../../agent-harness/references/shadcn.md): it says which
+  library applies to this app and how to set shadcn up. State the choice in one
+  line to the user.
 - Reuse the application's components, styles, and state patterns. Keep framework
   details in the owning application and shared behavior in the existing shared
   modules.

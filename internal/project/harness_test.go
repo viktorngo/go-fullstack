@@ -589,6 +589,30 @@ func TestHarnessChecksImagesAndStack(t *testing.T) {
 	}
 }
 
+// TestHarnessDefaultsToShadcn keeps shadcn the UI library an agent picks when
+// the user names none, in the skill for frontend work and in the steps that
+// decide a feature's design before it.
+func TestHarnessDefaultsToShadcn(t *testing.T) {
+	dir := writeHarness(t)
+	for name, wants := range map[string][]string{
+		"skills/frontend-change/SKILL.md":    {"names no UI library, build UI with shadcn", "](../../agent-harness/references/shadcn.md)"},
+		"skills/brainstorm/SKILL.md":         {"](../../agent-harness/references/shadcn.md)"},
+		"skills/write-spec/spec-template.md": {"UI library: shadcn"},
+		"agent-harness/references/shadcn.md": {"components.json", "shadcn@", "shadcn-vue@", "@tailwindcss/vite", "docker compose build"},
+	} {
+		text, err := os.ReadFile(filepath.Join(dir, ".claude", filepath.FromSlash(name)))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(text), want) {
+				t.Errorf("%s does not mention %q", name, want)
+			}
+		}
+	}
+}
+
 // TestUpgradeGuideNamesEveryRecordedKit covers the manifests of older versions,
 // where any of these names makes "add agent-harness" report the kit as installed.
 func TestUpgradeGuideNamesEveryRecordedKit(t *testing.T) {

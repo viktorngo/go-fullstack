@@ -166,6 +166,8 @@ Hãy mô tả tính năng bạn cần. Claude đi qua bốn bước và chờ b�
 
 Thay đổi nhỏ và rõ ràng được làm ngay, không cần spec hay plan. Nói "làm luôn" để bỏ qua các lần duyệt: test vẫn chạy, và Claude không commit nếu bạn không yêu cầu.
 
+Khi làm giao diện mới cho `frontend-react` và `frontend-vue`, Claude mặc định dùng shadcn. Muốn dùng thư viện khác, hãy nêu tên trong yêu cầu, hoặc ghi vào mục "Project rules" của `CLAUDE.md` để áp dụng cho mọi yêu cầu. App đã có thư viện component thì giữ thư viện đó; app TypeScript thuần `frontend` không dùng được shadcn.
+
 Cách bật kiểm tra trước commit và cách cập nhật project tạo bằng phiên bản cũ nằm trong [README mẫu](../scaffold/base/README.md#agent-harness-kit).
 
 ## Xử lý lỗi thường gặp

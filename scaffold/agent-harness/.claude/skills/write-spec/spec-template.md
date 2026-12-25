@@ -25,7 +25,7 @@ Status: Draft
 | `deploy/migrations` | <tables and columns added, changed or dropped; what happens to existing rows> |
 | `internal/service` | <input validation, DTO ↔ DO conversion> |
 | `internal/server`, `cmd/server/components` | <registration, Wire, runtime modes> |
-| `web/` | <screens, states, API calls> |
+| `web/` | <screens, states, API calls. UI library: shadcn, or the one the user named or the app already has> |
 
 ## Components
 

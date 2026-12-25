@@ -30,7 +30,9 @@ Settle these before comparing approaches:
 - what must happen together or not at all
 - what is out of scope
 
-Decide technical details yourself and state them. End the turn after a
+Decide technical details yourself and state them. For a feature with screens,
+[shadcn](../../agent-harness/references/shadcn.md) says which UI library to use;
+do not ask the user to pick one. End the turn after a
 question and wait for the answer.
 
 ## 3. Present the approaches
