@@ -36,8 +36,9 @@ location, consequence, severity, and smallest suitable fix. Include missing
 requirements and behavioral tests; do not invent findings from style preferences.
 Do not claim supplied test evidence was run by the reviewer.
 
-Apply [review criteria](../../agent-harness/references/review-criteria.md) when the change
-affects production load or introduces complexity. Before delegating a change
+Apply [review criteria](../../agent-harness/references/review-criteria.md) to every change,
+in direct and delegated review. In the handoff, say whether the MySQL and
+frontend tests ran, were skipped or are not affected. Before delegating a change
 that adds or removes work per item, request, or retry, check the project README
 and any relevant deployment or limit files. Include the documented workload,
 limits, and source locations in the reviewer handoff when available. Tie the

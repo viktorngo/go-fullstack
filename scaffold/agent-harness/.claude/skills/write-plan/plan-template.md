@@ -11,6 +11,7 @@ Status: Draft
 - Runs: <in order, or parallel with task N>
 - Layers: <`api`, `biz`, `data`, `service`, wiring, `web`>
 - Files: <paths to create or change>
+- Migration: <name of the new file in `deploy/migrations`, or none>
 - Interfaces: <used and created, with signatures>
 - Example: <file from the pattern map, or none and the guide to follow>
 - Tests: <test names and what each proves>
@@ -24,4 +25,5 @@ Status: Draft
 ## Final check
 
 - [ ] `go test ./...`, `go vet ./...` and `make lint-arch` pass
+- [ ] MySQL tests ran, not skipped, and `make test-frontend` passes: <each one, or not affected>
 - [ ] Each acceptance criterion of the spec has evidence

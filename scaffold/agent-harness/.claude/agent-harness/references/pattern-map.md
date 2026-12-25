@@ -58,4 +58,8 @@ resource. The step-by-step checklist is in `add-a-resource.md`.
 - **Partial update with a field mask** (`Update<Resource>` with
   `fieldmask.Update`) and **delete** (`Delete<Resource>`): orders are never
   updated or deleted, so there is no example. Follow the checklist in
-  `add-a-resource.md` and the layering contract in `kratos-ddd.md`.
+  `add-a-resource.md` and the layering contract in `kratos-ddd.md`, and guard
+  the update with a version like `UpdateItem` in
+  `examples/order/internal/data/inventory.go.txt`.
+- **Database migration**: Atlas generates it from the Ent schema. Follow step 3
+  of `add-a-resource.md`.

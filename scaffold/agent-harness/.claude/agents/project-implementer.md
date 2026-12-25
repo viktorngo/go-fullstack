@@ -36,7 +36,8 @@ example file, the relevant source, and:
 5. Inspect the changed imports, conversions and affected tests against the layer
    rules.
 
-Use Bash only to run tests, static checks and the project's code generation. Do
+Use Bash only to run tests, static checks and the project's code generation,
+which includes `atlas migrate diff`. Report MySQL tests that skipped as not run. Do
 not install tools, start services, change Git state, or use the shell to edit
 files.
 

@@ -50,7 +50,8 @@ Keep the field names, the `Status` line and paths as they are.
 ## 4. Check it yourself
 
 Every acceptance criterion maps to a task and a test. Every changed proto,
-config schema or provider set has its `make` command. No task edits generated
+config schema or provider set has its `make` command. Every changed table has
+its migration and a MySQL test in the same task. No task edits generated
 files or adds a forbidden import. Names match between tasks.
 
 ## 5. Ask for approval

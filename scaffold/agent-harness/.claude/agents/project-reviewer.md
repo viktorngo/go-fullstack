@@ -35,8 +35,8 @@ that no step of [add a resource](../agent-harness/references/add-a-resource.md)
 is missing.
 Check that each changed rule holds through the usecase regardless of entry
 point, and that DTO/DO/PO mappings and dependencies respect their boundaries.
-Read [review criteria](../agent-harness/references/review-criteria.md) for production workload
-and complexity findings. When a change adds or removes work per item, request,
+Read [review criteria](../agent-harness/references/review-criteria.md) for every review: check
+the template contracts the diff touches, then workload and complexity. When a change adds or removes work per item, request,
 or retry, check the supplied workload source, or look for the project README
 and relevant limits before treating the workload as unknown. For code that can
 be removed, name the actual replacement and the behavior it must preserve.

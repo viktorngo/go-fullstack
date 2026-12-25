@@ -25,3 +25,14 @@ be exercised by another package's tests. Test output from another agent must be
 identified as supplied evidence.
 After further source changes, rerun checks whose evidence is invalidated. Never
 describe a skipped check or an earlier passing run as verification of the final code.
+
+## Tests that a green `go test ./...` can miss
+
+- **MySQL**: the storage tests that need MySQL skip when `MYSQL_TEST_DSN` is
+  not set. After a change to a schema, migration or query, run
+  `go test -count=1 -v ./internal/data/...` with it set to a disposable server
+  and check that they ran. The project README shows how to start one; get
+  authorization first. If you cannot, report these tests as not run. CI runs
+  them in the `mysql-test` job.
+- **Frontend**: `make test-frontend` runs Vitest in every installed frontend.
+  Put a test beside the code as `*.test.ts` or `*.test.tsx`.

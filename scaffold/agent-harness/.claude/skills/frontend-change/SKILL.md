@@ -30,8 +30,11 @@ stylesheet, find its consumers among the applications installed in the project.
 
 ## Verify the result
 
+- Add a test beside the changed code for new behavior, including the error
+  state, and see it fail first.
 - Run the project's relevant lint, type checks, tests, and build for the target
-  application. When shared code changes, verify the installed applications that
+  application: `make lint-frontend`, then `npm test` and `npm run build` in its
+  directory. When shared code changes, verify the installed applications that
   consume it.
 - For visible or interactive changes, exercise the changed flow in a browser
   using the project's test setup or a local runtime. Include the error path when

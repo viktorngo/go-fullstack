@@ -22,6 +22,7 @@ Status: Draft
 | `api/` | <RPCs, messages, error reasons> |
 | `internal/biz` | <domain objects, usecases, repo interface, business rules, errors> |
 | `internal/data` | <persistence objects, queries, transactions, driver error mapping> |
+| `deploy/migrations` | <tables and columns added, changed or dropped; what happens to existing rows> |
 | `internal/service` | <input validation, DTO ↔ DO conversion> |
 | `internal/server`, `cmd/server/components` | <registration, Wire, runtime modes> |
 | `web/` | <screens, states, API calls> |

@@ -13,7 +13,10 @@ Identify the affected components and their build, test, and static-check command
 Run the checks from the appropriate directories with the required environment.
 For Go changes, run `go test ./...`, `go vet ./...` and `make lint-arch` when the
 Makefile has that target. Its first run downloads the tool. For frontend changes, use the verification steps in
-[frontend-change](../frontend-change/SKILL.md). Include targeted regression
+[frontend-change](../frontend-change/SKILL.md). For a schema, migration or query
+change, run the MySQL tests that
+[testing guidance](../../agent-harness/references/testing.md) describes; `go test ./...` skips
+them without `MYSQL_TEST_DSN`. Include targeted regression
 evidence and concurrency checks when warranted. Obtain authorization before
 installing tools or starting external services.
 

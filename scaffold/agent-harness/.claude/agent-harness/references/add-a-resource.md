@@ -28,6 +28,12 @@ Define `Create<Resource>`, `Get<Resource>`, `List<Resources>`,
 the error reasons in `error_reason.proto`, then run `make api`. Never edit
 generated `*.pb.go`, `*_grpc.pb.go` or `*_http.pb.go`.
 
+The HTTP server rejects a `REQUIRED` field that holds its zero value (`0`,
+`false`, `""`, the first enum value), even when the client sent it and even
+when the field is `optional`. Where zero is valid input, declare the field
+`optional` without `REQUIRED`, reject a missing value in `service`, and test
+the zero through the HTTP server.
+
 A project generated without `--example` has no proto yet, so the first resource
 also sets up code generation. Check for `buf.api.yaml` at the project root; if
 it is missing:
@@ -116,6 +122,9 @@ Declare the domain object (no proto, no storage tags), the
 - `examples/order/internal/biz/inventory.go.txt`
 - `examples/order/internal/biz/order_event.go.txt`
 
+Write the message of a typed error for the client, which receives it unchanged.
+See [errors and context](errors-and-context.md).
+
 ## 3. Repo implementation in `data`
 
 Implement `biz.<Resource>Repo`; the constructor returns the interface. Add a
@@ -124,8 +133,26 @@ differs. Map driver errors to `biz` typed errors. Repos receive the shared
 `*Data` and never build their own clients. Event publishers and workflow
 starters are implemented here too, on the shared producer and Temporal client.
 
+A new or changed table needs a migration in the same commit:
+
+1. Edit `internal/data/ent/schema` and run `make generate`. In a project
+   without Ent, first add `internal/data/ent/generate.go` as the project README
+   describes.
+2. Run `atlas migrate diff <name> --env ent`. It needs the standard Atlas CLI
+   and Docker. When one is missing, tell the user; do not write the SQL or
+   `atlas.sum` by hand.
+3. Read the SQL in `deploy/migrations` for table locks, dropped data and
+   `NOT NULL` columns without a default. Commit it with `atlas.sum`.
+4. Test the repo on the database that `newMigratedMySQL` in
+   `internal/data/migrations_test.go` returns, so it runs on the migrated
+   schema.
+
+An update must not overwrite a change made since the caller read the row. Guard
+the write with a version, as `UpdateItem` in the inventory example does.
+
 - `examples/order/internal/data/order.go.txt`
 - `examples/order/internal/data/order_test.go.txt`
+- `examples/order/internal/data/inventory.go.txt`
 - `examples/order/internal/data/transaction.go.txt`
 - `examples/order/internal/data/order_outbox.go.txt`
 - `examples/order/internal/data/order_workflow.go.txt`
@@ -141,7 +168,9 @@ usecase in `biz.ProviderSet`, the service in `service.ProviderSet`, and the
 HTTP and gRPC registration in `internal/server`. In a project generated with
 `--example order`, the injectors in `cmd/server/components/<mode>/wire.go`,
 including `consumer` and `worker`, list the constructors directly instead of
-using the `ProviderSet`s, so add new constructors there as well.
+using the `ProviderSet`s, so add new constructors there as well. A consumer
+handler runs only after `NewKafkaServer` in `internal/server/kafka.go` registers
+its topic.
 
 - `examples/order/internal/service/order.go.txt`
 - `examples/order/internal/service/order_test.go.txt`
@@ -149,10 +178,13 @@ using the `ProviderSet`s, so add new constructors there as well.
 - `examples/order/internal/service/order_workflow.go.txt`
 - `examples/order/internal/server/grpc.go.txt`
 - `examples/order/internal/server/http.go.txt`
+- `examples/order/internal/server/kafka.go.txt`
 
 ## 5. Regenerate and verify
 
 Run `make all` to refresh Wire and `go.mod`, then `go test ./...`,
-`go vet ./...` and `make lint-arch`.
+`go vet ./...` and `make lint-arch`. With a changed table or query, also run the
+MySQL tests; with a changed frontend, `make test-frontend`. See
+[testing](testing.md).
 Service tests fake the usecase, biz tests fake the repo, and data tests
 exercise the repo at the storage boundary.

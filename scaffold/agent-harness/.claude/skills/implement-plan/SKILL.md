@@ -28,7 +28,9 @@ Without a Git repository, work without commits.
 3. Write the code in the layers the task names. Follow
    [frontend-change](../frontend-change/SKILL.md) for `web/`. Regenerate with
    the project's `make` commands; never edit generated files.
-4. Run the task's check, `go test ./...`, `go vet ./...` and `make lint-arch`.
+4. Run the task's check, `go test ./...`, `go vet ./...` and `make lint-arch`,
+   and the checks in [testing](../../agent-harness/references/testing.md) that
+   `go test ./...` can miss when the task touches storage or `web/`.
 5. Tick the task's boxes and stage only this task's files. Add the spec and
    plan to the first commit.
 6. Give project-reviewer the staged patch as a file, the acceptance criteria

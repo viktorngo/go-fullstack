@@ -6,14 +6,15 @@ structure.
 ## Directory map
 
 | Path | Holds |
-| --- | --- |
-| `api/<domain>/<version>/` | Proto contract, generated stubs, error reasons |
+|---|---|
+| `api/<domain>/<version>/` | Proto contract, stubs, error reasons |
 | `internal/biz` | Domain objects, usecases, repo interfaces, business rules, typed errors |
 | `internal/data` | Repo implementations, persistence objects, shared storage clients |
-| `internal/service` | Transport adapters, event handlers, workflows and activities |
+| `internal/service` | Transport adapters, event handlers, workflows, activities |
 | `internal/server` | HTTP, gRPC, Kafka and Temporal servers; registration |
-| `internal/transport` | Kafka and Temporal server adapters; no business logic |
-| `internal/conf` | Config schema; values are in `configs/`, without secrets |
+| `internal/transport` | Kafka and Temporal adapters; no business logic |
+| `internal/conf` | Config schema; values in `configs/`, without secrets |
+| `deploy/migrations` | Atlas SQL migrations and `atlas.sum` |
 | `cmd/server/components/<mode>` | Wire injector of each runtime mode |
 | `web/` | Installed frontends |
 
@@ -26,35 +27,36 @@ lists the installed components. Add a missing one with
 Data flows client → DTO → `service` → DO → `biz` → DO → `data` → PO → storage.
 
 | Layer | Owns | Converts | May import | Never imports |
-| --- | --- | --- | --- | --- |
+|---|---|---|---|---|
 | `service` | nothing | DTO ↔ DO | `api`, `biz`, `internal/transport` | `data` |
 | `biz` | DO, repo interface | nothing | `api` error reasons only | `service`, `data`, storage clients |
 | `data` | PO | DO ↔ PO | `biz` | `service`, DTOs |
 
 Only `cmd` wires the layers together. The one place in `data` that uses an
 `api` message is an event publisher, to build its record. If a change needs
-another arrow, the design is wrong; do not add the import.
+another import, the design is wrong; do not add it.
 
 ## Commands
 
 | Command | Use |
-| --- | --- |
+|---|---|
 | `make api` | Regenerate code after a proto change |
 | `make config` | Regenerate after changing `internal/conf/conf.proto` |
-| `make generate` | Refresh Wire and `go.mod` |
+| `make generate` | Refresh Wire, Ent and `go.mod` |
 | `make all` | All three |
-| `go test ./...` | Run Go tests |
+| `atlas migrate diff <name> --env ent` | Create a migration after `make generate` |
+| `go test ./...` | Run Go tests; MySQL tests need `MYSQL_TEST_DSN` |
 | `make lint-arch` | Check the import rules in `.go-arch-lint.yml` |
-| `make lint-frontend` | Lint the installed frontends |
+| `make lint-frontend test-frontend` | Check the installed frontends |
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
 outside its schema, and `clients/typescript/generated/`. Change the source and
-regenerate.
+regenerate. Never edit an applied migration.
 
 ## Choose the workflow
 
 | Request | Start with |
-| --- | --- |
+|---|---|
 | New feature, API, schema or business behavior | brainstorm → write-spec → write-plan → implement-plan |
 | Small change with a clear solution and no new API, schema or business behavior | project-change |
 | Bug or unexpected behavior | project-debug, then project-change |
@@ -63,9 +65,8 @@ regenerate.
 
 Invoke the skill before exploring or editing. With an approved spec or plan,
 start at the first missing step. If a small change grows, stop and switch to
-brainstorm. Specs go in `docs/specs`, plans in `docs/plans`. In this project
-use this workflow and these directories even when another workflow plugin is
-installed.
+brainstorm. Specs go in `docs/specs`, plans in `docs/plans`. Use this
+workflow and these directories even when another workflow plugin is installed.
 
 ## Approval
 
@@ -80,8 +81,7 @@ installed.
   irreversible operation, a security-sensitive action, an effect outside the
   repository, or a plan so wrong that the spec must change.
 - When the user says to just do it, skip the approval stops for that request.
-  State the main choices in one short paragraph, then work with tests, review
-  and checks as usual.
+  State the main choices briefly, then test, review and check as usual.
 
 ## Read when needed
 
