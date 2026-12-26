@@ -705,7 +705,12 @@ func TestDevProxy(t *testing.T) {
 				cmd.Env = append(os.Environ(), "FRONTEND_API="+api)
 				output, err := cmd.Output()
 				if err != nil {
-					t.Fatalf("load vite.config.ts: %v\n%s", err, output)
+					var stderr []byte
+					var exit *exec.ExitError
+					if errors.As(err, &exit) {
+						stderr = exit.Stderr
+					}
+					t.Fatalf("load vite.config.ts: %v\n%s%s", err, output, stderr)
 				}
 				var got struct {
 					One     bool
@@ -733,6 +738,29 @@ func TestFrontendSkeletonLint(t *testing.T) {
 			runIn(t, dir, "npm", "--prefix", "web/.lint", "ci", "--no-audit", "--no-fund")
 			runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
 			runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
+		})
+	}
+}
+
+// TestClientTSGeneratesForNewProto adds a first API to a project of each
+// framework and runs "make client-ts" before web/ is installed: the SDK is
+// generated, and the app still builds and tests with it.
+func TestClientTSGeneratesForNewProto(t *testing.T) {
+	if testing.Short() {
+		t.Skip("npm and buf need the network")
+	}
+	for _, name := range frontendNames {
+		t.Run(name, func(t *testing.T) {
+			dir := newFrontendSkeleton(t, name)
+			writeFirstProto(t, dir)
+			runIn(t, dir, "make", "client-ts")
+			for _, file := range []string{"web/src/api/generated/sdk.gen.ts", "web/node_modules"} {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file))); err != nil {
+					t.Errorf("after make client-ts: %v", err)
+				}
+			}
+			runIn(t, dir, "npm", "--prefix", "web", "run", "build")
+			runIn(t, dir, "npm", "--prefix", "web", "test")
 		})
 	}
 }

@@ -60,7 +60,7 @@ var catalog = []component{
 	{"rest", "REST API", []string{
 		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
 		"internal/server/http_error_test.go",
-		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs",
+		swaggerFile, openAPIEmbedSource,
 	}},
 	{"grpc", "gRPC API", []string{
 		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
@@ -342,9 +342,14 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, frontendFiles(framework, example)...)
 		if withExample {
 			files = append(files, ".github/workflows/frontend-contract.yml")
-		} else if slices.Contains(names, "rest") {
-			// The SDK "make client-ts" generates imports it.
-			files = append(files, "web/src/api/config.ts")
+		}
+		if slices.Contains(names, "rest") {
+			// "make client-ts" reads it.
+			files = append(files, "web/openapi-ts.config.mjs")
+			// The SDK it generates imports config.ts; the example has it in web/src.
+			if !withExample {
+				files = append(files, "web/src/api/config.ts")
+			}
 		}
 	}
 	return files
@@ -495,7 +500,7 @@ func render(files []string, names []string, module, example string) (map[string]
 				content = bytes.Replace(content, []byte("package openapi"), []byte("package boilerplate"), 1)
 			case target == "buf.gen.yaml":
 				content = bytes.Replace(content, []byte("out: "+openAPIDir+"\n"), []byte("out: .\n"), 1)
-			case target == "openapi-ts.config.mjs", target == ".github/workflows/frontend-contract.yml":
+			case target == ".github/workflows/frontend-contract.yml":
 				content = bytes.ReplaceAll(content, []byte(openAPIDir+"/openapi.yaml"), []byte("openapi.yaml"))
 			case target == "README.md":
 				content = bytes.ReplaceAll(content, []byte("{{MODULE}}"), []byte(module))

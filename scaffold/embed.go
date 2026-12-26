@@ -14,9 +14,9 @@ import "embed"
 //
 //go:embed base/.gitignore base/.dockerignore base/.gitlab-ci.yml base/.go-arch-lint.yml
 //go:embed base/LICENSE base/README.md base/Dockerfile base/Makefile base/compose.yaml
-//go:embed base/atlas.hcl all:base/deploy base/buf.yaml base/buf.gen.config.yaml base/openapi-ts.config.mjs base/oauth2-disabled.go.tmpl
+//go:embed base/atlas.hcl all:base/deploy base/buf.yaml base/buf.gen.config.yaml base/oauth2-disabled.go.tmpl
 //go:embed all:base/api base/cmd base/configs base/internal
-//go:embed base/web/tsconfig.json base/web/src
+//go:embed base/web/tsconfig.json base/web/openapi-ts.config.mjs base/web/src
 //go:embed base/web/.lint/package.json base/web/.lint/package-lock.json base/web/.lint/eslint.config.mjs base/web/.lint/eslint.test.mjs
 //go:embed frontend/*/package.json frontend/*/package-lock.json frontend/*/index.html frontend/*/vite.config.ts
 //go:embed frontend/react/tsconfig.json frontend/*/src

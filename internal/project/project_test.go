@@ -473,16 +473,16 @@ func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 		names []string
 		want  []string
 	}{
-		{[]string{"rest"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "cmd/server/components/rest", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
+		{[]string{"rest"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "cmd/server/components/rest", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
 		// The API tests that span components (apiTests), the example's
 		// ProviderSets and the order API files are the additions to the
 		// legacy lists.
 		{[]string{"grpc"}, []string{"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "cmd/server/grpc_trace_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
-		{[]string{"rest", "consumer", "worker"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "cmd/server/components/rest", "configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go", "internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go", "internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "configs/worker.yaml", "internal/service/order_workflow.go", "internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go"}},
+		{[]string{"rest", "consumer", "worker"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "cmd/server/components/rest", "configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go", "internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go", "internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "configs/worker.yaml", "internal/service/order_workflow.go", "internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go"}},
 		{[]string{"frontend-react"}, orderFrontend},
 		{[]string{"frontend-vue"}, orderFrontend},
 		{[]string{"frontend-vanilla"}, orderFrontend},
-		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
+		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
 	}
 	for _, tc := range cases {
 		got, want := slices.Clone(sourcePaths(tc.names, exampleOrder)), slices.Clone(tc.want)
@@ -1148,6 +1148,124 @@ func TestFrontendProcessName(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// TestRestAndFrontendInEitherOrder checks that REST and a frontend give the same
+// project whichever is added first. Only the default mode differs: add keeps the
+// one the project has.
+func TestRestAndFrontendInEitherOrder(t *testing.T) {
+	const defaults = "cmd/server/defaults.go"
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, frontend := range frontendNames {
+			t.Run(example+" "+frontend, func(t *testing.T) {
+				create := func(names ...string) string {
+					t.Helper()
+					dir := filepath.Join(t.TempDir(), "service")
+					if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+						t.Fatal(err)
+					}
+					return dir
+				}
+				want := readTree(t, create("rest", frontend))
+				for _, order := range [][2]string{{"rest", frontend}, {frontend, "rest"}} {
+					dir := create(order[0])
+					root, err := os.OpenRoot(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer root.Close()
+					if _, err := addComponents(testPins, root, []string{order[1]}); err != nil {
+						t.Fatal(err)
+					}
+					got := readTree(t, dir)
+					for _, name := range slices.Sorted(maps.Keys(want)) {
+						if name != defaults && !bytes.Equal(got[name], want[name]) {
+							t.Errorf("%s then add %s: %s differs from a project created with both", order[0], order[1], name)
+						}
+					}
+					for _, name := range slices.Sorted(maps.Keys(got)) {
+						if _, ok := want[name]; !ok {
+							t.Errorf("%s then add %s: %s is not in a project created with both", order[0], order[1], name)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestAddRestKeepsUserAPIConfig checks that adding REST to an order frontend,
+// which already has the SDK settings, leaves the user's edit of them alone.
+func TestAddRestKeepsUserAPIConfig(t *testing.T) {
+	const config = "web/src/api/config.ts"
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"frontend-react"}, exampleOrder); err != nil {
+		t.Fatal(err)
+	}
+	edited := readFile(t, dir, config) + "// mine\n"
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(config)), []byte(edited), 0644); err != nil {
+		t.Fatal(err)
+	}
+	before := readTree(t, dir)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if _, err := addComponents(testPins, root, []string{"rest"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, dir, config); got != edited {
+		t.Errorf("add rest changed %s:\n%s", config, got)
+	}
+	var added []string
+	for name, content := range readTree(t, dir) {
+		if !strings.HasPrefix(name, "web/") {
+			continue
+		}
+		if old, ok := before[name]; !ok {
+			added = append(added, name)
+		} else if !bytes.Equal(old, content) {
+			t.Errorf("add rest changed %s", name)
+		}
+	}
+	if want := []string{"web/openapi-ts.config.mjs"}; !slices.Equal(added, want) {
+		t.Errorf("add rest wrote %q under web/, want %q", added, want)
+	}
+}
+
+// TestClientTSOnlyWithRestAndFrontend checks that "make client-ts" and its
+// config exist only where there is a REST API and a frontend to take the SDK.
+func TestClientTSOnlyWithRestAndFrontend(t *testing.T) {
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, names := range [][]string{{"rest"}, {"frontend-react"}, {"rest", "frontend-react"}} {
+			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
+				dir := filepath.Join(t.TempDir(), "service")
+				if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+					t.Fatal(err)
+				}
+				want := len(names) == 2
+				_, err := os.Stat(filepath.Join(dir, "web", "openapi-ts.config.mjs"))
+				if got := err == nil; got != want {
+					t.Errorf("web/openapi-ts.config.mjs exists = %v, want %v", got, want)
+				}
+				for _, old := range []string{"clients", "openapi-ts.config.mjs"} {
+					if _, err := os.Stat(filepath.Join(dir, old)); !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("%s exists at the project root (%v)", old, err)
+					}
+				}
+				cmd := exec.Command("make", "-n", "client-ts")
+				cmd.Dir = dir
+				output, err := cmd.CombinedOutput()
+				if want && (err != nil || !strings.Contains(string(output), "cd web && npx --no-install openapi-ts")) {
+					t.Errorf("make -n client-ts: %v\n%s", err, output)
+				}
+				if !want && (err == nil || !strings.Contains(string(output), "No rule to make target")) {
+					t.Errorf("make -n client-ts: %v; want no such target\n%s", err, output)
+				}
+			})
 		}
 	}
 }

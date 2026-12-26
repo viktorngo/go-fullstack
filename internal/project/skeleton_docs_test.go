@@ -173,24 +173,12 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 	}
 }
 
-// TestSkeletonGuideFirstProto follows the guide in a none project: add a
-// proto and the Buf files from the README, run make api, swap openapi.go for
-// the embed, and check the build serves the generated document.
-func TestSkeletonGuideFirstProto(t *testing.T) {
-	if testing.Short() {
-		t.Skip("runs buf and go build in a generated project")
-	}
-	dir := newSkeleton(t)
-	readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.go"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(fencedAfter(t, string(readme), name)), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	proto := `syntax = "proto3";
+// writeFirstProto adds a first API to a skeleton project: the Buf files and
+// openapi.go from its README, and one proto.
+func writeFirstProto(t *testing.T, dir string) {
+	t.Helper()
+	readme := readFile(t, dir, "README.md")
+	files := map[string]string{"api/greeter/v1/greeter.proto": `syntax = "proto3";
 
 package greeter.v1;
 
@@ -209,13 +197,30 @@ message SayHelloRequest {}
 message SayHelloReply {
   string message = 1;
 }
-`
-	if err := os.MkdirAll(filepath.Join(dir, "api", "greeter", "v1"), 0755); err != nil {
-		t.Fatal(err)
+`}
+	for _, name := range []string{"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.go"} {
+		files[name] = fencedAfter(t, readme, name)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "api", "greeter", "v1", "greeter.proto"), []byte(proto), 0644); err != nil {
-		t.Fatal(err)
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
 	}
+}
+
+// TestSkeletonGuideFirstProto follows the guide in a none project: add a
+// proto and the Buf files from the README, run make api, swap openapi.go for
+// the embed, and check the build serves the generated document.
+func TestSkeletonGuideFirstProto(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs buf and go build in a generated project")
+	}
+	dir := newSkeleton(t)
+	writeFirstProto(t, dir)
 	runIn(t, dir, "make", "api")
 	for _, rel := range []string{"api/greeter/v1/greeter.pb.go", "api/greeter/v1/greeter_grpc.pb.go", "api/greeter/v1/greeter_http.pb.go", "openapi.yaml"} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {

@@ -15,7 +15,9 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/.lint/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            web/.lint/package-lock.json
 
       - name: Lint frontend API usage
         run: |
@@ -24,18 +26,18 @@ jobs:
           npm --prefix web/.lint test
 
       - uses: actions/setup-go@v5.0.0
-        if: hashFiles('openapi-ts.config.mjs') != ''
+        if: hashFiles('web/openapi-ts.config.mjs') != ''
         with:
           go-version-file: go.mod
 
       - name: Install Buf
-        if: hashFiles('openapi-ts.config.mjs') != ''
+        if: hashFiles('web/openapi-ts.config.mjs') != ''
         run: |
           GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Check generated TypeScript SDK
-        if: hashFiles('openapi-ts.config.mjs') != ''
+        if: hashFiles('web/openapi-ts.config.mjs') != ''
         run: |
           rm -rf web/src/api/generated
           rm -f internal/openapi/openapi.yaml

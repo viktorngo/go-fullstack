@@ -282,8 +282,9 @@ REST backend through the generated TypeScript SDK. Start `go run ./cmd/server re
 alongside the frontend or set `FRONTEND_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
-Run `make test-frontend` to run the Vitest tests of the SPA. They
-start the app in jsdom and replace `web/src/api/orders.ts`, so they need no backend.
+Run `make test-frontend` to run the Vitest tests of the SPA in jsdom. They need
+no backend: `web/src/main.test.ts` replaces `web/src/api/orders.ts`, and
+`web/src/api/orders.test.ts` runs the real adapter with a fake `fetch`.
 
 Run `make lint-frontend` to check that only `web/src/api/` calls the network or imports
 the generated SDK. The Frontend contract workflow runs lint on pushes and pull

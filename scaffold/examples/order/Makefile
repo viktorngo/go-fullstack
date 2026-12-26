@@ -6,11 +6,12 @@ config:
 api:
 	buf generate --config buf.api.yaml --template buf.gen.yaml
 
-# The SDK is generated into the frontend, so it needs both components.
-ifneq ($(and $(wildcard openapi-ts.config.mjs),$(wildcard web/package.json)),)
+# The SDK is generated into the frontend. The config is there only with both the
+# REST API and a frontend.
+ifneq ($(wildcard web/openapi-ts.config.mjs),)
 .PHONY: client-ts
-client-ts: api
-	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
+client-ts: api web/node_modules/.package-lock.json
+	cd web && npx --no-install openapi-ts
 endif
 
 ifneq ($(wildcard web/.lint/package.json),)
