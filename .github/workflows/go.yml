@@ -185,9 +185,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            scaffold/base/web/.lint/package-lock.json
-            scaffold/frontend/react/package-lock.json
+          cache-dependency-path: scaffold/frontend/react/package-lock.json
 
       - name: Install Buf
         # newProject runs `make config` (buf generate). Version matches docs/cli.md.
