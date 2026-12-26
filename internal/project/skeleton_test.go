@@ -620,6 +620,64 @@ func TestFrontendLocksArePatched(t *testing.T) {
 	}
 }
 
+// TestGoSkipsFrontendDependencies checks that the Go packages some npm
+// dependencies ship are not part of a project's module, whether the frontend
+// came with "new" or with "add".
+func TestGoSkipsFrontendDependencies(t *testing.T) {
+	check := func(t *testing.T, dir string) {
+		t.Helper()
+		const source = "web/node_modules/x/x.go"
+		if err := os.MkdirAll(filepath.Join(dir, path.Dir(source)), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, source), []byte("package x\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("go", "list", "-e", "./...")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOPROXY=off", "GOWORK=off")
+		output, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list: %v", err)
+		}
+		if strings.Contains(string(output), "node_modules") {
+			t.Errorf("go list includes web/node_modules:\n%s", output)
+		}
+		if got := strings.Count(readFile(t, dir, "go.mod"), "ignore ./web/node_modules"); got != 1 {
+			t.Errorf("go.mod ignores web/node_modules %d times, want 1", got)
+		}
+	}
+	for _, c := range []struct {
+		name       string
+		components []string
+		add        string
+	}{
+		{"new with a frontend", []string{"rest", "frontend-react"}, ""},
+		{"add a frontend", []string{"rest"}, "frontend-vue"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "service")
+			if err := newProject(testPins, dir, "example.com/service", c.components, exampleNone); err != nil {
+				t.Fatal(err)
+			}
+			if c.add != "" {
+				root, err := os.OpenRoot(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer root.Close()
+				if _, err := addComponents(testPins, root, []string{c.add}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := updateProject(testPins, root, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check(t, dir)
+		})
+	}
+}
+
 // TestProjectHasOnlyItsFramework checks that web/ is one application: the
 // chosen framework's, with nothing of the others.
 func TestProjectHasOnlyItsFramework(t *testing.T) {

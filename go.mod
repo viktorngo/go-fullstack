@@ -93,3 +93,7 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.1 // indirect
 )
+
+// The CLI module has no web/. Generated projects inherit this line, so Go
+// skips the Go packages that some npm dependencies ship.
+ignore ./web/node_modules
