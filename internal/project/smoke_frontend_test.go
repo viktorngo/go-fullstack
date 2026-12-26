@@ -52,9 +52,9 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 		t.Fatalf("configured services %v, want %v", got, wantServices)
 	}
 	selected := config.Services["frontend"]
-	if selected.Build.Target != frontend || selected.Environment["FRONTEND_API"] != "http://rest:8000" {
-		t.Fatalf("frontend build target %q and REST URL %q, want %q and http://rest:8000",
-			selected.Build.Target, selected.Environment["FRONTEND_API"], frontend)
+	if selected.Build.Target != "frontend" || selected.Environment["FRONTEND_API"] != "http://rest:8000" {
+		t.Fatalf("frontend build target %q and REST URL %q, want frontend and http://rest:8000",
+			selected.Build.Target, selected.Environment["FRONTEND_API"])
 	}
 
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
@@ -234,9 +234,9 @@ func (GreeterService) SayHello(_ context.Context, req *v1.SayHelloRequest) (*v1.
 	replaceSmokeText(t, filepath.Join(project, "internal", "server", "http.go"),
 		"import (\n", "import (\n\tgreeterv1 \"example.com/boilerplate-smoke/skeleton/api/greeter/v1\"\n\t\"example.com/boilerplate-smoke/skeleton/internal/service\"\n",
 		"\treturn srv\n", "\tgreeterv1.RegisterGreeterServiceHTTPServer(srv.Server, service.GreeterService{})\n\treturn srv\n")
-	replaceSmokeText(t, filepath.Join(project, "web", "frontend-react", "src", "main.tsx"),
+	replaceSmokeText(t, filepath.Join(project, "web", "src", "main.tsx"),
 		"import { createRoot } from 'react-dom/client';\n",
-		"import { createRoot } from 'react-dom/client';\n\nimport { greeterServiceSayHello } from '../../../clients/typescript/generated';\n\nvoid greeterServiceSayHello({ query: { name: 'smoke' } });\n")
+		"import { createRoot } from 'react-dom/client';\n\nimport { greeterServiceSayHello } from './api/generated';\n\nvoid greeterServiceSayHello({ query: { name: 'smoke' } });\n")
 	buildSmokeCommand(t, ctx, project, "make", "client-ts")
 	buildSmokeCommand(t, ctx, project, "go", "mod", "tidy")
 	buildSmokeCommand(t, ctx, project, "go", "test", "./...")

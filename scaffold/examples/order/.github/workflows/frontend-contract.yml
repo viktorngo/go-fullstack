@@ -37,10 +37,10 @@ jobs:
       - name: Check generated TypeScript SDK
         if: hashFiles('openapi-ts.config.mjs') != ''
         run: |
-          rm -rf clients/typescript/generated
+          rm -rf web/src/api/generated
           rm -f internal/openapi/openapi.yaml
           make client-ts
-          changes=$(git status --porcelain --untracked-files=all -- internal/openapi/openapi.yaml clients/typescript/generated)
+          changes=$(git status --porcelain --untracked-files=all -- internal/openapi/openapi.yaml web/src/api/generated)
           if [ -n "$changes" ]; then
             printf '%s\n' "$changes"
             echo 'Run make client-ts and commit the regenerated OpenAPI and TypeScript SDK.'

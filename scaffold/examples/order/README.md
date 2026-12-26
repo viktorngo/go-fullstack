@@ -32,6 +32,10 @@ Convention:
   never compiles template code. Use it also for any file whose target name
   would otherwise clash with a file here, such as the project `README.md`
   (`README.md.tmpl`). Do not keep both `x` and `x.tmpl`.
+- The SPA in `web/` of a project comes from four directories, later ones
+  winning: `scaffold/base/web`, `scaffold/frontend/<framework>`, `web/` here
+  (common to every framework) and `frontend/<framework>/` here. See
+  `frontendLayers` in `internal/project/scaffold.go`.
 - An overlay file is rendered only when its path is selected by the
   components (`sourcePaths(names, "order")` in
   `internal/project/scaffold.go`): a file under a directory of an unselected
@@ -51,14 +55,16 @@ The overlay does not build on its own. Edit it through a generated project:
    printed at the end) or `make example-order DIR=/path/to/new-dir`. It runs
    `go run ./scripts example_order materialize <dir>`, which calls
    `go-fullstack new --example order` with every runtime component (`rest`,
-   `grpc`, `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`,
-   `frontend-react`, `frontend-vue`) and the template module, so import paths
-   match the overlay. `<dir>` must not exist.
+   `grpc`, `consumer`, `worker`, `oauth2`, `cronjob` and one frontend) and the
+   template module, so import paths match the overlay. `<dir>` must not exist.
+   The frontend is React; choose another with `FRONTEND=vue` or
+   `FRONTEND=vanilla`.
 2. Change, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that project.
 3. Copy back only example files. A changed file that already exists here, or
    a new example-only file, goes to the same logical path, adding `.tmpl` to Go
-   files (`x.go` becomes `x.go.tmpl`). Files the generator renames
+   files (`x.go` becomes `x.go.tmpl`). A file under `web/` goes to the
+   directory of the four above that it came from. Files the generator renames
    (`openapi.go`, `openapi.yaml`, `buf.api.yaml`, configs) go back to their
    logical path. A change to a shared file, one that exists only in
    `scaffold/base`, is made there (see the root `AGENTS.md`, "Change the
@@ -69,7 +75,7 @@ The overlay does not build on its own. Edit it through a generated project:
    `scripts/harness_examples.go` changed.
 
 CI job `example-order` in `.github/workflows/go.yml` materializes the same
-project, lints all three SPAs, and fails when its Ent, Wire, OpenAPI or
+project, lints, tests and builds its SPA, and fails when its Ent, Wire, OpenAPI or
 TypeScript SDK output differs from a fresh generation, or when the overlay's
 copies of the generated protobuf code (`api/*/v1/*.pb.go.tmpl`) and
 `internal/openapi/openapi.yaml` differ from what `new` regenerates. The CLI

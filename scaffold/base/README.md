@@ -226,23 +226,22 @@ Temporal clients there; those belong in `internal/data`.
 - **Kafka topics in Compose.** Kafka does not create topics on first use. List
   yours in `KAFKA_TOPICS` (see
   [Docker Compose configuration](#docker-compose-configuration)).
-- **Network calls from the SPAs.** When a frontend is installed,
+- **Network calls from the SPA.** When a frontend is installed,
   `make lint-frontend` rejects direct `fetch`, `XMLHttpRequest`, `EventSource`,
-  `WebSocket` and HTTP client imports under `web/`, and inline ESLint comments
-  are ignored. Before the first API call, add an API client module and allow
-  it in `web/.lint/eslint.config.mjs`.
-- **Frontend tests.** Each SPA has Vitest with jsdom and a first test in
-  `web/<frontend>/src/main.test.ts`. Put tests next to the code as `src/**/*.test.ts` (or
-  `.tsx`) and run them with `make test-frontend`, or `npm test` in one app.
+  `WebSocket` and HTTP client imports in `web/src/`, and inline ESLint comments
+  are ignored. Only modules in `web/src/api/` may call the network and import
+  the generated SDK; the rest of the SPA calls those modules.
+- **Frontend tests.** The SPA has Vitest with jsdom and a first test in
+  `web/src/main.test.ts`. Put tests next to the code as `src/**/*.test.ts` (or
+  `.tsx`) and run them with `make test-frontend`, or `npm test` in `web/`.
 - **API proxy.** The Go frontend server proxies `/v1` and `/v1/` to the URL in
   `FRONTEND_API` (Compose sets it to the `rest` service). Put your REST routes
   under `/v1/` or change `internal/server/spa.go`.
-- **TypeScript SDK.** With `rest` installed, `clients/typescript/config.ts`
-  configures an SDK in `clients/typescript/generated/`, which does not exist
-  yet. Run `make client-ts` after your first proto to generate it. The SPA
-  images copy `clients/typescript/`. If an SPA imports another file from outside
-  its own directory, add a `COPY` for it to the `spa-source` stage of the
-  `Dockerfile`, then check with `docker compose build`.
+- **TypeScript SDK.** With `rest` and a frontend installed,
+  `web/src/api/config.ts` configures an SDK in `web/src/api/generated/`, which
+  does not exist yet. Run `make client-ts` after your first proto to generate it.
+  The frontend image builds from `web/` alone, so keep every file the SPA
+  imports there.
 
 ## OAuth2 for REST and gRPC
 

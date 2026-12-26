@@ -157,7 +157,7 @@ func TestSkeletonHasNoExample(t *testing.T) {
 // must not mention the example's domain. The operations demos under demos/
 // still describe the retired Todo stack and are not scanned; README.md,
 // "Dormant demo entry points", lists them.
-var rootTreeDirs = []string{baseDir}
+var rootTreeDirs = []string{baseDir, frontendDir}
 
 // rootTodoExempt lists the tracked files under rootTreeDirs allowed to mention
 // todo. The only one is a template: baseDir/compose.yaml, the Compose model
@@ -377,35 +377,8 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 		t.Error("compose.boilerplate.yaml does not name variables after the module")
 	}
 	dockerfile, _ := os.ReadFile(filepath.Join(dir, "Dockerfile"))
-	if strings.Contains(string(dockerfile), "web/order.css") {
-		t.Error("Dockerfile references web/order.css, which the skeleton does not have")
-	}
 	if !strings.Contains(string(dockerfile), "FROM runtime AS migration") {
 		t.Error("Dockerfile has no migration stage for the migrate job")
-	}
-}
-
-// TestFrontendImageCopiesTypeScriptSDK checks that the SPA build stage receives
-// the generated TypeScript SDK, and that the directory it copies exists in
-// every project with an SPA, also without the REST API and before the first
-// "make client-ts".
-func TestFrontendImageCopiesTypeScriptSDK(t *testing.T) {
-	for _, names := range [][]string{{"rest", "frontend-react"}, {"frontend-vanilla"}, {"consumer", "frontend-vue"}} {
-		t.Run(strings.Join(names, ","), func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "skeleton")
-			if err := newProject(testPins, dir, "example.com/skeleton", names, exampleNone); err != nil {
-				t.Fatal(err)
-			}
-			source := readFile(t, dir, "Dockerfile")
-			_, source, _ = strings.Cut(source, "AS spa-source")
-			source, _, _ = strings.Cut(source, "\nFROM ")
-			if !strings.Contains(source, "\nCOPY clients/typescript/ ./clients/typescript/\n") {
-				t.Errorf("the spa-source stage does not copy clients/typescript:\n%s", source)
-			}
-			if entries, err := os.ReadDir(filepath.Join(dir, "clients", "typescript")); err != nil || len(entries) == 0 {
-				t.Errorf("clients/typescript holds nothing Git can keep: %v, %v", entries, err)
-			}
-		})
 	}
 }
 
@@ -539,16 +512,12 @@ func TestFrontendSkeleton(t *testing.T) {
 			if found := exampleMentions(t, dir); len(found) > 0 {
 				t.Fatalf("project mentions the example:\n%s", strings.Join(found, "\n"))
 			}
-			app := filepath.Join(dir, "web", name)
-			for _, file := range []string{"package.json", "package-lock.json", "index.html"} {
-				if _, err := os.Stat(filepath.Join(app, file)); err != nil {
-					t.Fatal(err)
+			for _, file := range []string{"web/package.json", "web/package-lock.json"} {
+				if !strings.Contains(readFile(t, dir, file), `"name": "web"`) {
+					t.Errorf("%s is not named web", file)
 				}
 			}
-			if lock := readFile(t, dir, "web/"+name+"/package-lock.json"); !strings.Contains(lock, `"name": "`+name+`"`) {
-				t.Errorf("package-lock.json is not named %q", name)
-			}
-			err := filepath.WalkDir(filepath.Join(app, "src"), func(file string, entry fs.DirEntry, err error) error {
+			err := filepath.WalkDir(filepath.Join(dir, "web", "src"), func(file string, entry fs.DirEntry, err error) error {
 				if err != nil || entry.IsDir() {
 					return err
 				}
@@ -556,9 +525,13 @@ func TestFrontendSkeleton(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				for _, banned := range []string{"todos", "list-page", "fetch(", "clients/typescript"} {
-					if strings.Contains(string(content), banned) {
-						t.Errorf("%s mentions %q", file, banned)
+				banned := []string{"todos", "list-page", "clients/typescript"}
+				if !strings.HasPrefix(file, filepath.Join(dir, "web", "src", "api")+string(filepath.Separator)) {
+					banned = append(banned, "fetch(")
+				}
+				for _, word := range banned {
+					if strings.Contains(string(content), word) {
+						t.Errorf("%s mentions %q", file, word)
 					}
 				}
 				return nil
@@ -566,10 +539,10 @@ func TestFrontendSkeleton(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(readFile(t, dir, "web/"+name+"/index.html"), "skeleton") {
+			if !strings.Contains(readFile(t, dir, "web/index.html"), "skeleton") {
 				t.Error("index.html does not show the project name")
 			}
-			for _, missing := range []string{"web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/order.css", "clients/typescript/generated", ".github/workflows/frontend-contract.yml", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs"} {
+			for _, missing := range []string{"web/src/order.css", "web/src/lib", "web/src/pages", "web/src/api/orders.ts", "web/src/api/generated", ".github/workflows/frontend-contract.yml"} {
 				if _, err := os.Stat(filepath.Join(dir, missing)); err == nil {
 					t.Errorf("%s must not exist in a none project", missing)
 				}
@@ -587,37 +560,164 @@ func TestFrontendSkeleton(t *testing.T) {
 					continue
 				}
 				for _, field := range strings.Fields(line)[1:] {
-					if !strings.HasPrefix(field, "web/"+name+"/") && !strings.HasPrefix(field, "clients/") {
+					if !strings.HasPrefix(field, "web/") {
 						continue
 					}
-					if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(field, "*"))); err != nil && !strings.Contains(field, "*") {
+					if _, err := os.Stat(filepath.Join(dir, field)); err != nil {
 						t.Errorf("Dockerfile copies %s, which does not exist", field)
 					}
-				}
-			}
-			// The Docker build sees only copied files, so a tsconfig the SPA
-			// extends from outside its directory must be copied too.
-			var tsconfig struct {
-				Extends string `json:"extends"`
-			}
-			if err := json.Unmarshal([]byte(readFile(t, dir, "web/"+name+"/tsconfig.json")), &tsconfig); err != nil {
-				t.Fatal(err)
-			}
-			if base := path.Join("web", name, tsconfig.Extends); tsconfig.Extends != "" && !strings.HasPrefix(base, "web/"+name+"/") {
-				if !slices.ContainsFunc(strings.Split(readFile(t, dir, "Dockerfile"), "\n"), func(line string) bool {
-					return strings.HasPrefix(line, "COPY ") && !strings.Contains(line, "--from=") && slices.Contains(strings.Fields(line), base)
-				}) {
-					t.Errorf("Dockerfile does not copy %s, which web/%s/tsconfig.json extends", base, name)
 				}
 			}
 			if testing.Short() {
 				t.Skip("npm needs the network")
 			}
-			runIn(t, dir, "npm", "--prefix", "web/"+name, "ci", "--no-audit", "--no-fund")
-			runIn(t, dir, "npm", "--prefix", "web/"+name, "test")
-			runIn(t, dir, "npm", "--prefix", "web/"+name, "run", "build")
-			if _, err := os.Stat(filepath.Join(app, "dist", "index.html")); err != nil {
+			runIn(t, dir, "npm", "--prefix", "web", "ci", "--no-audit", "--no-fund")
+			runIn(t, dir, "npm", "--prefix", "web", "test")
+			runIn(t, dir, "npm", "--prefix", "web", "run", "build")
+			if _, err := os.Stat(filepath.Join(dir, "web", "dist", "index.html")); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestProjectHasOnlyItsFramework checks that web/ is one application: the
+// chosen framework's, with nothing of the others.
+func TestProjectHasOnlyItsFramework(t *testing.T) {
+	packages := map[string]string{
+		"react": "frontend-react", "react-dom": "frontend-react", "@vitejs/plugin-react": "frontend-react",
+		"vue": "frontend-vue", "vue-tsc": "frontend-vue", "@vitejs/plugin-vue": "frontend-vue",
+	}
+	extensions := map[string]string{".tsx": "frontend-react", ".vue": "frontend-vue"}
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, name := range frontendNames {
+			t.Run(example+" "+name, func(t *testing.T) {
+				dir := filepath.Join(t.TempDir(), "service")
+				if err := newProject(testPins, dir, "example.com/service", []string{"rest", name}, example); err != nil {
+					t.Fatal(err)
+				}
+				var manifest struct {
+					Name                          string
+					Dependencies, DevDependencies map[string]string
+				}
+				if err := json.Unmarshal([]byte(readFile(t, dir, "web/package.json")), &manifest); err != nil {
+					t.Fatal(err)
+				}
+				if manifest.Name != "web" {
+					t.Errorf("web/package.json is named %q, want web", manifest.Name)
+				}
+				for dependency, owner := range packages {
+					_, runtime := manifest.Dependencies[dependency]
+					_, dev := manifest.DevDependencies[dependency]
+					if got, want := runtime || dev, owner == name; got != want {
+						t.Errorf("web/package.json has %s = %v, want %v", dependency, got, want)
+					}
+				}
+				var tsconfig struct {
+					CompilerOptions map[string]any
+				}
+				if err := json.Unmarshal([]byte(readFile(t, dir, "web/tsconfig.json")), &tsconfig); err != nil {
+					t.Fatal(err)
+				}
+				if _, got := tsconfig.CompilerOptions["jsx"]; got != (name == "frontend-react") {
+					t.Errorf("web/tsconfig.json sets jsx = %v", got)
+				}
+				found := map[string]bool{}
+				for file := range readTree(t, dir) {
+					if !strings.HasPrefix(file, "web/") {
+						continue
+					}
+					if strings.HasPrefix(file, "web/frontend") {
+						t.Errorf("%s is outside the single application", file)
+					}
+					if owner, ok := extensions[path.Ext(file)]; ok {
+						found[path.Ext(file)] = true
+						if owner != name {
+							t.Errorf("%s belongs to %s", file, owner)
+						}
+					}
+				}
+				for extension, owner := range extensions {
+					if owner == name && !found[extension] {
+						t.Errorf("no %s file in web/", extension)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestBackendOnlyProjectHasNoWeb checks that a project without a frontend has
+// no web/, and that the Dockerfile every project shares stays the same: one
+// frontend, and backend as the image a plain docker build makes.
+func TestBackendOnlyProjectHasNoWeb(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"rest", "grpc"}, exampleNone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "web")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a backend-only project has web/: %v", err)
+	}
+	var stages, frontend []string
+	for _, match := range regexp.MustCompile(`(?m)^FROM \S+ AS (\S+)$`).FindAllStringSubmatch(readFile(t, dir, "Dockerfile"), -1) {
+		stages = append(stages, match[1])
+		if strings.Contains(match[1], "frontend") || strings.Contains(match[1], "spa") {
+			frontend = append(frontend, match[1])
+		}
+	}
+	if want := []string{"frontend-build", "frontend"}; !slices.Equal(frontend, want) {
+		t.Errorf("frontend stages = %q, want %q", frontend, want)
+	}
+	if len(stages) == 0 || stages[len(stages)-1] != "backend" {
+		t.Errorf("stages = %q, want backend last", stages)
+	}
+}
+
+// devProxyProbe prints what the dev server proxies: whether it is one regular
+// expression, the paths it matches, and the target.
+const devProxyProbe = `
+import { loadConfigFromFile } from 'vite';
+const { config } = await loadConfigFromFile({ command: 'serve', mode: 'development' }, 'vite.config.ts');
+const entries = Object.entries(config.server.proxy);
+const [key, value] = entries[0];
+const paths = ['/v1', '/v1/items', '/v1?x=1', '/v1foo', '/src/v1/'];
+console.log(JSON.stringify({
+  // Vite reads a key that starts with ^ as a regular expression.
+  one: entries.length === 1 && key.startsWith('^'),
+  matches: paths.filter((path) => new RegExp(key).test(path)),
+  target: typeof value === 'string' ? value : value.target,
+}));
+`
+
+// TestDevProxy checks that the Vite dev server sends the API paths, and only
+// those, to the REST server or to FRONTEND_API.
+func TestDevProxy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("npm needs the network")
+	}
+	for _, name := range frontendNames {
+		t.Run(name, func(t *testing.T) {
+			web := filepath.Join(newFrontendSkeleton(t, name), "web")
+			runIn(t, web, "npm", "ci", "--no-audit", "--no-fund")
+			for api, target := range map[string]string{"": "http://127.0.0.1:8000", "http://127.0.0.1:9000": "http://127.0.0.1:9000"} {
+				cmd := exec.Command("node", "--input-type=module", "--eval", devProxyProbe)
+				cmd.Dir = web
+				cmd.Env = append(os.Environ(), "FRONTEND_API="+api)
+				output, err := cmd.Output()
+				if err != nil {
+					t.Fatalf("load vite.config.ts: %v\n%s", err, output)
+				}
+				var got struct {
+					One     bool
+					Matches []string
+					Target  string
+				}
+				if err := json.Unmarshal(output, &got); err != nil {
+					t.Fatalf("%v\n%s", err, output)
+				}
+				if want := []string{"/v1", "/v1/items", "/v1?x=1"}; !got.One || !slices.Equal(got.Matches, want) || got.Target != target {
+					t.Errorf("FRONTEND_API=%q: proxy = %+v, want one regular expression matching %q with target %s", api, got, want, target)
+				}
 			}
 		})
 	}
@@ -671,8 +771,8 @@ func TestArchLintFailsOnBadImport(t *testing.T) {
 		t.Fatalf("go-arch-lint rejected the generated project: %v\n%s", err, output)
 	}
 
-	// npm packages may ship Go files; "make lint-frontend" installs one.
-	dependency := filepath.Join(dir, "web", ".lint", "node_modules", "flatted", "golang", "pkg", "flatted")
+	// npm packages may ship Go files; eslint installs this one.
+	dependency := filepath.Join(dir, "web", "node_modules", "flatted", "golang", "pkg", "flatted")
 	if err := os.MkdirAll(dependency, 0755); err != nil {
 		t.Fatal(err)
 	}

@@ -143,8 +143,8 @@ Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example o
 go run ./cmd/server rest -conf ./configs
 
 # Terminal 2
-make frontend-react
-go run ./cmd/server frontend-react -conf ./configs
+make frontend
+go run ./cmd/server frontend -conf ./configs
 ```
 
 SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_API` (với `--example order` là `FRONTEND_ORDER_API`) để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.

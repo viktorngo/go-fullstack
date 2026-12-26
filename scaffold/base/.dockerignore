@@ -2,5 +2,6 @@
 .claude
 .idea
 bin
-web/*/node_modules
-web/*/dist
+web/node_modules
+web/dist
+web/.lint/node_modules

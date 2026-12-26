@@ -14,49 +14,18 @@ COPY configs ./configs
 USER 65532:65532
 ENTRYPOINT ["./server"]
 
-FROM node:24-bookworm-slim AS spa-source
-WORKDIR /src
-# Each SPA tsconfig extends this shared file.
-COPY web/tsconfig.json ./web/
-# The SPAs import the SDK that "make client-ts" generates here.
-COPY clients/typescript/ ./clients/typescript/
-
-FROM spa-source AS vanilla-build
-WORKDIR /src/web/frontend-vanilla
-COPY web/frontend-vanilla/package*.json ./
+FROM node:24-bookworm-slim AS frontend-build
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY web/frontend-vanilla/ ./
+COPY web/ ./
 RUN npm run build
 
-FROM spa-source AS react-build
-WORKDIR /src/web/frontend-react
-COPY web/frontend-react/package*.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/frontend-react/ ./
-RUN npm run build
-
-FROM spa-source AS vue-build
-WORKDIR /src/web/frontend-vue
-COPY web/frontend-vue/package*.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/frontend-vue/ ./
-RUN npm run build
-
-FROM runtime AS frontend-runtime
+FROM runtime AS frontend
 ENV FRONTEND_ADDR=0.0.0.0:3000
 EXPOSE 3000
-
-FROM frontend-runtime AS frontend-vanilla
-COPY --from=vanilla-build /src/web/frontend-vanilla/dist/ ./web/frontend-vanilla/dist/
-CMD ["frontend-vanilla"]
-
-FROM frontend-runtime AS frontend-react
-COPY --from=react-build /src/web/frontend-react/dist/ ./web/frontend-react/dist/
-CMD ["frontend-react"]
-
-FROM frontend-runtime AS frontend-vue
-COPY --from=vue-build /src/web/frontend-vue/dist/ ./web/frontend-vue/dist/
-CMD ["frontend-vue"]
+COPY --from=frontend-build /src/web/dist/ ./web/dist/
+CMD ["frontend"]
 
 FROM runtime AS migration
 COPY --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas

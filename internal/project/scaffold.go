@@ -39,6 +39,10 @@ var harnessPaths = []string{"CLAUDE.md", ".claude"}
 // them. See layerFiles.
 const baseDir = "scaffold/base"
 
+// frontendDir holds one directory per SPA framework, laid out like web/ in a
+// project; see frontendLayers.
+const frontendDir = "scaffold/frontend"
+
 // exampleOverlayDir holds the example as an overlay on baseDir; see
 // overlaySource and scaffold/examples/order/README.md.
 const exampleOverlayDir = "scaffold/examples/order"
@@ -56,7 +60,7 @@ var catalog = []component{
 	{"rest", "REST API", []string{
 		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
 		"internal/server/http_error_test.go",
-		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs", "clients/typescript/config.ts",
+		swaggerFile, openAPIEmbedSource, "openapi-ts.config.mjs",
 	}},
 	{"grpc", "gRPC API", []string{
 		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
@@ -77,9 +81,9 @@ var catalog = []component{
 		"internal/biz/maintenance.go", "internal/service/order_cronjob.go", "internal/service/order_cronjob_test.go",
 		"configs/order_cronjob.yaml",
 	}},
-	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
-	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
-	{"frontend-vanilla", "Vanilla TypeScript SPA", frontendAppFiles("frontend-vanilla")},
+	{"frontend-react", "React SPA", nil},
+	{"frontend-vue", "Vue SPA", nil},
+	{"frontend-vanilla", "Vanilla TypeScript SPA", nil},
 }
 
 func isRuntimeComponent(name string) bool {
@@ -112,37 +116,53 @@ var oauth2Modules = []string{
 	"github.com/golang-jwt/jwt/v5",
 }
 
-func frontendAppFiles(name string) []string {
-	dir := "web/" + name + "/"
-	return []string{dir + "package.json", dir + "package-lock.json", dir + "index.html", dir + "tsconfig.json", dir + "src"}
-}
+// frontendServer is the Go side of every SPA: the server that serves its build.
+var frontendServer = []string{"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go"}
 
-// frontendCore is installed with every SPA; frontendExample only adds the Order
-// example: its adapter, view logic, styles, generated SDK and contract workflow.
-var frontendCore = []string{
-	"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/tsconfig.json",
-	"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
-}
-
-var frontendExample = []string{
-	"web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "clients/typescript/config.ts", "clients/typescript/generated",
-	"web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml",
-}
-
-// frontendNone keeps the SDK directory in Git, so that the SPA image builds
-// before the first "make client-ts" and in a project without the REST API.
-var frontendNone = []string{"clients/typescript/.gitkeep"}
-
-// frontendFiles returns the shared frontend files for an example.
-func frontendFiles(example string) []string {
-	if example == exampleNone {
-		return slices.Concat(frontendCore, frontendNone)
+// frontendLayers returns the directories the SPA in web/ is read from, in
+// increasing priority. The first holds what every framework shares.
+func frontendLayers(framework, example string) []string {
+	layers := []string{baseDir + "/web"}
+	if framework != "" {
+		layers = append(layers, frontendDir+"/"+framework)
 	}
-	return slices.Concat(frontendCore, frontendExample)
+	if example == exampleOrder {
+		layers = append(layers, exampleOverlayDir+"/web")
+		if framework != "" {
+			layers = append(layers, exampleOverlayDir+"/frontend/"+framework)
+		}
+	}
+	return layers
+}
+
+// frontendFiles returns the files of the SPA in web/. The files that need the
+// REST API as well are in sourcePaths.
+func frontendFiles(framework, example string) []string {
+	files := []string{
+		"web/package.json", "web/package-lock.json", "web/index.html", "web/vite.config.ts", "web/tsconfig.json",
+		"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+	}
+	if example != exampleNone {
+		return append(files, "web/src")
+	}
+	files = append(files, "web/src/main.test.ts")
+	switch framework {
+	case "react":
+		return append(files, "web/src/main.tsx")
+	case "vue":
+		return append(files, "web/src/main.ts", "web/src/App.vue")
+	default:
+		return append(files, "web/src/main.ts")
+	}
 }
 
 func isFrontendComponent(name string) bool {
 	return strings.HasPrefix(name, "frontend-")
+}
+
+// frameworkOf returns the framework of the frontend component in names, or "".
+func frameworkOf(names []string) string {
+	return strings.TrimPrefix(frontendOf(names), "frontend-")
 }
 
 // frontendOf returns the frontend component in names, or "".
@@ -153,8 +173,8 @@ func frontendOf(names []string) string {
 	return ""
 }
 
-// processName is what a runtime component is called outside web/: its server
-// mode and Compose service. Every SPA runs as "frontend".
+// processName is what a runtime component runs as: its server mode, Compose
+// service and image target. Every SPA runs as "frontend".
 func processName(component string) string {
 	if isFrontendComponent(component) {
 		return "frontend"
@@ -270,7 +290,7 @@ func isSkeletonOnlyPath(name string) bool {
 func sourcePaths(names []string, example string) []string {
 	withExample := example != exampleNone
 	var files []string
-	needsExample, hasFrontend := false, false
+	needsExample := false
 	for _, item := range catalog {
 		if !slices.Contains(names, item.name) {
 			continue
@@ -284,7 +304,6 @@ func sourcePaths(names []string, example string) []string {
 			continue
 		}
 		if isFrontendComponent(item.name) {
-			hasFrontend = true
 			continue
 		}
 		files = append(files, "cmd/server/components/"+item.name)
@@ -318,19 +337,29 @@ func sourcePaths(names []string, example string) []string {
 		files = append(files, noneSharedFiles...)
 		files = append(files, noneMigrationFiles...)
 	}
-	if hasFrontend {
-		files = append(files, frontendFiles(example)...)
+	if framework := frameworkOf(names); framework != "" {
+		files = append(files, frontendServer...)
+		files = append(files, frontendFiles(framework, example)...)
+		if withExample {
+			files = append(files, ".github/workflows/frontend-contract.yml")
+		} else if slices.Contains(names, "rest") {
+			// The SDK "make client-ts" generates imports it.
+			files = append(files, "web/src/api/config.ts")
+		}
 	}
 	return files
 }
 
 // sourceFiles reads the template files of one logical source path (a file or a
 // directory), keyed by their logical path. The harnessPaths are read from
-// agentHarnessSource; every other source comes from baseDir. For example "order"
-// overlaySource is merged on top.
-func sourceFiles(source, example string) (map[string][]byte, error) {
+// agentHarnessSource and web/ from frontendLayers; every other source comes from
+// baseDir. For example "order" overlaySource is merged on top.
+func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 	if slices.Contains(harnessPaths, source) {
 		return layerFiles(templateFiles, agentHarnessSource, source, false)
+	}
+	if strings.HasPrefix(source, "web/") {
+		return webFiles(source, framework, example)
 	}
 	files, err := layerFiles(templateFiles, baseDir, source, false)
 	if err != nil {
@@ -346,6 +375,29 @@ func sourceFiles(source, example string) (map[string][]byte, error) {
 	if len(files) == 0 {
 		// Neither baseDir nor the overlay has this source.
 		return nil, &fs.PathError{Op: "open", Path: baseDir + "/" + source, Err: fs.ErrNotExist}
+	}
+	return files, nil
+}
+
+// webFiles reads one logical source path under web/ from the frontend layers. A
+// file in a later layer replaces the one at the same path in an earlier layer.
+func webFiles(source, framework, example string) (map[string][]byte, error) {
+	files := make(map[string][]byte)
+	for _, dir := range frontendLayers(framework, example) {
+		fsys := fs.FS(templateFiles)
+		if strings.HasPrefix(dir, exampleOverlayDir+"/") {
+			fsys = overlayFiles
+		}
+		layer, err := layerFiles(fsys, dir, strings.TrimPrefix(source, "web/"), false)
+		if err != nil {
+			return nil, err
+		}
+		for name, content := range layer {
+			files["web/"+name] = content
+		}
+	}
+	if len(files) == 0 {
+		return nil, &fs.PathError{Op: "open", Path: source, Err: fs.ErrNotExist}
 	}
 	return files, nil
 }
@@ -377,7 +429,7 @@ func overlaySource(source string) (map[string][]byte, error) {
 }
 
 // layerFiles reads the files of one logical source path from a template
-// layer rooted at dir (baseDir or exampleOverlayDir), keyed by logical path. The
+// layer rooted at dir (such as baseDir), keyed by their path in the layer. The
 // layer holds either that file, a directory of that name, or the file with a
 // ".tmpl" suffix, which is stripped from the target name (x.go.tmpl -> x.go);
 // keeping both x and x.tmpl is an error. A missing source yields no files.
@@ -417,7 +469,7 @@ func layerFiles(fsys fs.FS, dir, logical string, skipReadme bool) (map[string][]
 func render(files []string, names []string, module, example string) (map[string][]byte, error) {
 	result := make(map[string][]byte)
 	for _, source := range files {
-		contents, err := sourceFiles(source, example)
+		contents, err := sourceFiles(source, frameworkOf(names), example)
 		if err != nil {
 			return nil, err
 		}
@@ -467,9 +519,9 @@ func render(files []string, names []string, module, example string) (map[string]
 import "%s/cmd/server/components/spa"
 
 func init() {
-	modes[%q] = spa.Mode(%q, newApp)
+	modes[%q] = spa.Mode("web/dist", newApp)
 }
-`, module, processName(name), "web/"+name+"/dist")
+`, module, processName(name))
 			result["cmd/server/"+processName(name)+"_mode.go"] = []byte(file)
 			continue
 		}

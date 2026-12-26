@@ -11,14 +11,13 @@ import (
 )
 
 // hunk names a block of lines that only one side of a skeleton pair has. The
-// block starts lead lines above the line whose trimmed text equals first and
-// ends at the next line whose trimmed text equals last (inclusive) or before
-// (exclusive). With neither set, the hunk is every line whose trimmed text
-// equals first (at least one). A block's first line must be unique in the file
-// so the allow-list cannot match by accident. Blank lines are ignored.
+// block starts at the line whose trimmed text equals first and ends at the next
+// line whose trimmed text equals last (inclusive) or before (exclusive). With
+// neither set, the hunk is every line whose trimmed text equals first (at least
+// one). A block's first line must be unique in the file so the allow-list cannot
+// match by accident. Blank lines are ignored.
 type hunk struct {
 	first, last, before string
-	lead                int
 }
 
 // driftRule describes why a skeleton variant differs from the file it was
@@ -225,15 +224,6 @@ var skeletonDrift = map[string]driftRule{
 	"configs/worker.yaml": {
 		replace: [][2]string{{"${TEMPORAL_TASK_QUEUE:{{SERVICE_NAME}}}", "${TEMPORAL_TASK_QUEUE:orders}"}},
 	},
-	"Dockerfile": {
-		realOnly: []hunk{
-			{first: "COPY web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/"},
-		},
-		skeletonOnly: []hunk{
-			{first: "# Each SPA tsconfig extends this shared file."},
-			{first: "COPY web/tsconfig.json ./web/"},
-		},
-	},
 	"Makefile": {
 		// make api is a no-op until the first proto exists.
 		skeletonOnly: []hunk{
@@ -248,54 +238,6 @@ var skeletonDrift = map[string]driftRule{
 			{first: "MYSQL_DATABASE: order_test", last: `ORDER_OUTBOX_TEST_MYSQL_DSN: "root@tcp(mysql:3306)/order_test?parseTime=true&timeout=5s"`},
 		},
 	},
-	"web/.lint/package.json":                 {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
-	"web/.lint/package-lock.json":            {replace: [][2]string{{`"frontend-lint"`, `"order-frontend-lint"`}}},
-	"web/frontend-vanilla/package.json":      {replace: [][2]string{{`"name": "frontend-vanilla"`, `"name": "order-frontend-vanilla"`}}},
-	"web/frontend-vanilla/package-lock.json": {replace: [][2]string{{`"name": "frontend-vanilla"`, `"name": "order-frontend-vanilla"`}}},
-	"web/frontend-react/package.json":        {replace: [][2]string{{`"name": "frontend-react"`, `"name": "order-frontend-react"`}}},
-	"web/frontend-react/package-lock.json":   {replace: [][2]string{{`"name": "frontend-react"`, `"name": "order-frontend-react"`}}},
-	"web/frontend-vue/package.json":          {replace: [][2]string{{`"name": "frontend-vue"`, `"name": "order-frontend-vue"`}}},
-	"web/frontend-vue/package-lock.json":     {replace: [][2]string{{`"name": "frontend-vue"`, `"name": "order-frontend-vue"`}}},
-	"web/frontend-vanilla/index.html":        introIndexHTML,
-	"web/frontend-react/index.html":          introIndexHTML,
-	"web/frontend-vue/index.html":            introIndexHTML,
-	"web/frontend-vue/src/main.ts": {
-		realOnly: []hunk{{first: "import '../../order.css';"}},
-	},
-	"web/.lint/eslint.config.mjs": {
-		// Without the Order SDK there is no SDK path or adapter file to allow.
-		replace: [][2]string{
-			{"const useAdapter = 'Do not call the network directly from SPA code. Add an API client module and allow it in web/.lint/eslint.config.mjs.';",
-				"const useAdapter = 'Call the generated Order SDK through web/orders.ts.';"},
-			{"patterns: [httpImport],", "patterns: [httpImport, { regex: `^${sdkPath}`, message: useAdapter }],"},
-			{"source.value=/${httpPackages}/", "source.value=/${restrictedModule}/"},
-			{"arguments.0.value=/${httpPackages}/", "arguments.0.value=/${restrictedModule}/"},
-		},
-		realOnly: []hunk{
-			{first: "const useSdk = 'Import endpoint functions from the generated SDK entry point.';"},
-			{first: "const sdkPath = String.raw`(?:.*\\x2F)?clients\\x2Ftypescript(?:\\x2F|$)`;"},
-			{first: "const restrictedModule = `${httpPackages}|^${sdkPath}`;"},
-			{first: "files: ['web/orders.ts'],", before: "];", lead: 1},
-		},
-	},
-	"web/.lint/eslint.test.mjs": {
-		replace: [][2]string{
-			{"/v1/items/list", "/v1/orders/list"},
-			{"test('frontend requests go through an adapter'", "test('frontend requests go through the generated SDK'"},
-		},
-		realOnly: []hunk{
-			{first: `['web/frontend-vanilla/src/main.ts', 'import "../../../clients/typescript/generated/index.js"', 'no-restricted-imports'],`},
-			{first: `['web/orders.ts', 'import "../clients/typescript/generated/client.gen.js"', 'no-restricted-imports'],`},
-			{first: `['web/orders.ts', 'import { orderServiceListOrders } from "../clients/typescript/generated/index.js"'],`},
-			{first: `['web/frontend-vanilla/src/main.ts', 'import { listOrders } from "../../orders.js"'],`},
-		},
-	},
-}
-
-// introIndexHTML: the intro page carries its own title and inline style.
-var introIndexHTML = driftRule{
-	realOnly:     []hunk{{first: "<title>Orders</title>"}},
-	skeletonOnly: []hunk{{first: "<title>{{SERVICE_NAME}}</title>", last: "</style>"}},
 }
 
 // skeletonRewrites are variants written from scratch rather than copied, so a
@@ -304,12 +246,7 @@ var skeletonRewrites = map[string]string{
 	"README.md":                                  "documents the empty skeleton, not the order example",
 	"internal/data/data.go":                      "optional driver without an ent client; covered by TestSkeletonBuilds",
 	"internal/openapi/openapi.go":                "empty OpenAPI document until the first proto",
-	"web/frontend-vanilla/src/main.ts":           "intro page instead of the Order pages",
-	"web/frontend-vanilla/src/main.test.ts":      "tests the intro page instead of the Order pages",
-	"web/frontend-react/src/main.test.ts":        "tests the intro page instead of the Order pages",
-	"web/frontend-vue/src/main.test.ts":          "tests the intro page instead of the Order pages",
-	"web/frontend-react/src/main.tsx":            "intro page instead of the Order pages",
-	"web/frontend-vue/src/App.vue":               "intro page instead of the Order pages",
+	"web/src/main.test.ts":                       "tests the intro page instead of the Order pages",
 	"cmd/server/components/rest/wire_gen.go":     "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/components/grpc/wire_gen.go":     "generated by Wire; TestSkeletonWiresProviderSets",
 	"cmd/server/components/consumer/wire_gen.go": "generated by Wire; TestSkeletonWiresProviderSets",
@@ -409,11 +346,7 @@ func cutHunks(lines []string, hunks []hunk) ([]string, error) {
 		if end < 0 {
 			return nil, fmt.Errorf("allow-listed hunk %q has no end line", h.first)
 		}
-		start := starts[0] - h.lead
-		if start < 0 {
-			return nil, fmt.Errorf("allow-listed hunk %q leads past the top of the file", h.first)
-		}
-		lines = slices.Delete(lines, start, end)
+		lines = slices.Delete(lines, starts[0], end)
 	}
 	return lines, nil
 }

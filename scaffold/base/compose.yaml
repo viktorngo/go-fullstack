@@ -64,10 +64,10 @@ services:
       retries: 20
 
   frontend:
-    image: todo-service:frontend-${TODO_FRONTEND:-react}
+    image: todo-service:frontend
     build:
       context: .
-      target: frontend-${TODO_FRONTEND:-react}
+      target: frontend
     pull_policy: never
     stop_grace_period: 25s
     environment:

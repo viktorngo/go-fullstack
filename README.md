@@ -190,13 +190,13 @@ In a generated project with `rest` and `frontend-react`, start
 In another terminal, build and serve the SPA:
 
 ```bash
-make frontend-react
-go run ./cmd/server frontend-react -conf ./configs
+make frontend
+go run ./cmd/server frontend -conf ./configs
 ```
 
-Build with Node.js 22.18 or later. Go serves `web/frontend-react/dist/` at
+Build with Node.js 22.18 or later. Go serves `web/dist/` at
 `http://127.0.0.1:3000` and proxies `/v1/` to `http://127.0.0.1:8000`.
-Use `frontend` or `frontend-vue` in both commands for the other variants.
+The commands are the same for every frontend.
 Run these commands in a generated or materialized Order project (see
 [Work on the template](#work-on-the-template)).
 
@@ -204,9 +204,9 @@ Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_ORDER_API`
 to point to another REST backend, or `FRONTEND_DIST` to point Go to the
 deployed directory containing `index.html`. The deployed frontend needs
 the Go process and the build directory.
-Run `make test-frontend` to run the Vitest tests of each installed SPA.
-Run `make lint-frontend` to check API usage across the SPAs. Route Order API
-calls through `web/orders.ts`, which uses the generated SDK. SPA builds use the
+Run `make test-frontend` to run the Vitest tests of the SPA.
+Run `make lint-frontend` to check its API usage. Route Order API
+calls through `web/src/api/orders.ts`, which uses the generated SDK. SPA builds use the
 committed SDK. After changing the REST contract, run `make client-ts` and commit
 the generated OpenAPI and SDK changes. The Frontend contract CI job checks that
 both outputs match a fresh generation. The CLI includes this workflow when
@@ -454,11 +454,12 @@ make api
 Use `v1.NewOrderServiceClient(conn)` with a gRPC connection in Go.
 To regenerate the TypeScript REST SDK as well, run `make client-ts` with
 Node.js 22.18 or later. It uses `openapi.yaml` and writes to
-`clients/typescript/generated/`. The SDK covers the five order operations
+`web/src/api/generated/`. The SDK covers the five order operations
 with an HTTP binding and the three inventory operations.
 
 ```ts
-import { orderServiceListOrders } from './clients/typescript/generated/index.js';
+// In web/src/api/.
+import { orderServiceListOrders } from './generated/index.js';
 
 const { data } = await orderServiceListOrders({
   baseUrl: 'http://127.0.0.1:8000',

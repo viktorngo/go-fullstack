@@ -296,18 +296,6 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	if addsAPI && authSource == nil && slices.Contains(state.Components, oauth2Component) {
 		return nil, fmt.Errorf("installed oauth2 component is missing %s", oauth2ServerFile)
 	}
-	if slices.ContainsFunc(added, isFrontendComponent) {
-		// Keep shared frontend files that the project already owns.
-		shared := frontendFiles(state.Example)
-		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(shared, name) })
-		for _, name := range shared {
-			if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
-				paths = append(paths, name)
-			} else if err != nil {
-				return nil, err
-			}
-		}
-	}
 	files, err := render(paths, added, mod.Module.Mod.Path, state.Example)
 	if err != nil {
 		return nil, err

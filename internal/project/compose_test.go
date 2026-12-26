@@ -34,7 +34,7 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 			}
 			for _, mode := range tc.modes {
 				if isFrontendComponent(mode) {
-					testFrontendCompose(t, model.Services[processName(mode)], mode, slices.Contains(tc.modes, "rest"))
+					testFrontendCompose(t, model.Services[processName(mode)], slices.Contains(tc.modes, "rest"))
 				}
 			}
 		})
@@ -153,11 +153,11 @@ func readComposeModel(t *testing.T, names []string) composeModel {
 	return model
 }
 
-func testFrontendCompose(t *testing.T, service map[string]any, mode string, withREST bool) {
+func testFrontendCompose(t *testing.T, service map[string]any, withREST bool) {
 	t.Helper()
 	build, _ := service["build"].(map[string]any)
-	if build["target"] != mode {
-		t.Fatalf("frontend build target = %v, want %s", build["target"], mode)
+	if build["target"] != "frontend" {
+		t.Fatalf("frontend build target = %v, want frontend", build["target"])
 	}
 	env, _ := service["environment"].(map[string]any)
 	deps, _ := service["depends_on"].(map[string]any)

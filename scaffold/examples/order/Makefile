@@ -6,7 +6,8 @@ config:
 api:
 	buf generate --config buf.api.yaml --template buf.gen.yaml
 
-ifneq ($(wildcard openapi-ts.config.mjs),)
+# The SDK is generated into the frontend, so it needs both components.
+ifneq ($(and $(wildcard openapi-ts.config.mjs),$(wildcard web/package.json)),)
 .PHONY: client-ts
 client-ts: api
 	npx --yes --package=@hey-api/openapi-ts@0.99.0 --package=typescript@5.9.3 openapi-ts
@@ -19,18 +20,18 @@ lint-frontend:
 	npm --prefix web/.lint run lint
 endif
 
-FRONTEND_TARGETS := $(notdir $(patsubst %/package.json,%,$(wildcard web/frontend*/package.json)))
-ifneq ($(FRONTEND_TARGETS),)
-.PHONY: $(FRONTEND_TARGETS)
-$(FRONTEND_TARGETS):
-	npm --prefix web/$@ ci
-	npm --prefix web/$@ run build
+ifneq ($(wildcard web/package.json),)
+# npm writes this file last, so it tells when web/ was installed.
+web/node_modules/.package-lock.json: web/package.json web/package-lock.json
+	npm --prefix web ci --no-audit --no-fund
+	touch $@
 
-.PHONY: test-frontend
-test-frontend:
-	@for app in $(FRONTEND_TARGETS); do \
-		npm --prefix web/$$app ci && npm --prefix web/$$app test || exit 1; \
-	done
+.PHONY: frontend test-frontend
+frontend: web/node_modules/.package-lock.json
+	npm --prefix web run build
+
+test-frontend: web/node_modules/.package-lock.json
+	npm --prefix web test
 endif
 
 build:

@@ -9,13 +9,19 @@ const eslint = new ESLint({
 });
 
 const cases = [
-  ['web/frontend-vanilla/src/main.ts', 'fetch("/v1/items/list")', 'no-restricted-globals'],
-  ['web/frontend-react/src/main.tsx', 'const app = <button onClick={() => window.fetch("/v1/items/list")} />', 'no-restricted-globals'],
-  ['web/frontend-vue/src/App.vue', '<script setup lang="ts">globalThis.fetch("/v1/items/list")</script>', 'no-restricted-globals'],
-  ['web/frontend-vanilla/src/main.ts', 'new XMLHttpRequest()', 'no-restricted-globals'],
-  ['web/frontend-vanilla/src/main.ts', 'import axios from "axios"', 'no-restricted-imports'],
-  ['web/frontend-vanilla/src/main.ts', 'import("axios")', 'no-restricted-syntax'],
-  ['web/frontend-vanilla/src/main.ts', 'require("ky")', 'no-restricted-syntax'],
+  ['web/src/main.ts', 'fetch("/v1/items/list")', 'no-restricted-globals'],
+  ['web/src/main.tsx', 'const app = <button onClick={() => window.fetch("/v1/items/list")} />', 'no-restricted-globals'],
+  ['web/src/App.vue', '<script setup lang="ts">globalThis.fetch("/v1/items/list")</script>', 'no-restricted-globals'],
+  ['web/src/main.ts', 'new XMLHttpRequest()', 'no-restricted-globals'],
+  ['web/src/main.ts', 'import axios from "axios"', 'no-restricted-imports'],
+  ['web/src/main.ts', 'import("axios")', 'no-restricted-syntax'],
+  ['web/src/main.ts', 'require("ky")', 'no-restricted-syntax'],
+  ['web/src/main.ts', 'import { listItems } from "./api/generated/index.js"', 'no-restricted-imports'],
+  ['web/src/pages/items.ts', 'import { client } from "../api/generated/client.gen.js"', 'no-restricted-imports'],
+  ['web/src/pages/items.ts', 'import("../api/generated/index.js")', 'no-restricted-syntax'],
+  ['web/src/pages/items.ts', 'import { listItems } from "../api/items.js"'],
+  ['web/src/api/items.ts', 'import { listItems } from "./generated/index.js"'],
+  ['web/src/api/items.ts', 'fetch("/v1/items/list")'],
 ];
 
 test('frontend requests go through an adapter', async () => {

@@ -273,44 +273,42 @@ A project has one frontend, served by the `frontend` mode. With Node.js 22.18 or
 later, build it first:
 
 ```sh
-make frontend-react
+make frontend
 go run ./cmd/server frontend
 ```
 
-Use `make frontend-vanilla` or `make frontend-vue` for the other variants.
-Go serves `web/<component>/dist/`. The browser renders the app and calls the Order
+Go serves `web/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
 alongside the frontend or set `FRONTEND_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
-Run `make test-frontend` to run the Vitest tests of each installed SPA. They
-start the app in jsdom and replace `web/orders.ts`, so they need no backend.
+Run `make test-frontend` to run the Vitest tests of the SPA. They
+start the app in jsdom and replace `web/src/api/orders.ts`, so they need no backend.
 
-Run `make lint-frontend` to check that API calls go through `web/orders.ts` and
+Run `make lint-frontend` to check that only `web/src/api/` calls the network or imports
 the generated SDK. The Frontend contract workflow runs lint on pushes and pull
 requests. With `rest` installed, it runs `make client-ts` and fails if the OpenAPI
 or SDK differs from the committed version. SPA builds use the committed SDK.
 
-For deployment, keep the build at `web/<component>/dist/` relative to the Go
+For deployment, keep the build at `web/dist/` relative to the Go
 process's working directory or set `FRONTEND_DIST` to its path.
 `FRONTEND_ADDR` changes the listener. Set
 `FRONTEND_ADDR=0.0.0.0:3000` to listen on a Docker container's published port.
 
-To build the installed frontend inside Docker, select `--target frontend-react`
-or `--target frontend-vue`. The selected image starts the Go frontend with
+To build the installed frontend inside Docker, select `--target frontend`. The image starts the Go frontend with
 the static bundle already in place.
 
 ```sh
-docker build --target frontend-react -t order-react .
+docker build --target frontend -t order-frontend .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_API=http://host.docker.internal:8000 order-react
+  -e FRONTEND_API=http://host.docker.internal:8000 order-frontend
 ```
 
 Use the REST service URL as `FRONTEND_API` when it runs on the same
 Docker network. A Docker build without a target uses the project's default mode.
 
-With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewOrderServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `orderServiceListOrders`.
+With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewOrderServiceClient(conn)`. With the `rest` component and a frontend, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `web/src/api/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `orderServiceListOrders`.
 
 Run `make lint-arch` to check the layer import rules in `.go-arch-lint.yml`
 with go-arch-lint, and `go test ./internal/archtest/` for the rules the tool

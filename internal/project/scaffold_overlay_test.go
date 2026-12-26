@@ -149,6 +149,68 @@ func TestOverlayReadmeIsNotRendered(t *testing.T) {
 	}
 }
 
+// TestFrontendLayers checks which copy of a web/ file a project receives: the
+// example's form for the framework wins, then the example's common form, the
+// framework's and base's. Example none never reads the example's layers.
+func TestFrontendLayers(t *testing.T) {
+	common, framework := baseDir+"/web", frontendDir+"/react"
+	example, exampleFramework := exampleOverlayDir+"/web", exampleOverlayDir+"/frontend/react"
+	if got, want := frontendLayers("react", exampleOrder), []string{common, framework, example, exampleFramework}; !slices.Equal(got, want) {
+		t.Errorf("frontendLayers(react, order) = %q, want %q", got, want)
+	}
+	if got, want := frontendLayers("react", exampleNone), []string{common, framework}; !slices.Equal(got, want) {
+		t.Errorf("frontendLayers(react, none) = %q, want %q", got, want)
+	}
+
+	read := func(layer, name string) string {
+		t.Helper()
+		data, err := fs.ReadFile(templateFiles, layer+"/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(bytes.ReplaceAll(data, []byte("{{SERVICE_NAME}}"), []byte("overlay")))
+	}
+	tsconfig, manifest := read(framework, "tsconfig.json"), read(framework, "package.json")
+	if tsconfig == read(common, "tsconfig.json") {
+		t.Fatal("the React tsconfig.json equals the common one, so it proves nothing")
+	}
+	check := func(example string, want map[string]string) {
+		t.Helper()
+		files := renderFor(t, []string{"frontend-react"}, example)
+		for name, content := range want {
+			if got := string(files["web/"+name]); got != content {
+				t.Errorf("example %s: web/%s comes from the wrong layer:\n%s", example, name, got)
+			}
+		}
+	}
+	none := map[string]string{
+		"tsconfig.json":    tsconfig,
+		"package.json":     manifest,
+		"index.html":       read(framework, "index.html"),
+		"src/main.test.ts": read(common, "src/main.test.ts"),
+	}
+	check(exampleNone, none)
+	check(exampleOrder, map[string]string{
+		"tsconfig.json":    tsconfig,
+		"package.json":     manifest,
+		"index.html":       read(exampleFramework, "index.html"),
+		"src/main.test.ts": read(example, "src/main.test.ts"),
+	})
+
+	withOverlay(t, map[string]string{
+		"web/package.json":              "example",
+		"web/tsconfig.json":             "example",
+		"frontend/react/tsconfig.json":  "example react",
+		"frontend/vue/package.json":     "example vue",
+		"frontend/react/src/extra.ts":   "example react",
+		"frontend/vue/src/extra-vue.ts": "example vue",
+	})
+	check(exampleNone, none)
+	check(exampleOrder, map[string]string{
+		"package.json": "example", "tsconfig.json": "example react", "src/extra.ts": "example react", "src/extra-vue.ts": "",
+	})
+}
+
 func TestOverlayRejectsAmbiguousFiles(t *testing.T) {
 	withOverlay(t, map[string]string{
 		"internal/server/health.go":      "package server\n",
@@ -199,23 +261,35 @@ var overlayRegenerated = []string{
 	"internal/openapi/openapi.yaml",
 }
 
-// TestOverlayFilesAreSelected fails when an overlay file is reachable from no
-// source path, so an example file cannot silently stop being rendered. It applies
-// overlaySource's rule: an overlay file maps to the logical path of a
-// selected source, or lies below one.
+// TestOverlayFilesAreSelected fails when an overlay or framework file is
+// reachable from no source path, so it cannot silently stop being rendered. It
+// applies the rules of overlaySource and webFiles: a file maps to the logical
+// path of a selected source, or lies below one. A framework's files map to web/
+// and count only for a project with that framework.
 func TestOverlayFilesAreSelected(t *testing.T) {
 	// A project has one frontend: take each in its own pass.
-	logical := slices.Clone(base)
-	for _, frontend := range frontendNames {
-		names := []string{frontend}
-		for _, c := range catalog {
-			if !isFrontendComponent(c.name) {
-				names = append(names, c.name)
+	sources := map[string][]string{}
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, frontend := range frontendNames {
+			names := []string{frontend}
+			for _, c := range catalog {
+				if !isFrontendComponent(c.name) {
+					names = append(names, c.name)
+				}
 			}
+			sources[example+frameworkOf(names)] = slices.Concat(base, sourcePaths(names, example))
 		}
-		logical = append(logical, sourcePaths(names, exampleOrder)...)
 	}
-	exempt := overlayRegenerated
+	selected := func(example, framework, logical string) bool {
+		return slices.ContainsFunc(sources[example+framework], func(source string) bool {
+			return logical == source || strings.HasPrefix(logical, source+"/")
+		})
+	}
+	// frameworkPath splits <framework>/x into the framework and web/x.
+	frameworkPath := func(name string) (framework, logical string) {
+		framework, logical, _ = strings.Cut(name, "/")
+		return framework, "web/" + logical
+	}
 	seen := map[string]bool{}
 	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -225,16 +299,21 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 		if plain == "README.md" && !strings.HasSuffix(name, ".tmpl") {
 			return nil // maintainer documentation, never rendered
 		}
-		selected := slices.ContainsFunc(logical, func(l string) bool {
-			return plain == l || strings.HasPrefix(plain, l+"/")
-		})
+		var ok bool
+		if rest, found := strings.CutPrefix(plain, "frontend/"); found {
+			framework, logical := frameworkPath(rest)
+			ok = selected(exampleOrder, framework, logical)
+		} else {
+			// Every framework selects the same paths outside its own directory.
+			ok = selected(exampleOrder, "react", plain)
+		}
 		switch {
-		case slices.Contains(exempt, plain):
+		case slices.Contains(overlayRegenerated, plain):
 			seen[plain] = true
-			if selected {
+			if ok {
 				t.Errorf("%s is listed as unselected but a source path selects it; drop it from the list", plain)
 			}
-		case !selected:
+		case !ok:
 			t.Errorf("overlay file %s is selected by no component; add its source path to the catalog or delete it", name)
 		}
 		return nil
@@ -242,10 +321,25 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range exempt {
+	for _, name := range overlayRegenerated {
 		if !seen[name] {
 			t.Errorf("listed overlay file %s does not exist", name)
 		}
+	}
+	err = fs.WalkDir(templateFiles, frontendDir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		framework, logical := frameworkPath(strings.TrimPrefix(name, frontendDir+"/"))
+		for _, example := range []string{exampleNone, exampleOrder} {
+			if !selected(example, framework, logical) {
+				t.Errorf("%s is not selected with example %s; add it to frontendFiles or delete it", name, example)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

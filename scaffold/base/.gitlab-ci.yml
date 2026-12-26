@@ -46,16 +46,11 @@ frontend-check:
   image: node:24-bookworm-slim
   rules:
     - exists:
-        - web/.lint/package-lock.json
+        - web/package.json
   script:
     - npm --prefix web/.lint ci
     - npm --prefix web/.lint run lint
     - npm --prefix web/.lint test
-    - |
-      set -e
-      for app in web/frontend-vanilla web/frontend-react web/frontend-vue; do
-        [ -f "$app/package-lock.json" ] || continue
-        npm --prefix "$app" ci
-        npm --prefix "$app" test
-        npm --prefix "$app" run build
-      done
+    - npm --prefix web ci --no-audit --no-fund
+    - npm --prefix web test
+    - npm --prefix web run build

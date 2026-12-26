@@ -171,7 +171,7 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 			env["KRATOS_TEMPORAL_HOST_PORT"] = template.AppEnv["KRATOS_TEMPORAL_HOST_PORT"]
 		}
 		if isFrontendComponent(name) {
-			build["target"] = name
+			build["target"] = processName(name)
 			readinessPort = "8086"
 			service["ports"] = []string{"127.0.0.1:${TODO_FRONTEND_PORT:-3000}:3000"}
 			if hasREST {

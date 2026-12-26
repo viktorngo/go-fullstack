@@ -32,10 +32,13 @@ Thumbs.db
 *.key
 *.log
 bin/
-# SPA installs and builds inside the templates (scaffold/base/web,
-# scaffold/examples/order/web); scaffold/base/.gitignore is the project's own.
-scaffold/**/web/*/node_modules/
-scaffold/**/web/*/dist/
+# SPA installs and builds inside the templates; scaffold/base/.gitignore is the
+# project's own.
+scaffold/frontend/*/node_modules/
+scaffold/frontend/*/dist/
+**/web/node_modules/
+**/web/.lint/node_modules/
+**/web/dist/
 
 # Develop tools
 .vscode/

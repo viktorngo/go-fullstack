@@ -1,14 +1,16 @@
 import typescriptParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 
-const useAdapter = 'Do not call the network directly from SPA code. Add an API client module and allow it in web/.lint/eslint.config.mjs.';
+const useAdapter = 'Call the API through a module in web/src/api/.';
 const httpPackages = String.raw`^(?:axios|cross-fetch|got|ky|node-fetch|ofetch|superagent|undici|wretch|(?:node:)?https?)(?:\x2F|$)`;
-const httpImport = { regex: httpPackages, message: useAdapter };
+const sdkPath = String.raw`(?:^|\x2F)api\x2Fgenerated(?:\x2F|$)`;
+const restrictedModule = `${httpPackages}|${sdkPath}`;
 
 export default [
-  { ignores: ['web/**/dist/', 'web/.lint/'] },
+  // Inline comments in the generated SDK would count as warnings.
+  { ignores: ['web/src/api/generated/'] },
   {
-    files: ['web/**/*.{js,cjs,mjs,ts,cts,mts,jsx,tsx,vue}'],
+    files: ['web/src/**/*.{js,cjs,mjs,ts,cts,mts,jsx,tsx,vue}'],
     linterOptions: { noInlineConfig: true },
     languageOptions: {
       parser: typescriptParser,
@@ -23,19 +25,28 @@ export default [
         checkGlobalObject: true,
       }],
       'no-restricted-imports': ['error', {
-        patterns: [httpImport],
+        patterns: [{ regex: restrictedModule, message: useAdapter }],
       }],
       'no-restricted-syntax': ['error', {
-        selector: `ImportExpression[source.value=/${httpPackages}/]`,
+        selector: `ImportExpression[source.value=/${restrictedModule}/]`,
         message: useAdapter,
       }, {
-        selector: `CallExpression[callee.name="require"][arguments.0.value=/${httpPackages}/]`,
+        selector: `CallExpression[callee.name="require"][arguments.0.value=/${restrictedModule}/]`,
         message: useAdapter,
       }],
     },
   },
   {
-    files: ['web/**/*.vue'],
+    files: ['web/src/**/*.vue'],
     languageOptions: { parser: vueParser, parserOptions: { parser: typescriptParser } },
+  },
+  {
+    // The one place that calls the network and imports the generated SDK.
+    files: ['web/src/api/**'],
+    rules: {
+      'no-restricted-globals': 'off',
+      'no-restricted-imports': 'off',
+      'no-restricted-syntax': 'off',
+    },
   },
 ];

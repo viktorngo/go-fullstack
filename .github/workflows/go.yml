@@ -185,7 +185,9 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: scaffold/examples/order/web/.lint/package-lock.json
+          cache-dependency-path: |
+            scaffold/base/web/.lint/package-lock.json
+            scaffold/frontend/react/package-lock.json
 
       - name: Install Buf
         # newProject runs `make config` (buf generate). Version matches docs/cli.md.
@@ -267,7 +269,7 @@ jobs:
       - name: Lint frontend API usage
         working-directory: ${{ runner.temp }}/example-order
         # A project has one frontend, here frontend-react; the lint covers
-        # web/.
+        # web/src/.
         run: |
           npm --prefix web/.lint ci
           npm --prefix web/.lint run lint
@@ -276,19 +278,19 @@ jobs:
       - name: Test and build the frontend
         working-directory: ${{ runner.temp }}/example-order
         run: |
-          npm --prefix web/frontend-react ci --no-audit --no-fund
-          npm --prefix web/frontend-react test
-          npm --prefix web/frontend-react run build
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web test
+          npm --prefix web run build
 
       - name: Check generated TypeScript SDK
         working-directory: ${{ runner.temp }}/example-order
         # The generated project's frontend-contract workflow, run here because
         # the template repository has no frontend of its own.
         run: |
-          rm -rf clients/typescript/generated
+          rm -rf web/src/api/generated
           rm -f openapi.yaml
           make client-ts
-          changes=$(git status --porcelain --untracked-files=all -- openapi.yaml clients/typescript/generated)
+          changes=$(git status --porcelain --untracked-files=all -- openapi.yaml web/src/api/generated)
           if [ -n "$changes" ]; then
             printf '%s\n' "$changes"
             echo '::error::The example OpenAPI or TypeScript SDK in scaffold/examples/order is stale; run make client-ts in a materialized project and copy the result back.'

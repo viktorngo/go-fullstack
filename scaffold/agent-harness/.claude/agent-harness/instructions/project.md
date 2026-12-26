@@ -50,7 +50,7 @@ another import, the design is wrong; do not add it.
 | `make lint-frontend test-frontend` | Check the installed frontends |
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
-outside its schema, and `clients/typescript/generated/`. Change the source and
+outside its schema, and `web/src/api/generated/`. Change the source and
 regenerate. Never edit an applied migration.
 
 ## Choose the workflow

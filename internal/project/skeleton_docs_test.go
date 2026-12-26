@@ -57,7 +57,7 @@ func pathLike(span string) bool {
 var createdByUser = []string{
 	"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.yaml", "atlas.sum",
 	"error_reason.proto", "internal/data/ent/generate.go", "internal/data/ent/schema",
-	"clients/typescript/generated/", "compose.override.yaml",
+	"web/src/api/generated/", "compose.override.yaml",
 	"docs/specs", "docs/plans",
 }
 
