@@ -66,9 +66,10 @@ it builds and tests only inside a generated project.
    both sides together or update the rule.
 
 `TestRootTreeHasNoOrder` and `TestRootTreeHasNoTodo` scan the tracked files
-of `scaffold/base`: no base file may mention the Order domain, and only the
-files in `rootTodoExempt` (`scaffold/base/compose.yaml`, the Compose template
-`renderComposeFor` rewrites) may mention todo.
+of `scaffold/base` and `scaffold/frontend` (`rootTreeDirs`): no file there may
+mention the Order domain, and only the files in `rootTodoExempt`
+(`scaffold/base/compose.yaml`, the Compose template `renderComposeFor`
+rewrites) may mention todo.
 
 ### Change the frontend (`web/`)
 
