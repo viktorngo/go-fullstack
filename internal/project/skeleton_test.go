@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/mod/semver"
 )
 
 // allowExampleUnder is the only place a none project may mention the order
@@ -576,6 +578,43 @@ func TestFrontendSkeleton(t *testing.T) {
 			runIn(t, dir, "npm", "--prefix", "web", "run", "build")
 			if _, err := os.Stat(filepath.Join(dir, "web", "dist", "index.html")); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// TestFrontendLocksArePatched checks that no framework's lock resolves a build,
+// lint or SDK tool below its patched release on the same major version.
+func TestFrontendLocksArePatched(t *testing.T) {
+	patched := map[string]string{"cross-spawn": "v7.1.2", "js-yaml": "v4.3.3", "semver": "v7.8.6"}
+	for _, name := range frontendNames {
+		framework := strings.TrimPrefix(name, "frontend-")
+		t.Run(framework, func(t *testing.T) {
+			content, err := templateFiles.ReadFile(frontendDir + "/" + framework + "/package-lock.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lock struct {
+				Packages map[string]struct{ Version string }
+			}
+			if err := json.Unmarshal(content, &lock); err != nil {
+				t.Fatal(err)
+			}
+			found := map[string]bool{}
+			for location, entry := range lock.Packages {
+				_, dependency, _ := strings.CutLast(location, "node_modules/")
+				floor, ok := patched[dependency]
+				if !ok {
+					continue
+				}
+				found[dependency] = true
+				version := "v" + entry.Version
+				if semver.Major(version) == semver.Major(floor) && semver.Compare(version, floor) < 0 {
+					t.Errorf("%s is %s, want %s or later", location, entry.Version, floor[1:])
+				}
+			}
+			if len(found) != len(patched) {
+				t.Errorf("lock resolves only %v of %v", found, patched)
 			}
 		})
 	}
