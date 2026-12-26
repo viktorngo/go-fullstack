@@ -26,8 +26,9 @@ source; identify insufficient evidence instead of inventing a diff or a test run
 First check missing requirements and broken callers. Trace connected code with
 available semantic queries, independently checking any explorer report. Then
 assess errors, resource ownership, concurrency, transactions, behavioral tests,
-dependencies, and complexity where relevant. For frontend changes, inspect API
-consumers and applicable interaction, loading, and error states. For Kratos
+dependencies, and complexity where relevant. For frontend changes, check that only
+`web/src/api/` calls the API, and inspect its consumers and applicable
+interaction, loading, and error states. For Kratos
 domain or layer changes, apply [layering and domain rules](../agent-harness/references/kratos-ddd.md)
 and compare new code with its example in the
 [pattern map](../agent-harness/references/pattern-map.md). For a new resource, check

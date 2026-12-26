@@ -466,3 +466,37 @@ func TestHarnessDefaultsToShadcn(t *testing.T) {
 		}
 	}
 }
+
+// TestHarnessUsesOneFrontendLayout keeps the kit on the single Vite app in web/:
+// no path of a per-app layout, and the frontend skill names the API directory
+// and the commands of that app.
+func TestHarnessUsesOneFrontendLayout(t *testing.T) {
+	dir := writeHarness(t)
+	files := os.DirFS(dir)
+	if err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, name)
+		if err != nil {
+			return err
+		}
+		for _, stale := range []string{"web/frontend", "web/.lint", "clients/typescript", "web/orders.ts", "list-page", "web/order-view"} {
+			if strings.Contains(string(data), stale) {
+				t.Errorf("%s mentions %s", name, stale)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	skill, err := fs.ReadFile(files, ".claude/skills/frontend-change/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"web/src/api", "make lint-frontend", "make client-ts"} {
+		if !strings.Contains(string(skill), want) {
+			t.Errorf("frontend-change does not mention %q", want)
+		}
+	}
+}

@@ -23,7 +23,7 @@ example file, the relevant source, and:
 - [add a resource](../agent-harness/references/add-a-resource.md): when the task adds a
   resource
 - [frontend change](../skills/frontend-change/SKILL.md): when the task touches
-  `web/`
+  `web/`; `.boilerplate.json` names its framework
 
 ## Work
 

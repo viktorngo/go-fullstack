@@ -16,7 +16,7 @@ structure.
 | `internal/conf` | Config schema; values in `configs/`, without secrets |
 | `deploy/migrations` | Atlas SQL migrations and `atlas.sum` |
 | `cmd/server/components/<mode>` | Wire injector of each runtime mode |
-| `web/` | Installed frontends |
+| `web/` | Frontend; API in `web/src/api/` |
 
 A directory appears once a component or feature needs it. The session context
 lists the installed components. Add a missing one with
@@ -47,7 +47,7 @@ another import, the design is wrong; do not add it.
 | `atlas migrate diff <name> --env ent` | Create a migration after `make generate` |
 | `go test ./...` | Run Go tests; MySQL tests need `MYSQL_TEST_DSN` |
 | `make lint-arch` | Check the import rules in `.go-arch-lint.yml` |
-| `make lint-frontend test-frontend` | Check the installed frontends |
+| `make lint-frontend test-frontend frontend` | Checks |
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
 outside its schema, and `web/src/api/generated/`. Change the source and

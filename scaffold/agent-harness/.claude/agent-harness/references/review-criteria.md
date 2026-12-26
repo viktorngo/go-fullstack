@@ -15,7 +15,7 @@ the storage rows, because the MySQL tests skip without `MYSQL_TEST_DSN`.
 | the API or a DTO | Clients read the JSON of `openapi.yaml`: camelCase names and enums as strings. No field whose zero value is valid input is `REQUIRED`, because the HTTP server rejects that zero |
 | a provider or component | Every injector that needs it provides it, and `wire_gen.go` was regenerated |
 | `web/` | Vitest covers the new behavior and its error state |
-| an import from outside an SPA's own directory | The `Dockerfile` copies that file into the build stage |
+| an import in `web/` of a file outside `web/` | The `Dockerfile` copies that file into the `frontend-build` stage |
 | `configs/` or the config proto | `TestLoadShippedConfig` passes, and durations are in seconds |
 | what a mode connects to | In the Compose files, the mode has the address and the `depends_on` of the database, Kafka or Temporal it now uses. `KAFKA_TOPICS` lists each new topic and its `.dlq` topic |
 

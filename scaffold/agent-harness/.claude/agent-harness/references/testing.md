@@ -34,14 +34,15 @@ describe a skipped check or an earlier passing run as verification of the final 
   and check that they ran. The project README shows how to start one; get
   authorization first. If you cannot, report these tests as not run. CI runs
   them in the `mysql-test` job.
-- **Frontend**: `make test-frontend` runs Vitest in every installed frontend.
-  Put a test beside the code as `*.test.ts` or `*.test.tsx`.
+- **Frontend**: `make test-frontend` runs Vitest in `web/`, and
+  `make lint-frontend frontend` lints and builds it. Put a test beside the code
+  as `*.test.ts` or `*.test.tsx`.
 - **Configs**: `TestLoadShippedConfig` in `cmd/server` loads the real `configs/`.
   Keep it, and add a check there for a value your change cannot start without.
   Durations are in seconds (`86400s`); `24h` stops every process at startup.
 - **Images**: run `docker compose build` after a change to the `Dockerfile`,
-  `.dockerignore`, `go.mod`, a `package.json`, or a file that an SPA imports from
-  outside its own directory. An image contains only what the `Dockerfile` copies.
+  `.dockerignore`, `go.mod`, `web/package.json`, or a file that `web/` imports
+  from outside itself. An image contains only what the `Dockerfile` copies.
 - **Running stack**: run `docker compose up --build -d --wait` after a change to
   `configs/`, a Compose file or a migration, and when a mode starts to use the
   database, a topic or Temporal. A Temporal client connects on first use, so a
