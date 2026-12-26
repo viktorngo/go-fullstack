@@ -150,7 +150,8 @@ jobs:
   example-order:
     name: Example Order
     # Generates the example (scaffold/examples/order overlay on
-    # scaffold/base) through the CLI and checks the generated project.
+    # scaffold/base) through the CLI and checks the generated project's Go
+    # side, with React. The frontend job checks the SPA of every framework.
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -179,13 +180,6 @@ jobs:
           # the root go.sum keys the module and build cache.
           cache: true
           cache-dependency-path: go.sum
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: scaffold/frontend/react/package-lock.json
 
       - name: Install Buf
         # newProject runs `make config` (buf generate). Version matches docs/cli.md.
@@ -264,14 +258,51 @@ jobs:
           fi
           git checkout -- go.mod go.sum
 
+  frontend:
+    name: Frontend (${{ matrix.frontend }})
+    # A project has one frontend, so the example is generated once per framework
+    # and its SPA and TypeScript SDK are checked.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        frontend: [react, vue, vanilla]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scaffold/frontend/${{ matrix.frontend }}/package-lock.json
+
+      - name: Install Buf
+        # newProject runs `make config` (buf generate). Version matches docs/cli.md.
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Materialize the example project
+        # Commit the generated tree so the drift check below can diff it.
+        run: |
+          make example-order DIR="$RUNNER_TEMP/example-order" FRONTEND=${{ matrix.frontend }}
+          cd "$RUNNER_TEMP/example-order"
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m "generated example project"
+
       - name: Lint, test and build the frontend
         working-directory: ${{ runner.temp }}/example-order
-        # A project has one frontend, here frontend-react.
-        run: |
-          npm --prefix web ci --no-audit --no-fund
-          npm --prefix web run lint
-          npm --prefix web test
-          npm --prefix web run build
+        run: make lint-frontend test-frontend frontend
 
       - name: Check generated TypeScript SDK
         working-directory: ${{ runner.temp }}/example-order
