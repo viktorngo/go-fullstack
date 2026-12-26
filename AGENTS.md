@@ -16,14 +16,16 @@ internal/project/        The generator: render, add, update, lock and
                          found by walking up to go.mod.
 internal/tools/          tools.go (build tag `tools`) blank-imports what the
                          templates use so `go mod tidy` keeps those pins.
-scaffold/embed.go        Package scaffold: embeds base, examples/order and
-                         agent-harness for internal/project.
+scaffold/embed.go        Package scaffold: embeds base, frontend,
+                         examples/order and agent-harness for internal/project.
 scaffold/base/           The project skeleton: the files `go-fullstack new`
                          renders without `--example`, at their path in a
                          generated project. Go files end in `.go.tmpl`.
+scaffold/frontend/       The SPA of each framework (react, vue, vanilla), laid
+                         out like `web/` in a generated project.
 scaffold/examples/order/ Example overlay for `--example order`: the Order
                          example (orders, inventory, outbox, consumer,
-                         workflow, cronjob, SPAs).
+                         workflow, cronjob, SPA).
 scaffold/agent-harness/  Agent Harness Kit sources (Claude Code).
 scripts/                 Template tools: harness_examples, example_order.
                          Never rendered into a project.
@@ -68,6 +70,24 @@ of `scaffold/base`: no base file may mention the Order domain, and only the
 files in `rootTodoExempt` (`scaffold/base/compose.yaml`, the Compose template
 `renderComposeFor` rewrites) may mention todo.
 
+### Change the frontend (`web/`)
+
+A project has one frontend, and its `web/` is read from four directories, a
+later one winning over an earlier one (`frontendLayers` in
+`internal/project/scaffold.go`):
+
+1. `scaffold/base/web`: shared by every framework.
+2. `scaffold/frontend/<react|vue|vanilla>`: the framework's app, with its
+   `package.json` and lock.
+3. `scaffold/examples/order/web`: the Order code shared by every framework.
+4. `scaffold/examples/order/frontend/<react|vue|vanilla>`: the Order pages of
+   the framework.
+
+Edit and test it in a generated project (`make test-skeleton FRONTEND=vue
+DIR=<new dir>` or `make example-order FRONTEND=vue DIR=<new dir>`, then `make
+lint-frontend test-frontend frontend` there) and copy each file back to the
+directory it came from. The first two directories may not mention Order or todo.
+
 ### Change the Order example (`scaffold/examples/order`)
 
 The Order example is an overlay: a file there replaces or adds the
@@ -76,9 +96,10 @@ The Order example is an overlay: a file there replaces or adds the
 base. Conventions are in `scaffold/examples/order/README.md`.
 
 1. `make example-order` (or `make example-order DIR=<new dir>`) materializes
-   the full Order project with every runtime component (`rest`, `grpc`,
-   `consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react`,
-   `frontend-vue`) and the template module.
+   the full Order project with every backend component (`rest`, `grpc`,
+   `consumer`, `worker`, `oauth2`, `cronjob`), one frontend and the template
+   module. The frontend is React; choose another with `FRONTEND=vue` or
+   `FRONTEND=vanilla`.
 2. Edit, regenerate (`make api`, `make generate`, `make client-ts`) and test
    in that generated project.
 3. Copy back only example files: a changed file that already exists in the
@@ -89,13 +110,13 @@ base. Conventions are in `scaffold/examples/order/README.md`.
    Order project. If a file listed in `scripts/harness_examples.go` changed,
    run `make harness-examples`.
 
-CI job `example-order` materializes the same project and runs vet, tests
-(MySQL outbox included), Ent/Wire drift, that the overlay's copies of the
-generated protobuf code and `openapi.yaml` match a fresh generation, the
-lint, tests and build of all three SPAs and the TypeScript SDK drift check. CI job
-`skeleton` runs `make test-skeleton`. The CLI gofmt-formats rendered Go;
-`TestOverlayGoIsFormatted` keeps the overlay's `.go.tmpl` sources
-gofmt-clean.
+CI job `example-order` materializes the same project with React and runs vet,
+tests (MySQL outbox included), Ent/Wire drift and that the overlay's copies of
+the generated protobuf code and `openapi.yaml` match a fresh generation. CI job
+`frontend` materializes it for each framework and runs the lint, tests and build
+of the SPA and the TypeScript SDK drift check. CI job `skeleton` runs `make
+test-skeleton`. The CLI gofmt-formats rendered Go; `TestOverlayGoIsFormatted`
+keeps the overlay's `.go.tmpl` sources gofmt-clean.
 
 ## Generated project structure
 

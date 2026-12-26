@@ -286,13 +286,13 @@ branch to avoid duplicate runs.
 | --- | --- | --- |
 | `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
-| `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of each installed SPA |
+| `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
 | `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations |
 
 ## Agent Harness Kit
 
 The kit guides Claude Code through this project's structure: development
-skills, agent roles and hooks for the Go backend and the TypeScript frontends.
+skills, agent roles and hooks for the Go backend and the TypeScript frontend.
 Every new project has it. Start `claude` from the project root. Claude Code
 loads the kit from `.claude/` and `CLAUDE.md`; no plugin or flag is needed. Trust
 the folder when Claude Code asks, because hooks do not run before that.

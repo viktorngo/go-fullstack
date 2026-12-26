@@ -2,7 +2,7 @@
 
 A full-stack Go template built on Kratos, with HTTP and gRPC transports,
 protobuf-first APIs, Wire dependency injection, OpenAPI generation, and
-optional TypeScript, React, and Vue frontends.
+one optional frontend: React, Vue or vanilla TypeScript.
 
 Generated services include OpenTelemetry for production monitoring, with
 distributed traces, metrics, and structured logs wired into the selected
@@ -30,8 +30,8 @@ go-fullstack new order-demo --module example.com/order-demo --example order
 `--example order` adds the runnable Order demo. Omit it to start from the empty
 skeleton described in [Create a New Project](#create-a-new-project).
 
-Use ↑/↓ to move, Space to select components, and Enter to confirm. Select at
-least one runtime component.
+The CLI asks in two steps: the components (↑/↓ to move, Space to toggle, Enter
+to confirm), then at most one frontend. Select at least one runtime component.
 
 If your shell cannot find `go-fullstack`, add the directory reported by
 `go env GOBIN` to `PATH`. If it is empty, use `$(go env GOPATH)/bin`.
@@ -65,24 +65,32 @@ The CLI binary includes the templates, so you can create projects without
 cloning this repository. To build the CLI from a local checkout, run `make cli`
 and use `./bin/go-fullstack`.
 
-Use ↑/↓ to move, Space to toggle each component, and Enter to create the
-project. Select any combination of `rest`, `grpc`, `consumer` (Kafka),
-`worker` (Temporal), `cronjob`, `frontend`, `frontend-react`, and `frontend-vue`.
-Select at least one runtime component. The checklist also offers `oauth2`
-for REST and gRPC and the Agent Harness Kit for Claude Code.
-For scripts, pass a comma-separated list with `--components`.
+The interactive menu has two steps:
+
+1. Components: use ↑/↓ to move, Space to toggle and Enter to confirm. The
+   choices are `rest`, `grpc`, `consumer` (Kafka), `worker` (Temporal),
+   `cronjob`, and `oauth2` for REST and gRPC.
+2. Frontend: use ↑/↓ and Enter to pick `frontend-react`, `frontend-vue`,
+   `frontend-vanilla`, or `none`. `none` is offered when step 1 selected
+   something.
+
+A project has at most one frontend. To change its framework, create a new
+project. Every new project also gets the [Agent Harness Kit](#agent-harness-kit).
+Select at least one runtime component. For scripts, pass a comma-separated list
+with `--components`.
 
 ### Choose the example
 
 Without `--example`, the project is an empty skeleton. `api/` holds no proto,
 the `biz`, `data` and `service` provider sets are empty, REST serves health
 probes and an empty OpenAPI document, the consumer and worker register no
-handlers or workflows, and the SPAs show a static intro page. The generated
+handlers or workflows, and the frontend shows a static intro page. The generated
 README explains the layering contract and how to add your first resource, and
-`make lint-arch` plus `internal/archtest` check the layer rules. With an Agent
-Harness Kit installed, the Order example is kept as reference files under
-`references/examples/order/` for coding agents, outside the build, and
-`references/pattern-map.md` maps common requests to the example file to copy.
+`make lint-arch` plus `internal/archtest` check the layer rules. The Agent
+Harness Kit keeps the Order example as reference files under
+`.claude/agent-harness/references/examples/order/` for coding agents, outside the
+build, and `.claude/agent-harness/references/pattern-map.md` maps common requests
+to the example file to copy.
 
 ```bash
 go-fullstack new my-service --module example.com/my-service --components rest,grpc
@@ -92,13 +100,12 @@ go-fullstack new order-demo --module example.com/order-demo --components rest,fr
 `--example order` generates the full Order project: the order and inventory
 protos, the Ent schema and migration, the transactional outbox, the Kafka
 consumer, the `OrderFulfillment` Temporal workflow, a cronjob that expires
-stale orders, and the Order SPAs. It accepts only `order` and needs at least
+stale orders, and the Order SPA of the selected frontend. It accepts only `order` and needs at least
 one of `rest`, `grpc`, `consumer`, `worker`, or a frontend. The choice is
 recorded as `example` (`none` or `order`) in `.boilerplate.json`, and later
 `go-fullstack add` follows it. `list`, `add` and `update` reject a manifest
-without the key. A project created before the flag existed holds Todo code
-that this CLI no longer ships, so decide how to keep that code before you add
-the key by hand.
+without the key. Projects made by an older CLI (`.boilerplate.json` version 1
+or 2) are not supported; use go-fullstack v0.2.0 for them.
 
 ```bash
 cd my-service
@@ -108,14 +115,15 @@ go run ./cmd/server -h
 ```
 
 Run `go-fullstack add` with no arguments to choose from the uninstalled
-components. The CLI adds new source, Wire, and config files and preserves
+components in the same two steps; the frontend step is left out once a frontend
+is installed, and `add` refuses a second one. The CLI adds new source, Wire, and config files and preserves
 existing application files. It updates the project manifest and can restore
 dependencies removed by `go mod tidy`. Repeating an add is safe. The generated
 README lists the runtime dependencies and commands for each component.
 
 New projects include `.gitlab-ci.yml`. Push the generated files to a GitLab
 repository with a runner that supports container images. The pipeline builds
-and tests Go code and checks installed frontends. In a project with `rest`,
+and tests Go code and checks the installed frontend. In a project with `rest`,
 `grpc`, `consumer`, or `worker`, it also applies the migrations to a disposable
 MySQL. [Generated project guide](scaffold/base/README.md#gitlab-ci)
 
@@ -123,10 +131,10 @@ MySQL. [Generated project guide](scaffold/base/README.md#gitlab-ci)
 installed. [Generated project Quick Start](scaffold/base/README.md#quick-start)
 
 Run `go-fullstack update` inside an existing project to apply upgrades for its
-installed components. The first upgrade adds Swagger UI to `rest`. It adds the
-Swagger files, wires the existing HTTP server, and inserts the needed settings
-and dependency. It preserves the project's handlers, README, and Compose
-overrides. If a required edit conflicts, the CLI reports the file before
+installed components. It currently adds Swagger UI to a `rest` project that
+lacks it: the Swagger files, the wiring in the HTTP server, and the needed
+settings and dependency. It preserves the project's handlers, README, and
+Compose overrides. If a required edit conflicts, the CLI reports the file before
 applying the update. Running it again is safe.
 
 Run `go-fullstack update --dry-run` to preview files that would be created or
@@ -154,20 +162,14 @@ describes the removed Todo example and has not caught up with the Order API.
 ### Agent Harness Kit
 
 The Agent Harness Kit guides Claude Code in the generated project, including
-the Go backend and TypeScript frontends. It takes a feature through brainstorm,
-spec, plan and implementation, asks for your approval between the steps, and
-keeps the code in the project's layers. Select `agent-harness` in the `new` or
-`add` checklist, or by name:
+the Go backend and the TypeScript frontend. It takes a feature through
+brainstorm, spec, plan and implementation, asks for your approval between the
+steps, and keeps the code in the project's layers. Every new project has it, so
+`new` and `add` have no option for it.
 
-```bash
-go-fullstack new my-service --module example.com/my-service \
-  --components rest,agent-harness
-```
-
-Start `claude` in the project and describe a feature. `agent-harness` is an
-alias of the `agent-harness-claude-code` component. Installation preserves
-existing files and reports any collisions. For the workflow, the optional commit
-gate and updating an older project, see the
+Start `claude` in the project and describe a feature. `add` and `update` leave
+the kit to the project. For the workflow, the optional commit gate and getting a
+newer kit, see the
 [generated project guide](scaffold/base/README.md#agent-harness-kit).
 
 The [workflow evals](evals/workflow/README.md) run the four steps with a real
@@ -175,17 +177,17 @@ Claude Code session. The DDD evals cover the agent roles:
 [exploration](evals/project-explorer/README.md),
 [implementation](evals/project-implementer/README.md), [review](evals/project-reviewer/README.md).
 
-### Order frontend
+### Frontend
 
-The options `frontend`, `frontend-react`, and `frontend-vue` build
-client-rendered SPAs with vanilla TypeScript, React, and Vue respectively.
-In the default skeleton they show a static intro page and call no API. With
-`--example order` they are Order SPAs that use the generated TypeScript SDK for
-same-origin REST requests; the rest of this section describes that variant.
-In a skeleton project the frontend server reads `FRONTEND_API` instead of
-`FRONTEND_ORDER_API`.
+`frontend-react`, `frontend-vue` and `frontend-vanilla` build a client-rendered
+SPA with React, Vue and vanilla TypeScript respectively. Whichever a project
+has, its source is the Vite app in `web/`, and its server mode, Compose service
+and image target are all called `frontend`. In the default skeleton the SPA
+shows a static intro page and calls no API. With `--example order` it is the
+Order SPA, which calls the REST API on the same origin through the generated
+TypeScript SDK; the rest of this section describes that variant.
 
-In a generated project with `rest` and `frontend-react`, start
+In a generated project with `rest` and a frontend, start
 `go run ./cmd/server rest` in one terminal.
 In another terminal, build and serve the SPA:
 
@@ -196,39 +198,38 @@ go run ./cmd/server frontend -conf ./configs
 
 Build with Node.js 22.18 or later. Go serves `web/dist/` at
 `http://127.0.0.1:3000` and proxies `/v1/` to `http://127.0.0.1:8000`.
-The commands are the same for every frontend.
 Run these commands in a generated or materialized Order project (see
 [Work on the template](#work-on-the-template)).
 
-Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_ORDER_API`
-to point to another REST backend, or `FRONTEND_DIST` to point Go to the
-deployed directory containing `index.html`. The deployed frontend needs
-the Go process and the build directory.
-Run `make test-frontend` to run the Vitest tests of the SPA.
-Run `make lint-frontend` to check its API usage. Route Order API
-calls through `web/src/api/orders.ts`, which uses the generated SDK. SPA builds use the
-committed SDK. After changing the REST contract, run `make client-ts` and commit
-the generated OpenAPI and SDK changes. The Frontend contract CI job checks that
-both outputs match a fresh generation. The CLI includes this workflow when
-installing any frontend component. In frontend-only projects, the workflow runs
-lint against the bundled SDK. SDK regeneration runs when the REST component is
-installed.
+Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_API` to point to
+another REST backend, or `FRONTEND_DIST` to point Go to the deployed directory
+containing `index.html`. The deployed frontend needs the Go process and the
+build directory. With Compose, `<PREFIX>_FRONTEND_PORT` changes the published
+port.
+
+Run `make test-frontend` to run the Vitest tests of the SPA, and
+`make lint-frontend` to check its API usage (`web/eslint.config.mjs`). Route
+Order API calls through `web/src/api/orders.ts`, which uses the generated SDK in
+`web/src/api/generated/`. SPA builds use the committed SDK. After changing the
+REST contract, run `make client-ts` and commit the generated OpenAPI and SDK
+changes; the target exists in a project with `rest` and a frontend. The Frontend
+contract CI job runs lint, and with `rest` also checks that both outputs match a
+fresh generation.
 
 #### Build the SPA image
 
-Choose `--target frontend-react` or `--target frontend-vue`. Docker builds the
-selected app in a Node.js stage and copies its static bundle into the Go image.
-The image starts the selected frontend on port `3000`.
+Build the `frontend` target. Docker builds the SPA in a Node.js stage and copies
+its static bundle into the Go image, which serves it on port `3000`.
 
 ```bash
-docker build --target frontend-react -t order-react .
+docker build --target frontend -t order-frontend .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 order-react
+  -e FRONTEND_API=http://host.docker.internal:8000 order-frontend
 ```
 
 This example uses the REST API running on the host. For a REST container on
-the same Docker network, set `FRONTEND_ORDER_API` to its service URL.
+the same Docker network, set `FRONTEND_API` to its service URL.
 The default Docker build produces the API and worker image.
 
 ### Run the boilerplate smoke test
@@ -244,15 +245,17 @@ and Buf on your PATH. The suite builds the CLI and generates five projects.
   `consumer`, and `worker`, checks that it has no Order files, and runs
   `go build ./...` and `go test ./...` in it. It needs no Docker; run it alone
   with `go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' ./internal/project`.
-- The skeleton React case starts the default `rest` and `frontend-react`
-  project with Compose and checks that the bundle is the intro page.
+- The skeleton stack case adds a first API to a default project with `rest`,
+  `grpc`, `consumer`, `worker`, `cronjob` and `frontend-react`, runs every mode
+  with Compose, and checks that the frontend serves the intro page and reaches
+  the API through its proxy.
 - The delivery case uses `--example order` with `rest` only and checks that an
   order is saved with its `PLACED` event in the outbox. It then adds `consumer`
   and `worker`, places the next order, and follows its event from the MySQL
   outbox through Kafka to the `OrderFulfillment` workflow until the order is
   `FULFILLED`, with the original REST trace ID.
 - The React and Vue cases use `--example order` and each run `docker compose up --build` with the
-  generated configuration. They check that Compose starts the selected frontend,
+  generated configuration. They check that Compose starts the `frontend` service,
   REST and MySQL, and verify the static bundle, a deep link to an order page,
   and the order and inventory calls through the frontend's internal REST proxy.
 
@@ -271,8 +274,9 @@ main.go go.mod go.sum         CLI entrypoint; go.mod/go.sum pin every generated 
 internal/cli/                 Command-line parsing and prompts
 internal/project/             The generator (render, add, update) and its tests
 internal/tools/               tools.go: keeps go.mod pinning what the templates import
-scaffold/embed.go             Embeds base, examples/order and agent-harness
+scaffold/embed.go             Embeds base, frontend, examples/order and agent-harness
 scaffold/base/                Project skeleton: what `new` renders without --example
+scaffold/frontend/            The SPA of each framework: react, vue, vanilla
 scaffold/examples/order/      Example overlay, applied only by --example order
 scaffold/agent-harness/       Agent Harness Kit sources
 scripts/                      Template tools: harness_examples, example_order
@@ -289,6 +293,16 @@ generated project. The Order example in
 on that tree: a file there replaces or adds the base file at the same
 logical path.
 
+The SPA in a project's `web/` comes from four directories, a later one winning
+over an earlier one:
+
+1. `scaffold/base/web`: shared by every framework.
+2. `scaffold/frontend/<react|vue|vanilla>`: the framework's app, with its
+   `package.json` and lock.
+3. `scaffold/examples/order/web`: the Order code shared by every framework.
+4. `scaffold/examples/order/frontend/<react|vue|vanilla>`: the Order pages of
+   the framework.
+
 The root Makefile has no `api`, `config` or `generate` target. These run in
 a generated project.
 
@@ -297,7 +311,7 @@ a generated project.
 | `make test` | `go vet ./...` and `go test ./...` for the CLI. Without `-short` the tests generate projects and check archtest, drift and the docs. |
 | `make test-skeleton` | Generates an example-none project with every component into a temporary directory (or `DIR=<new dir>`) and runs `go vet ./...` and `go test ./...` there, skeleton tests included. |
 | `make skeleton-generated` | Regenerates `scaffold/base`'s `internal/conf/conf.pb.go.tmpl` and `cmd/server/components/*/wire_gen.go.tmpl` in a generated project and copies them back. |
-| `make example-order` | Materializes the Order project (see below). |
+| `make example-order` | Materializes the Order project (see below). `FRONTEND=react\|vue\|vanilla` picks its frontend; the default is `react`. |
 | `make harness-examples` | Regenerates the Order reference examples of the agent harness. |
 | `make cli` | Builds `bin/go-fullstack`. |
 
@@ -333,12 +347,14 @@ into the overlay:
 ```bash
 make example-order                      # into a new temporary directory
 make example-order DIR=../order-work    # or into a directory that does not exist yet
+make example-order FRONTEND=vue         # with the Vue frontend instead of React
 ```
 
-`make example-order` runs `go run ./scripts example_order materialize <dir>`,
-which calls `go-fullstack new --example order` with `rest`, `grpc`,
-`consumer`, `worker`, `oauth2`, `cronjob`, `frontend`, `frontend-react` and
-`frontend-vue` and the template module, so import paths match the overlay.
+`make example-order` runs
+`go run ./scripts example_order materialize <dir> <framework>`, which calls
+`go-fullstack new --example order` with `rest`, `grpc`, `consumer`, `worker`,
+`oauth2`, `cronjob` and one frontend, and the template module, so import paths
+match the overlay.
 Regenerate there with `make api`, `make generate` and `make client-ts`.
 
 Copy back only example files. A changed file that already exists in
@@ -346,20 +362,21 @@ Copy back only example files. A changed file that already exists in
 path there, adding `.tmpl` to Go files. Files the CLI moves keep their
 template path in the overlay: a project's root `openapi.yaml` and
 `openapi.go` come from `internal/openapi/`, and its `buf.api.yaml` from the
-overlay root. Make a change to a shared file, one that exists only in
+overlay root. A file under `web/` goes back to the one of the four directories
+above that it came from. Make a change to a shared file, one that exists only in
 `scaffold/base/`, there. Never copy it into the overlay: the generated copy
 already has the service-name tokens substituted, and an overlay copy would
 shadow the base file in every Order project. After changing a file used by
 the harness examples, run `make harness-examples`.
 
-CI job `example-order` materializes the same project and runs `go vet`,
-`go test ./...` with MySQL for the migration and outbox tests, Ent and Wire drift checks,
-a check that the overlay's copies of the generated protobuf code and
-`openapi.yaml` match a fresh generation, the lint, tests and build of all three
-SPAs, and the
-OpenAPI and TypeScript SDK drift check. Rendered Go is gofmt-formatted by
-the CLI itself; `TestOverlayGoIsFormatted` keeps the overlay's `.go.tmpl`
-sources gofmt-clean.
+CI job `example-order` materializes the same project with React and runs
+`go vet`, `go test ./...` with MySQL for the migration and outbox tests, the Ent
+and Wire drift checks, and a check that the overlay's copies of the generated
+protobuf code and `openapi.yaml` match a fresh generation. CI job `frontend`
+materializes it once per framework, runs `make lint-frontend test-frontend
+frontend`, and checks the OpenAPI and TypeScript SDK drift. Rendered Go is
+gofmt-formatted by the CLI itself; `TestOverlayGoIsFormatted` keeps the
+overlay's `.go.tmpl` sources gofmt-clean.
 
 ### Dormant demo entry points
 

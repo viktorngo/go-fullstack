@@ -1,7 +1,7 @@
 # Example overlay
 
 This directory is the Order example (orders, inventory, an outbox, a Kafka
-consumer, a Temporal fulfillment workflow, a cronjob and the Order SPAs),
+consumer, a Temporal fulfillment workflow, a cronjob and the Order SPA),
 kept as an overlay on the project skeleton in `scaffold/base/`. The
 generator applies it only for `go-fullstack new --example order` (and
 `add` on an `order` project); example `none` never reads it.
@@ -75,10 +75,12 @@ The overlay does not build on its own. Edit it through a generated project:
    `scripts/harness_examples.go` changed.
 
 CI job `example-order` in `.github/workflows/go.yml` materializes the same
-project, lints, tests and builds its SPA, and fails when its Ent, Wire, OpenAPI or
-TypeScript SDK output differs from a fresh generation, or when the overlay's
+project with React and fails when its tests fail, when its Ent or Wire output
+differs from a fresh generation, or when the overlay's
 copies of the generated protobuf code (`api/*/v1/*.pb.go.tmpl`) and
-`internal/openapi/openapi.yaml` differ from what `new` regenerates. The CLI
+`internal/openapi/openapi.yaml` differ from what `new` regenerates. CI job
+`frontend` materializes it for each framework, lints, tests and builds the SPA,
+and fails when its OpenAPI or TypeScript SDK output is stale. The CLI
 gofmt-formats rendered Go; `TestOverlayGoIsFormatted` keeps the `.go.tmpl`
 sources here gofmt-clean.
 
