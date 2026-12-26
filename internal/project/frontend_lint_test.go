@@ -24,6 +24,7 @@ var lintCases = []lintCase{
 	{"src/a.ts", `/* eslint-disable */ fetch("/v1/x")`, "no-restricted-globals"},
 	{"src/pages/a.ts", `import { client } from "../api/generated/client.gen.js"`, "no-restricted-imports"},
 	{"src/pages/a.ts", `import("../api/generated/index.js")`, "no-restricted-syntax"},
+	{"src/a.ts", `import { client } from "./api/generated/index.js"`, "no-restricted-imports"},
 	{"src/api/a.ts", `import { client } from "./generated/client.gen.js"; fetch("/v1/items/list")`, ""},
 	{"src/pages/a.ts", `import { listItems } from "../api/a.js"`, ""},
 }
