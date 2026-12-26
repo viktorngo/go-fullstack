@@ -18,7 +18,7 @@ structure.
 | `cmd/server/components/<mode>` | Wire injector of each runtime mode |
 | `web/` | Frontend; API: `web/src/api/` |
 
-A directory appears once a component or feature needs it. The session context
+A directory appears once something needs it. The session context
 lists the installed components. Add a missing one with
 `go-fullstack add <component>`; do not write its files by hand.
 
@@ -32,9 +32,9 @@ Data flows client → DTO → `service` → DO → `biz` → DO → `data` → P
 | `biz` | DO, repo interface | nothing | `api` error reasons only | `service`, `data`, storage clients |
 | `data` | PO | DO ↔ PO | `biz` | `service`, DTOs |
 
-Only `cmd` wires the layers together. The one place in `data` that uses an
-`api` message is an event publisher, to build its record. If a change needs
-another import, the design is wrong; do not add it.
+Only `cmd` wires layers. In `data`, only an event publisher uses an `api`
+message, to build its record. Needing another import means the design is wrong;
+do not add it.
 
 ## Commands
 
@@ -48,6 +48,7 @@ another import, the design is wrong; do not add it.
 | `go test ./...` | Run Go tests; MySQL tests need `MYSQL_TEST_DSN` |
 | `make lint-arch` | Check the import rules in `.go-arch-lint.yml` |
 | `make lint-frontend test-frontend frontend` | Check `web/` |
+| `npm run dev` | Dev server, in `web/` |
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
 outside its schema, and `web/src/api/generated/`. Change the source and

@@ -57,7 +57,8 @@ The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
 A project has one frontend. Whichever it is, the process is called `frontend`:
 the server mode (`go run ./cmd/server frontend`), the Compose service and the
-port and API variables.
+port and API variables. To start it without Compose, build the SPA first; see
+[Run the frontend](#run-the-frontend).
 
 For `cronjob`, see its output with `docker compose logs cronjob`. Run
 `docker compose down` to stop the stack.
@@ -66,7 +67,7 @@ For `cronjob`, see its output with `docker compose logs cronjob`. Run
 
 ```sh
 go-fullstack list
-go-fullstack add                    # select with the interactive checklist
+go-fullstack add                    # menu: components, then the frontend
 go-fullstack add grpc consumer      # select by name
 go-fullstack update                  # apply upgrades to installed components
 go-fullstack update --dry-run        # preview file changes and conflicts
@@ -90,6 +91,7 @@ modified and check for conflicts without writing to the project.
 | `consumer` | Kafka consumer transport; idles until a handler is registered | Kafka |
 | `worker` | Temporal worker | Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
+| `frontend` | SPA from `web/` on port 3000; proxies `/v1` to the API | REST backend for API calls |
 
 REST accepts and returns `application/json` in the
 [proto3 JSON format](https://protobuf.dev/programming-guides/json/) that
@@ -378,6 +380,30 @@ services:
 directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
 `KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true`. Compose sets both.
 
+### Run the frontend
+
+With a frontend installed and Node.js 22.18 or later, build the SPA and then
+start the `frontend` mode. The mode stops at startup when there is no build.
+
+```sh
+make frontend
+go run ./cmd/server frontend
+```
+
+It serves the build at `http://127.0.0.1:3000` and proxies `/v1` to
+`FRONTEND_API`, by default `http://127.0.0.1:8000`.
+
+For development, use the Vite dev server, which reloads on changes:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. It proxies `/v1` to `FRONTEND_API` too, with the
+same default, so start `go run ./cmd/server rest` for API calls.
+
 ### Database migrations
 
 `deploy/migrations` holds the SQL that Atlas applies, listed in `atlas.sum`.
@@ -403,7 +429,7 @@ docker rm -f migration-test
 
 ### Configuration
 
-`configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. `go test ./cmd/server` loads the files in `configs/`. Write durations in seconds (`86400s`); a value such as `24h` stops every process at startup. The readiness and liveness ports for REST, gRPC, consumer and worker are 8081, 8082, 8083 and 8084 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
+`configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. `go test ./cmd/server` loads the files in `configs/`. Write durations in seconds (`86400s`); a value such as `24h` stops every process at startup. The readiness and liveness ports for REST, gRPC, consumer, worker and frontend are 8081, 8082, 8083, 8084 and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 
 Swagger is off by default. Set `server.http.swagger_enabled: true` in
 `configs/rest.yaml` for local use. Keep it `false` in production. With Compose,

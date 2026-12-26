@@ -201,6 +201,10 @@ Build with Node.js 22.18 or later. Go serves `web/dist/` at
 Run these commands in a generated or materialized Order project (see
 [Work on the template](#work-on-the-template)).
 
+For development, run `npm ci` and then `npm run dev` in `web/`. The Vite dev
+server listens at `http://localhost:5173`, reloads on changes and proxies `/v1`
+to `FRONTEND_API`, by default `http://127.0.0.1:8000`.
+
 Set `FRONTEND_ADDR` to change the frontend listener, `FRONTEND_API` to point to
 another REST backend, or `FRONTEND_DIST` to point Go to the deployed directory
 containing `index.html`. The deployed frontend needs the Go process and the

@@ -269,3 +269,27 @@ func TestDocsUseCurrentFrontendLayout(t *testing.T) {
 		}
 	}
 }
+
+// TestDocsExplainFrontendDevelopment keeps the commands that run and develop the
+// frontend in the guides.
+func TestDocsExplainFrontendDevelopment(t *testing.T) {
+	for guide, wants := range map[string][]string{
+		"README.md":   {"npm run dev"},
+		"docs/cli.md": {"npm run dev"},
+		"scaffold/base/README.md": {
+			"make frontend", "go run ./cmd/server frontend", "npm run dev", "| `frontend` |", "8086",
+		},
+		"scaffold/examples/order/README.md.tmpl":                              {"npm run dev"},
+		agentHarnessSource + "/.claude/agent-harness/instructions/project.md": {"npm run dev"},
+	} {
+		content, err := os.ReadFile(repoPath(guide))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(content), want) {
+				t.Errorf("%s does not mention %q", guide, want)
+			}
+		}
+	}
+}

@@ -32,7 +32,7 @@ before starting Compose, or run the REST API on the host at port `8000`.
 With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
 call `GET /v1/orders/list`. [OpenAPI YAML](http://127.0.0.1:8000/api/docs/openapi.yaml)
 
-The database starts with no stock, so the apps show "No stock yet" until you
+The database starts with no stock, so the app shows "No stock yet" until you
 add an item with `AdjustStock`. With `rest` installed and OAuth2 off, add ten
 shirts with a `unitPrice` of `250000` VNĐ minor units, then place an order for
 two. Int64 fields such as `unitPrice` travel as JSON strings.
@@ -134,7 +134,7 @@ Missing or invalid tokens return HTTP 401 or gRPC `Unauthenticated`.
 Insufficient scope returns HTTP 403 or gRPC `PermissionDenied`.
 OAuth2-enabled startup fails if the initial JWKS fetch fails. Health probes
 remain accessible on a running server. Deploy REST and gRPC behind TLS
-before sending tokens outside local development. The sample SPAs and
+before sending tokens outside local development. The sample SPA and
 Swagger UI require caller-side token integration when OAuth2 is enabled.
 
 ## GitLab CI
@@ -281,6 +281,10 @@ Go serves `web/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
 alongside the frontend or set `FRONTEND_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
+
+For development, run `npm ci` and then `npm run dev` in `web/`. The Vite dev
+server listens at `http://localhost:5173`, reloads on changes and proxies `/v1`
+to `FRONTEND_API`, with the same default.
 
 Run `make test-frontend` to run the Vitest tests of the SPA in jsdom. They need
 no backend: `web/src/main.test.ts` replaces `web/src/api/orders.ts`, and

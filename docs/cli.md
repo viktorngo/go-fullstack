@@ -153,6 +153,16 @@ go run ./cmd/server frontend -conf ./configs
 
 SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_API` để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.
 
+Khi đang phát triển giao diện, bạn có thể dùng dev server của Vite thay cho bản build:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Dev server chạy ở `http://localhost:5173`, tự nạp lại khi mã thay đổi và chuyển các request `/v1` đến `FRONTEND_API`, mặc định là `http://127.0.0.1:8000`.
+
 Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent hoặc Wire, dùng `make all` để sinh lại mã. `make test-frontend` và `make lint-frontend` chạy test và lint của frontend (cấu hình lint ở `web/eslint.config.mjs`). Nếu đã cài `rest` cùng một frontend và cần cập nhật SDK TypeScript trong `web/src/api/generated/` theo hợp đồng mới, chạy `make client-ts`.
 
 ## 6. Dùng Agent Harness Kit
