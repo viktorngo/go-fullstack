@@ -11,7 +11,7 @@ cd "$project"
 context=
 add() { context="$context$1"$'\n'; }
 
-components=$(jq -er '[.components[] | select(startswith("agent-harness") | not)] | join(", ") | select(. != "")' .boilerplate.json 2>/dev/null) || components=
+components=$(jq -er '[.components[]] | join(", ") | select(. != "")' .boilerplate.json 2>/dev/null) || components=
 if [ -n "$components" ]; then
   add "Installed components: $components."
 else

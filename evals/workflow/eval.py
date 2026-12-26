@@ -202,7 +202,7 @@ def require_instructions(answer):
 class Run:
     def __init__(self, directory, case, model, commit_gate=False, plugin=None):
         self.directory, self.case, self.model, self.plugin = directory, case, model, plugin
-        self.project = seed_project(directory, module=MODULE, components="rest,agent-harness", example=None)
+        self.project = seed_project(directory, module=MODULE, components="rest", example=None)
         self.env = session_env(directory)
         # The commits the harness makes must not depend on the user's Git setup.
         for name, value in (("user.name", "Agent Harness Eval"), ("user.email", "eval@example.invalid"),

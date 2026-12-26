@@ -20,7 +20,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 	const compose = "services:\n  rest:\n    environment:\n      # Keep the custom port\n      CUSTOM_PORT: 7400\n"
 	const settings = "server:\n  http:\n    # Keep this comment\n    addr: 0.0.0.0:7500\n"
 	fixtures := map[string][]byte{
-		manifestName:         []byte(`{"version":1,"components":["rest"],"example":"order"}`),
+		manifestName:         []byte(`{"version":3,"components":["rest"],"example":"order"}`),
 		"go.mod":             []byte("module example.com/custom\n\ngo 1.27.4\n\nrequire example.org/custom v1.2.3\n"),
 		"README.md":          []byte("Custom project README\n"),
 		"openapi.yaml":       []byte("openapi: 3.0.3\n"),
@@ -130,7 +130,7 @@ func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
 	dir := t.TempDir()
 	const pending = "journal left by an interrupted update"
 	if err := writeStage(dir, map[string][]byte{
-		manifestName: []byte(`{"version":1,"components":["rest"],"example":"order"}`),
+		manifestName: []byte(`{"version":3,"components":["rest"],"example":"order"}`),
 		addPlanPath:  []byte(pending),
 	}); err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestUpdateKeepsExampleProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exampleManifest := []byte(`{"version":1,"components":["rest","grpc","consumer","worker"],"example":"order"}`)
+	exampleManifest := []byte(`{"version":3,"components":["rest","grpc","consumer","worker"],"example":"order"}`)
 	files[manifestName] = exampleManifest
 	files["go.mod"] = []byte("module example.com/legacy\n\ngo 1.27.4\n")
 	for _, name := range []string{configProto, configBindings} {

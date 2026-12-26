@@ -112,9 +112,6 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 	} else {
 		fmt.Fprintf(out, "Added %s\n", strings.Join(added, ", "))
 	}
-	if slices.Contains(added, claudeHarnessComponent) && !importsHarness(root) {
-		fmt.Fprintf(out, "%s was kept. Add this line to it: %s\n", harnessClaudeMD, harnessImport)
-	}
 	return nil
 }
 
@@ -152,19 +149,15 @@ func ValidateModule(name string) error {
 	return nil
 }
 
-// ParseNames resolves comma-separated component names (and the agent-harness
-// alias) into catalog order.
+// ParseNames resolves comma-separated component names into catalog order.
 func ParseNames(args []string) ([]string, error) {
 	selected := make(map[string]bool)
 	for _, part := range args {
 		for _, word := range strings.Split(part, ",") {
 			name := strings.TrimSpace(word)
-			if name == agentHarnessAlias {
-				selected[claudeHarnessComponent] = true
-				continue
-			}
-			if name == retiredCodexComponent {
-				return nil, fmt.Errorf("component %q is no longer supported; use %q", name, claudeHarnessComponent)
+			// The harness was a component before every project received it.
+			if name == "agent-harness" || name == "agent-harness-claude-code" {
+				return nil, fmt.Errorf("the agent harness is part of every new project; remove %q from the component list", name)
 			}
 			if !slices.ContainsFunc(catalog, func(item component) bool { return item.name == name }) {
 				return nil, fmt.Errorf("unknown component %q", name)

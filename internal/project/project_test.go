@@ -685,7 +685,7 @@ func TestIsExamplePath(t *testing.T) {
 	// baseDir must hold it, so example "none" can render it.
 	for _, item := range catalog {
 		for _, name := range item.files {
-			if isExamplePath(name) || strings.HasPrefix(name, agentHarnessSource) {
+			if isExamplePath(name) {
 				continue
 			}
 			if files, err := layerFiles(templateFiles, baseDir, name, false); err != nil || len(files) == 0 {
@@ -728,14 +728,14 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	}
 	defer root.Close()
 	state, _, err := readManifest(root)
-	if err != nil || state.Example != "none" || state.Version != 2 {
+	if err != nil || state.Example != "none" || state.Version != 3 {
 		t.Fatalf("manifest = %+v, %v", state, err)
 	}
 	if _, err := addComponents(testPins, root, []string{"consumer"}); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		if err == nil && isExamplePath(name) {
+		if err == nil && isExamplePath(name) && !underHarnessExamples(name) {
 			t.Errorf("none project contains %s", name)
 		}
 		return err
@@ -747,7 +747,7 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		if err == nil && isExamplePath(name) {
+		if err == nil && isExamplePath(name) && !underHarnessExamples(name) {
 			t.Errorf("none project contains %s after add frontend", name)
 		}
 		return err
@@ -755,13 +755,12 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Version 2 keeps CLIs that predate the example field from rewriting the
-	// project as the example; add and update must not lower it.
+	// add and update keep the manifest version.
 	before, err := root.ReadFile(manifestName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state, _, err := readManifest(root); err != nil || state.Version != 2 {
+	if state, _, err := readManifest(root); err != nil || state.Version != 3 {
 		t.Fatalf("manifest after add = %s, %v", before, err)
 	}
 	t.Chdir(directory)
@@ -786,7 +785,7 @@ func TestAddKeepsExampleProjectFiles(t *testing.T) {
 	}
 	defer root.Close()
 	for name, contents := range map[string]string{
-		manifestName: "{\n  \"version\": 1,\n  \"components\": [\"rest\"],\n  \"example\": \"order\"\n}\n",
+		manifestName: "{\n  \"version\": 3,\n  \"components\": [\"rest\"],\n  \"example\": \"order\"\n}\n",
 		"go.mod":     "module example.com/service\n\ngo 1.27.4\n",
 	} {
 		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
@@ -810,30 +809,54 @@ func TestAddKeepsExampleProjectFiles(t *testing.T) {
 	if got, err := root.ReadFile("internal/biz/order.go"); err != nil || string(got) != custom {
 		t.Fatalf("order.go = %q, %v", got, err)
 	}
-	if state, _, err := readManifest(root); err != nil || state.Version != 1 || state.Example != "order" {
+	if state, _, err := readManifest(root); err != nil || state.Version != 3 || state.Example != "order" {
 		t.Fatalf("manifest after add = %+v, %v", state, err)
 	}
 }
 
-func TestManifestVersionByExample(t *testing.T) {
-	for example, want := range map[string]int{exampleOrder: 1, exampleNone: 2} {
+// TestOldManifestRejected checks that every command on an existing project
+// refuses a manifest of an older CLI version and says which version to use.
+func TestOldManifestRejected(t *testing.T) {
+	const older = ".boilerplate.json was created by an older go-fullstack version; use go-fullstack v0.2.0 for this project"
+	for contents, want := range map[string]string{
+		`{"version":1,"components":["rest"],"example":"order"}`: older,
+		`{"version":2,"components":["rest"],"example":"none"}`:  older,
+		`{"version":4,"components":["rest"],"example":"none"}`:  "unsupported",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, manifestName), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		for command, run := range map[string]func() error{
+			"add":    func() error { return Add(testPins, &bytes.Buffer{}, []string{"grpc"}, nil) },
+			"list":   func() error { return List(&bytes.Buffer{}) },
+			"update": func() error { return Update(testPins, &bytes.Buffer{}, false) },
+		} {
+			if err := run(); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s %s: error = %v, want %q", command, contents, err, want)
+			}
+		}
+	}
+}
+
+func TestManifestVersion(t *testing.T) {
+	for _, example := range []string{exampleOrder, exampleNone} {
 		data, err := marshalManifest([]string{"rest"}, example)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var state manifest
-		if err := json.Unmarshal(data, &state); err != nil || state.Version != want {
-			t.Errorf("%s manifest = %s, %v; want version %d", example, data, err, want)
+		if err := json.Unmarshal(data, &state); err != nil || state.Version != 3 {
+			t.Errorf("%s manifest = %s, %v; want version 3", example, data, err)
 		}
 	}
 	for contents, want := range map[string]string{
-		`{"version":1,"components":["rest"],"example":"order"}`: "order",
-		`{"version":2,"components":["rest"],"example":"none"}`:  "none",
+		`{"version":3,"components":["rest"],"example":"order"}`: "order",
+		`{"version":3,"components":["rest"],"example":"none"}`:  "none",
 		// The example key is required and "todo" no longer exists.
-		`{"version":1,"components":["rest"]}`:                  "missing example",
-		`{"version":2,"components":["rest"]}`:                  "missing example",
-		`{"version":1,"components":["rest"],"example":"todo"}`: `invalid example "todo"`,
-		`{"version":3,"components":["rest"],"example":"none"}`: "unsupported",
+		`{"version":3,"components":["rest"]}`:                  "missing example",
+		`{"version":3,"components":["rest"],"example":"todo"}`: `invalid example "todo"`,
 		`{"version":0,"components":["rest"],"example":"none"}`: "unsupported",
 	} {
 		dir := t.TempDir()
@@ -857,6 +880,34 @@ func TestManifestVersionByExample(t *testing.T) {
 	}
 }
 
+// underHarnessExamples reports whether name is one of the harness's reference
+// examples, which every project has (allowExampleUnder).
+func underHarnessExamples(name string) bool {
+	return slices.ContainsFunc(allowExampleUnder, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
+}
+
+// readTree reads every file of a project except the manifest, keyed by its
+// slash path.
+func readTree(t *testing.T, dir string) map[string][]byte {
+	t.Helper()
+	files := map[string][]byte{}
+	err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, name)
+		if err != nil || rel == manifestName {
+			return err
+		}
+		files[filepath.ToSlash(rel)], err = os.ReadFile(name)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
 // TestAddOnOrderProjectMatchesNew adds components to an order project and
 // expects the same tree an order project created with them has: add must take
 // the order forms from the overlay, not the example-free base files.
@@ -877,25 +928,7 @@ func TestAddOnOrderProjectMatchesNew(t *testing.T) {
 	if _, err := addComponents(testPins, root, []string{"grpc", "consumer", "worker"}); err != nil {
 		t.Fatal(err)
 	}
-	read := func(dir string) map[string][]byte {
-		files := map[string][]byte{}
-		err := filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			rel, err := filepath.Rel(dir, name)
-			if err != nil || rel == manifestName {
-				return err
-			}
-			files[filepath.ToSlash(rel)], err = os.ReadFile(name)
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return files
-	}
-	got, want := read(added), read(created)
+	got, want := readTree(t, added), readTree(t, created)
 	for name, content := range want {
 		if !bytes.Equal(got[name], content) {
 			t.Errorf("%s differs between add and new", name)

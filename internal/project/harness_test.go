@@ -14,125 +14,79 @@ import (
 	"testing"
 )
 
-// newHarnessRoot returns a minimal project directory, set as the working
-// directory, that the harness can be added to.
-func newHarnessRoot(t *testing.T, components []string, extra map[string]string) *os.Root {
-	t.Helper()
-	dir := t.TempDir()
-	t.Chdir(dir)
+const (
+	harnessSettings  = ".claude/settings.json"
+	claudeCommitGate = ".claude/agent-harness/scripts/commit-gate.sh"
+	// harnessImport is the line that loads the kit's instructions.
+	harnessImport = "@.claude/agent-harness/instructions/project.md"
+)
+
+func TestEveryNewProjectHasHarness(t *testing.T) {
+	want, err := layerFiles(templateFiles, agentHarnessSource, ".claude", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, names := range [][]string{{"rest"}, {"rest", "grpc", "consumer"}} {
+			dir := filepath.Join(t.TempDir(), "service")
+			if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+				t.Fatal(err)
+			}
+			tree := readTree(t, dir)
+			for name := range want {
+				if _, ok := tree[name]; !ok {
+					t.Errorf("%s %v: missing %s", example, names, name)
+				}
+			}
+			if _, ok := tree["CLAUDE.md"]; !ok {
+				t.Errorf("%s %v: missing CLAUDE.md", example, names)
+			}
+			state, err := os.ReadFile(filepath.Join(dir, manifestName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(state), "harness") || !strings.Contains(string(state), `"version": 3`) {
+				t.Errorf("manifest:\n%s", state)
+			}
+		}
+	}
+}
+
+// TestAddLeavesHarnessAlone checks that add neither restores nor rewrites the
+// kit's files, which belong to the project once it is created.
+func TestAddLeavesHarnessAlone(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleNone); err != nil {
+		t.Fatal(err)
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { root.Close() })
-	state, err := marshalManifest(components, exampleOrder)
-	if err != nil {
+	defer root.Close()
+	if err := root.WriteFile("CLAUDE.md", []byte("mine\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{
-		manifestName: string(state),
-		"go.mod":     "module example.com/service\n\ngo 1.27.4\n",
+	if err := root.Remove(".claude/settings.json"); err != nil {
+		t.Fatal(err)
 	}
-	for name, content := range extra {
-		files[name] = content
+	if _, err := addComponents(testPins, root, []string{"grpc"}); err != nil {
+		t.Fatal(err)
 	}
-	for name, content := range files {
-		if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := root.WriteFile(name, []byte(content), 0644); err != nil {
-			t.Fatal(err)
-		}
+	if got, err := root.ReadFile("CLAUDE.md"); err != nil || string(got) != "mine\n" {
+		t.Errorf("CLAUDE.md = %q, %v", got, err)
 	}
-	return root
-}
-
-func TestRetiredCodexComponent(t *testing.T) {
-	for _, tc := range []struct{ recorded, want []string }{
-		{[]string{"rest", "agent-harness-codex"}, []string{"rest"}},
-		{[]string{"rest", "agent-harness"}, []string{"rest", claudeHarnessComponent}},
-		{[]string{"rest", claudeHarnessComponent, "agent-harness-codex"}, []string{"rest", claudeHarnessComponent}},
-		{[]string{"rest", "rest"}, nil},
-		{[]string{"rest", "agent-harness-codex", "agent-harness-codex"}, nil},
-		{[]string{"rest", "agent-harness-other"}, nil},
-	} {
-		root := newHarnessRoot(t, tc.recorded, nil)
-		state, _, err := readManifest(root)
-		if tc.want == nil {
-			if err == nil || !strings.Contains(err.Error(), "invalid components") {
-				t.Errorf("%v: error = %v, want invalid components", tc.recorded, err)
-			}
-			continue
-		}
-		if err != nil || !reflect.DeepEqual(state.Components, tc.want) {
-			t.Errorf("%v: components = %v, %v, want %v", tc.recorded, state.Components, err, tc.want)
-		}
+	if _, err := root.Stat(".claude/settings.json"); !os.IsNotExist(err) {
+		t.Errorf(".claude/settings.json: %v", err)
 	}
 }
 
-func TestAddRetiredCodexComponent(t *testing.T) {
-	const config = ".codex/config.toml"
-	root := newHarnessRoot(t, []string{"cronjob", "agent-harness-codex"}, map[string]string{config: "# mine\n"})
-	var out bytes.Buffer
-	err := Add(testPins, &out, []string{"agent-harness-codex"}, nil)
-	const want = `component "agent-harness-codex" is no longer supported; use "agent-harness-claude-code"`
-	if err == nil || err.Error() != want {
-		t.Fatalf("error = %v, want %s", err, want)
-	}
-	if err := Add(testPins, &out, []string{agentHarnessAlias}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := root.ReadFile(config); err != nil || string(got) != "# mine\n" {
-		t.Fatalf("%s = %q, %v", config, got, err)
-	}
-	if got, err := root.ReadFile(manifestName); err != nil || strings.Contains(string(got), "codex") {
-		t.Fatalf("manifest = %s, %v", got, err)
-	}
-}
-
-func TestAddAgentHarness(t *testing.T) {
-	const collision = ".claude/agent-harness/instructions/principles.md"
-	original := map[string]string{"AGENTS.md": "Project instructions\n", collision: "mine\n"}
-	root := newHarnessRoot(t, []string{"cronjob"}, original)
-	requested, err := ParseNames([]string{agentHarnessAlias})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := addComponents(testPins, root, requested); err == nil || !strings.Contains(err.Error(), collision+" already exists") {
-		t.Fatalf("collision error = %v", err)
-	}
-	for name, want := range original {
-		if got, err := root.ReadFile(name); err != nil || string(got) != want {
-			t.Fatalf("%s after collision = %q, %v", name, got, err)
+func TestParseNamesRejectsHarness(t *testing.T) {
+	for _, name := range []string{"agent-harness", "agent-harness-claude-code"} {
+		want := `the agent harness is part of every new project; remove "` + name + `" from the component list`
+		if _, err := ParseNames([]string{"rest," + name}); err == nil || err.Error() != want {
+			t.Errorf("%s: error = %v, want %s", name, err, want)
 		}
-	}
-	if _, err := root.Stat(claudeCommitGate); !os.IsNotExist(err) {
-		t.Fatalf("%s after collision: %v", claudeCommitGate, err)
-	}
-	if err := root.Remove(collision); err != nil {
-		t.Fatal(err)
-	}
-
-	if added, err := addComponents(testPins, root, requested); err != nil || !reflect.DeepEqual(added, []string{claudeHarnessComponent}) {
-		t.Fatalf("add = %v, %v", added, err)
-	}
-	if gate, err := root.ReadFile(claudeCommitGate); err != nil || len(gate) == 0 {
-		t.Fatalf("missing or empty %s: %v", claudeCommitGate, err)
-	}
-	if got, err := root.ReadFile("AGENTS.md"); err != nil || string(got) != original["AGENTS.md"] {
-		t.Fatalf("AGENTS.md after install = %q, %v", got, err)
-	}
-	for _, name := range []string{"go.sum", composeFile, generatedComposeFile, "cmd/server/agent-harness_mode.go"} {
-		if _, err := root.Stat(name); !os.IsNotExist(err) {
-			t.Fatalf("unexpected %s after install: %v", name, err)
-		}
-	}
-	current, _, err := readManifest(root)
-	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", claudeHarnessComponent}) {
-		t.Fatalf("components = %v, %v", current.Components, err)
-	}
-	if added, err := addComponents(testPins, root, requested); err != nil || len(added) != 0 {
-		t.Fatalf("repeated add = %v, %v", added, err)
 	}
 }
 
@@ -140,7 +94,7 @@ func TestAddAgentHarness(t *testing.T) {
 // name has a space, and returns that directory.
 func writeHarness(t *testing.T) string {
 	t.Helper()
-	files, err := render(sourcePaths([]string{claudeHarnessComponent}, exampleNone), nil, "example.com/service", exampleNone)
+	files, err := render(harnessPaths, nil, "example.com/service", exampleNone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,78 +103,6 @@ func writeHarness(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
-}
-
-func TestMergeHarnessSettings(t *testing.T) {
-	const kit = `{"hooks":{"PostToolUse":[{"matcher":"Write|Edit","hooks":[{"type":"command","command":"kit-format"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"kit-context"}]}]}}`
-	for _, tc := range []struct{ name, existing, want string }{
-		{"empty object", `{}`, kit},
-		{"other keys", `{"permissions":{"allow":["Bash(a && b < c)"]},"env":{"A":"1"}}`,
-			`{"permissions":{"allow":["Bash(a && b < c)"]},"env":{"A":"1"},` + kit[1:]},
-		{"own hook", `{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}],"Stop":[]},"model":"x"}`,
-			`{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]},{"matcher":"Write|Edit","hooks":[{"type":"command","command":"kit-format"}]}],"Stop":[],"SessionStart":[{"hooks":[{"type":"command","command":"kit-context"}]}]},"model":"x"}`},
-		{"partly installed", `{"hooks":{"SessionStart":[{"hooks":[{"command":"kit-context","type":"command"}]}]}}`,
-			`{"hooks":{"SessionStart":[{"hooks":[{"command":"kit-context","type":"command"}]}],"PostToolUse":[{"matcher":"Write|Edit","hooks":[{"type":"command","command":"kit-format"}]}]}}`},
-	} {
-		got, err := mergeHarnessSettings([]byte(tc.existing), []byte(kit))
-		if err != nil {
-			t.Errorf("%s: %v", tc.name, err)
-			continue
-		}
-		// Compacting keeps key order, which users should not see change.
-		var compact bytes.Buffer
-		if err := json.Compact(&compact, got); err != nil {
-			t.Errorf("%s: %v", tc.name, err)
-		} else if compact.String() != tc.want {
-			t.Errorf("%s:\n got %s\nwant %s", tc.name, compact.String(), tc.want)
-		}
-		again, err := mergeHarnessSettings(got, []byte(kit))
-		if err != nil || !bytes.Equal(again, got) {
-			t.Errorf("%s: second merge = %s, %v", tc.name, again, err)
-		}
-	}
-	installed := "{ \"model\": \"x\",\t" + kit[1:]
-	if got, err := mergeHarnessSettings([]byte(installed), []byte(kit)); err != nil || string(got) != installed {
-		t.Errorf("installed settings changed: %s, %v", got, err)
-	}
-	for _, broken := range []string{``, `{`, `[]`, `null`, `{} {}`, `{"hooks":[]}`, `{"hooks":null}`, `{"hooks":{"PostToolUse":{}}}`, `{"hooks":{"PostToolUse":["x"]}}`} {
-		if _, err := mergeHarnessSettings([]byte(broken), []byte(kit)); err == nil || !strings.Contains(err.Error(), harnessSettings) {
-			t.Errorf("%q: error = %v, want one naming %s", broken, err, harnessSettings)
-		}
-	}
-}
-
-func TestAddHarnessMergesSettings(t *testing.T) {
-	for _, tc := range []struct{ name, path, content, want string }{
-		{"broken settings", harnessSettings, "{broken", harnessSettings},
-		{"skill collision", ".claude/skills/project-debug/SKILL.md", "mine\n", "already exists"},
-	} {
-		root := newHarnessRoot(t, []string{"cronjob"}, map[string]string{tc.path: tc.content})
-		if _, err := addComponents(testPins, root, []string{claudeHarnessComponent}); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Fatalf("%s: error = %v, want %q", tc.name, err, tc.want)
-		}
-		var names []string
-		if err := fs.WalkDir(root.FS(), ".claude", func(name string, entry fs.DirEntry, err error) error {
-			if err == nil && !entry.IsDir() {
-				names = append(names, name)
-			}
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := root.ReadFile(tc.path); err != nil || string(got) != tc.content || !reflect.DeepEqual(names, []string{tc.path}) {
-			t.Fatalf("%s: %s = %q, %v; files = %v", tc.name, tc.path, got, err, names)
-		}
-	}
-
-	root := newHarnessRoot(t, []string{"cronjob"}, map[string]string{harnessSettings: `{"permissions":{"deny":["Read(.env)"]}}`})
-	if _, err := addComponents(testPins, root, []string{claudeHarnessComponent}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := root.ReadFile(harnessSettings)
-	if err != nil || !strings.Contains(string(got), "Read(.env)") || !strings.Contains(string(got), "session-context.sh") {
-		t.Fatalf("%s = %s, %v", harnessSettings, got, err)
-	}
 }
 
 type harnessHook struct{ event, matcher, command string }
@@ -361,34 +243,6 @@ func TestHarnessClaudeMD(t *testing.T) {
 	if !strings.Contains(string(created), "read that file now") || !strings.Contains(string(created), "from the project root") {
 		t.Errorf("CLAUDE.md does not cover a session started in a subdirectory: %q", created)
 	}
-
-	const notice = "CLAUDE.md was kept. Add this line to it: " + harnessImport + "\n"
-	for _, tc := range []struct {
-		name, content string
-		notice        bool
-	}{
-		{"none", "", false},
-		{"own", "# Mine\n", true},
-		{"mentioned in prose", "Do not add " + harnessImport + " here.\n", true},
-		{"already imported", "# Mine\r\n" + harnessImport + "\r\n", false},
-	} {
-		extra := map[string]string{}
-		want := string(created)
-		if tc.content != "" {
-			extra["CLAUDE.md"], want = tc.content, tc.content
-		}
-		root := newHarnessRoot(t, []string{"cronjob"}, extra)
-		var out bytes.Buffer
-		if err := Add(testPins, &out, []string{agentHarnessAlias}, nil); err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		if got, err := root.ReadFile("CLAUDE.md"); err != nil || string(got) != want {
-			t.Errorf("%s: CLAUDE.md = %q, %v", tc.name, got, err)
-		}
-		if strings.Contains(out.String(), notice) != tc.notice {
-			t.Errorf("%s: output = %q, want notice %t", tc.name, out.String(), tc.notice)
-		}
-	}
 }
 
 func TestSessionContext(t *testing.T) {
@@ -398,7 +252,7 @@ func TestSessionContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	const (
-		manifest = `{"components":["rest","worker","agent-harness-claude-code"],"example":"none"}`
+		manifest = `{"components":["rest","worker"],"example":"none"}`
 		plan     = "docs/plans/2026-01-02-billing.md"
 		install  = "commit-gate.sh install"
 	)
@@ -608,21 +462,6 @@ func TestHarnessDefaultsToShadcn(t *testing.T) {
 		for _, want := range wants {
 			if !strings.Contains(string(text), want) {
 				t.Errorf("%s does not mention %q", name, want)
-			}
-		}
-	}
-}
-
-// TestUpgradeGuideNamesEveryRecordedKit covers the manifests of older versions,
-// where any of these names makes "add agent-harness" report the kit as installed.
-func TestUpgradeGuideNamesEveryRecordedKit(t *testing.T) {
-	for _, example := range []string{exampleNone, exampleOrder} {
-		readme := string(renderFor(t, []string{"rest"}, example)["README.md"])
-		_, step, _ := strings.Cut(readme, "\n3. Remove ")
-		step, _, _ = strings.Cut(step, "\n4. ")
-		for _, component := range []string{"`agent-harness`", "`agent-harness-claude-code`", "`agent-harness-codex`"} {
-			if !strings.Contains(step, component) {
-				t.Errorf("example %q: step 3 does not name %s", example, component)
 			}
 		}
 	}

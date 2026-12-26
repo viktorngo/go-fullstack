@@ -19,19 +19,19 @@ import (
 )
 
 const (
-	templateModule         = "github.com/viktorngo/go-fullstack"
-	openAPIDir             = "internal/openapi"
-	openAPIEmbedSource     = openAPIDir + "/openapi.go"
-	oauth2Component        = "oauth2"
-	oauth2ServerFile       = "internal/server/oauth2.go"
-	oauth2DisabledSource   = "oauth2-disabled.go"
-	agentHarnessAlias      = "agent-harness"
-	claudeHarnessComponent = "agent-harness-claude-code"
-	// retiredCodexComponent may still be recorded in older projects.
-	retiredCodexComponent = "agent-harness-codex"
-	agentHarnessSource    = "scaffold/agent-harness"
-	claudeCommitGate      = ".claude/agent-harness/scripts/commit-gate.sh"
+	templateModule       = "github.com/viktorngo/go-fullstack"
+	openAPIDir           = "internal/openapi"
+	openAPIEmbedSource   = openAPIDir + "/openapi.go"
+	oauth2Component      = "oauth2"
+	oauth2ServerFile     = "internal/server/oauth2.go"
+	oauth2DisabledSource = "oauth2-disabled.go"
+	agentHarnessSource   = "scaffold/agent-harness"
 )
+
+// harnessPaths are the agent harness's files, read from agentHarnessSource and
+// copied as they are. Every new project gets them; add and update leave them to
+// the project.
+var harnessPaths = []string{"CLAUDE.md", ".claude"}
 
 // baseDir holds the example-free project skeleton. A file there sits at its
 // logical path (the path a project receives it at, before render's special
@@ -80,11 +80,10 @@ var catalog = []component{
 	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
-	{claudeHarnessComponent, "Agent harness for Claude Code", []string{agentHarnessSource + "/CLAUDE.md", agentHarnessSource + "/.claude"}},
 }
 
 func isRuntimeComponent(name string) bool {
-	return name != oauth2Component && name != claudeHarnessComponent
+	return name != oauth2Component
 }
 
 func isAPIComponent(name string) bool {
@@ -285,21 +284,12 @@ func sourcePaths(names []string, example string) []string {
 }
 
 // sourceFiles reads the template files of one logical source path (a file or a
-// directory), keyed by their logical path. The agent harness is read from
-// agentHarnessSource and keyed by its template path; every other source comes
-// from baseDir. For example "order" overlaySource is merged on top.
+// directory), keyed by their logical path. The harnessPaths are read from
+// agentHarnessSource; every other source comes from baseDir. For example "order"
+// overlaySource is merged on top.
 func sourceFiles(source, example string) (map[string][]byte, error) {
-	if strings.HasPrefix(source, agentHarnessSource) {
-		files := make(map[string][]byte)
-		err := fs.WalkDir(templateFiles, source, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			content, err := templateFiles.ReadFile(name)
-			files[name] = content
-			return err
-		})
-		return files, err
+	if slices.Contains(harnessPaths, source) {
+		return layerFiles(templateFiles, agentHarnessSource, source, false)
 	}
 	files, err := layerFiles(templateFiles, baseDir, source, false)
 	if err != nil {
@@ -335,11 +325,11 @@ func readBase(logical string) ([]byte, error) {
 // overlaySource returns the example overlay files for one logical source path,
 // keyed by the logical path they replace or add, so render treats them exactly
 // like baseDir files. Only selected sources are passed in, so component gating
-// carries over to the overlay. The agent harness and the disabled OAuth2 stub
-// never take an overlay. exampleOverlayDir+"/README.md" documents the overlay and
-// is never rendered; a project README override is README.md.tmpl.
+// carries over to the overlay. The disabled OAuth2 stub never takes an overlay.
+// exampleOverlayDir+"/README.md" documents the overlay and is never rendered; a
+// project README override is README.md.tmpl.
 func overlaySource(source string) (map[string][]byte, error) {
-	if strings.HasPrefix(source, agentHarnessSource) || source == oauth2DisabledSource {
+	if source == oauth2DisabledSource {
 		return nil, nil
 	}
 	return layerFiles(overlayFiles, exampleOverlayDir, source, true)
@@ -390,12 +380,12 @@ func render(files []string, names []string, module, example string) (map[string]
 		if err != nil {
 			return nil, err
 		}
+		if slices.Contains(harnessPaths, source) {
+			maps.Copy(result, contents)
+			continue
+		}
 		for _, name := range slices.Sorted(maps.Keys(contents)) {
 			content := contents[name]
-			if target, ok := strings.CutPrefix(name, agentHarnessSource+"/"); ok {
-				result[target] = content
-				continue
-			}
 			target := name
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile

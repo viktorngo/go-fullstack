@@ -19,7 +19,7 @@ def git(project, *args):
 # `make example-order`, so its imports match the repository's go.mod.
 TEMPLATE_MODULE = "github.com/viktorngo/go-fullstack"
 # Backend components only: the evals read and change Go code, not the SPAs.
-COMPONENTS = "rest,grpc,consumer,worker,cronjob,agent-harness"
+COMPONENTS = "rest,grpc,consumer,worker,cronjob"
 
 
 def seed_project(directory, module=TEMPLATE_MODULE, components=COMPONENTS, example="order"):

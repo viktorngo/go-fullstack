@@ -26,7 +26,7 @@ The spec, the code it touches, and:
 - A task is a working piece that can cross layers. Every commit must compile
   and pass the tests, so a changed repo interface in `biz` and its
   implementation in `data` belong to the same task.
-- Order the tasks, and the work inside a task, by dependency: `api` → `biz` →
+- Sequence the tasks, and the work inside a task, by dependency: `api` → `biz` →
   `data` → `service` → wiring → frontend.
 - Adding a component is a task of its own, before the tasks that need it.
 - Mark tasks `parallel` only when they share no file and none needs another's

@@ -35,18 +35,12 @@ type manifest struct {
 	Example string `json:"example,omitempty"`
 }
 
-// manifestVersion is 2 for example-free projects so a CLI that predates the
-// example field refuses them instead of adding example files; example projects
-// keep version 1.
-func manifestVersion(example string) int {
-	if example == exampleNone {
-		return 2
-	}
-	return 1
-}
+// manifestVersion is the only .boilerplate.json version this CLI reads and
+// writes. Projects of versions 1 and 2 have another layout.
+const manifestVersion = 3
 
 func marshalManifest(names []string, example string) ([]byte, error) {
-	data, err := json.MarshalIndent(manifest{Version: manifestVersion(example), Components: names, Example: example}, "", "  ")
+	data, err := json.MarshalIndent(manifest{Version: manifestVersion, Components: names, Example: example}, "", "  ")
 	return append(data, '\n'), err
 }
 
@@ -82,7 +76,10 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	if err := json.Unmarshal(content, &state); err != nil {
 		return state, nil, fmt.Errorf("invalid %s: %w", manifestName, err)
 	}
-	if state.Version != 1 && state.Version != 2 {
+	if state.Version == 1 || state.Version == 2 {
+		return state, nil, fmt.Errorf("%s was created by an older go-fullstack version; use go-fullstack v0.2.0 for this project", manifestName)
+	}
+	if state.Version != manifestVersion {
 		return state, nil, fmt.Errorf("unsupported %s version %d", manifestName, state.Version)
 	}
 	switch state.Example {
@@ -92,14 +89,8 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 	default:
 		return state, nil, fmt.Errorf("invalid example %q in %s (valid values: %s, %s)", state.Example, manifestName, exampleNone, exampleOrder)
 	}
-	recorded := state.Components
-	if i := slices.Index(recorded, retiredCodexComponent); i >= 0 {
-		// Older projects may record the Codex harness. Its files stay in the
-		// project; the entry goes with the next manifest write.
-		recorded = slices.Delete(slices.Clone(recorded), i, i+1)
-	}
-	names, err := ParseNames(recorded)
-	if err != nil || len(names) != len(recorded) || validateComponentDependencies(names) != nil {
+	names, err := ParseNames(state.Components)
+	if err != nil || len(names) != len(state.Components) || validateComponentDependencies(names) != nil {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
 	}
 	state.Components = names
@@ -168,7 +159,7 @@ func newProject(pins Pins, directory, module string, names []string, example str
 	if err != nil {
 		return err
 	}
-	files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, module, example)
+	files, err := render(slices.Concat(base, harnessPaths, sourcePaths(names, example)), names, module, example)
 	if err != nil {
 		return err
 	}
@@ -325,13 +316,6 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		if err != nil {
 			return nil, err
 		}
-	}
-	if slices.Contains(added, claudeHarnessComponent) {
-		harnessUpdates, err := installHarness(root, files)
-		if err != nil {
-			return nil, err
-		}
-		updates = append(updates, harnessUpdates...)
 	}
 	addsRuntime := slices.ContainsFunc(added, isRuntimeComponent)
 	if addsRuntime || addsOAuth2 {

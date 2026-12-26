@@ -97,8 +97,8 @@ REST accepts and returns `application/json` in the
 
 ## Add your first resource
 
-Follow the layering contract above. When an Agent Harness Kit is installed,
-coding agents read the same contract in
+Follow the layering contract above. The Agent Harness Kit gives coding agents
+the same contract in
 `.claude/agent-harness/references/kratos-ddd.md`, and a worked example in
 `.claude/agent-harness/references/add-a-resource.md`.
 
@@ -293,10 +293,9 @@ branch to avoid duplicate runs.
 
 The kit guides Claude Code through this project's structure: development
 skills, agent roles and hooks for the Go backend and the TypeScript frontends.
-Install it with `go-fullstack add agent-harness`, then start `claude` from the
-project root. Claude Code loads the kit from `.claude/` and `CLAUDE.md`; no
-plugin or flag is needed. Trust the folder when Claude Code asks, because hooks
-do not run before that.
+Every new project has it. Start `claude` from the project root. Claude Code
+loads the kit from `.claude/` and `CLAUDE.md`; no plugin or flag is needed. Trust
+the folder when Claude Code asks, because hooks do not run before that.
 
 `CLAUDE.md` imports the layering contract in
 `.claude/agent-harness/instructions/project.md`. Add your own rules under
@@ -343,22 +342,11 @@ command again after updating the kit:
 bash .claude/agent-harness/scripts/commit-gate.sh install
 ```
 
-### Update a project created before this layout
+### Get a newer kit
 
-Earlier versions installed a plugin in `.claude/agent-harness` and a separate
-Codex component, which is no longer available. `go-fullstack update` does not
-move them, so replace the kit by hand:
-
-1. Commit your work, so every step can be undone.
-2. Move your own edits out of `.claude/agent-harness`, then delete that folder.
-   If the Codex component was installed, delete the kit's files in `.agents`
-   and `.codex` too, and keep anything you added there.
-3. Remove `agent-harness`, `agent-harness-claude-code` and
-   `agent-harness-codex` from `components` in `.boilerplate.json`.
-4. Run `go-fullstack add agent-harness`. It adds its hooks to an existing
-   `.claude/settings.json` and keeps an existing `CLAUDE.md`, printing the one
-   line you then add to that file.
-5. If you use the commit gate, run its `install` command again.
+`go-fullstack add` and `update` do not change the kit. To get a newer one,
+create a temporary project with the newer CLI and copy its `.claude/` into this
+project. If you use the commit gate, run its `install` command again.
 
 ## Docker Compose configuration
 

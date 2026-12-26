@@ -28,7 +28,6 @@ Usage:
 
 Runtime components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
 API options: oauth2 (requires rest or grpc)
-Agent harness: agent-harness-claude-code (alias: agent-harness)
 Use comma-separated names in --components or run new/add for a checklist.`
 
 // Run runs the go-fullstack command args (without the program name), reading

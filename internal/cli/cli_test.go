@@ -45,7 +45,7 @@ func TestRunRejectsBadArguments(t *testing.T) {
 // installed one.
 func TestAddMenuOffersOnlyMissingComponents(t *testing.T) {
 	dir := t.TempDir()
-	manifest := []byte(`{"version":1,"components":["frontend"],"example":"order"}` + "\n")
+	manifest := []byte(`{"version":3,"components":["frontend"],"example":"order"}` + "\n")
 	if err := os.WriteFile(filepath.Join(dir, ".boilerplate.json"), manifest, 0644); err != nil {
 		t.Fatal(err)
 	}

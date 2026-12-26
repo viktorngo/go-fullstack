@@ -300,11 +300,10 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 }
 
 // TestHarnessExamplesShipInEveryProject proves the none skeleton receives the
-// order reference examples (they live in the harness, which is in base).
+// order reference examples (they live in the harness of every project).
 func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
-	components := append([]string{"agent-harness-claude-code"}, skeletonComponents...)
-	if err := newProject(testPins, dir, "example.com/skeleton", components, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none"); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
