@@ -37,7 +37,6 @@ bin/
 scaffold/frontend/*/node_modules/
 scaffold/frontend/*/dist/
 **/web/node_modules/
-**/web/.lint/node_modules/
 **/web/dist/
 
 # Develop tools

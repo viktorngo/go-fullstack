@@ -15,15 +15,12 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            web/.lint/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Lint frontend API usage
         run: |
-          npm --prefix web/.lint ci
-          npm --prefix web/.lint run lint
-          npm --prefix web/.lint test
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run lint
 
       - uses: actions/setup-go@v5.0.0
         if: hashFiles('web/openapi-ts.config.mjs') != ''

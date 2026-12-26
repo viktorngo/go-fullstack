@@ -21,22 +21,18 @@ client-ts: api web/node_modules/.package-lock.json
 	cd web && npx --no-install openapi-ts
 endif
 
-ifneq ($(wildcard web/.lint/package.json),)
-.PHONY: lint-frontend
-lint-frontend:
-	npm --prefix web/.lint ci
-	npm --prefix web/.lint run lint
-endif
-
 ifneq ($(wildcard web/package.json),)
 # npm writes this file last, so it tells when web/ was installed.
 web/node_modules/.package-lock.json: web/package.json web/package-lock.json
 	npm --prefix web ci --no-audit --no-fund
 	touch $@
 
-.PHONY: frontend test-frontend
+.PHONY: frontend lint-frontend test-frontend
 frontend: web/node_modules/.package-lock.json
 	npm --prefix web run build
+
+lint-frontend: web/node_modules/.package-lock.json
+	npm --prefix web run lint
 
 test-frontend: web/node_modules/.package-lock.json
 	npm --prefix web test

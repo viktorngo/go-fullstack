@@ -728,20 +728,6 @@ func TestDevProxy(t *testing.T) {
 	}
 }
 
-func TestFrontendSkeletonLint(t *testing.T) {
-	if testing.Short() {
-		t.Skip("npm needs the network")
-	}
-	for _, name := range frontendNames {
-		t.Run(name, func(t *testing.T) {
-			dir := newFrontendSkeleton(t, name)
-			runIn(t, dir, "npm", "--prefix", "web/.lint", "ci", "--no-audit", "--no-fund")
-			runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
-			runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
-		})
-	}
-}
-
 // TestClientTSGeneratesForNewProto adds a first API to a project of each
 // framework and runs "make client-ts" before web/ is installed: the SDK is
 // generated, and the app still builds and tests with it.
@@ -758,6 +744,9 @@ func TestClientTSGeneratesForNewProto(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(file))); err != nil {
 					t.Errorf("after make client-ts: %v", err)
 				}
+			}
+			if sdk := readFile(t, dir, "web/src/api/generated/sdk.gen.ts"); !strings.Contains(sdk, "greeterServiceSayHello") {
+				t.Errorf("sdk.gen.ts has no function for the new proto:\n%s", sdk)
 			}
 			runIn(t, dir, "npm", "--prefix", "web", "run", "build")
 			runIn(t, dir, "npm", "--prefix", "web", "test")

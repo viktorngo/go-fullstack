@@ -140,7 +140,7 @@ func frontendLayers(framework, example string) []string {
 func frontendFiles(framework, example string) []string {
 	files := []string{
 		"web/package.json", "web/package-lock.json", "web/index.html", "web/vite.config.ts", "web/tsconfig.json",
-		"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+		"web/eslint.config.mjs",
 	}
 	if example != exampleNone {
 		return append(files, "web/src")

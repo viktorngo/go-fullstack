@@ -50,9 +50,7 @@ frontend-check:
     - exists:
         - web/package.json
   script:
-    - npm --prefix web/.lint ci
-    - npm --prefix web/.lint run lint
-    - npm --prefix web/.lint test
     - npm --prefix web ci --no-audit --no-fund
+    - npm --prefix web run lint
     - npm --prefix web test
     - npm --prefix web run build

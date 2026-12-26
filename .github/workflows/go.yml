@@ -266,19 +266,12 @@ jobs:
           fi
           git checkout -- go.mod go.sum
 
-      - name: Lint frontend API usage
+      - name: Lint, test and build the frontend
         working-directory: ${{ runner.temp }}/example-order
-        # A project has one frontend, here frontend-react; the lint covers
-        # web/src/.
-        run: |
-          npm --prefix web/.lint ci
-          npm --prefix web/.lint run lint
-          npm --prefix web/.lint test
-
-      - name: Test and build the frontend
-        working-directory: ${{ runner.temp }}/example-order
+        # A project has one frontend, here frontend-react.
         run: |
           npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run lint
           npm --prefix web test
           npm --prefix web run build
 

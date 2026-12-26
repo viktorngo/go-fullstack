@@ -466,7 +466,7 @@ func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 	orderFrontend := []string{
 		"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go",
 		"web/package.json", "web/package-lock.json", "web/index.html", "web/vite.config.ts", "web/tsconfig.json", "web/src",
-		"web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs",
+		"web/eslint.config.mjs",
 		".github/workflows/frontend-contract.yml",
 	}
 	cases := []struct {
