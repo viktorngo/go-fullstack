@@ -61,10 +61,11 @@ Once per project. Run steps 1 to 5 in `web/`.
    ```
 
 6. CSS outside a cascade layer overrides Tailwind's utilities. Move the rules
-   the app still needs, from the `<style>` in `index.html` and from other
-   stylesheets it imports, into `@layer base` in `src/index.css`, and delete the
-   rest. Tailwind also resets the browser's default styles for the whole app:
-   look at existing screens in a browser and fix what changed.
+   the app still needs, from the `<style>` in `index.html` and from the
+   stylesheets `src/main.ts(x)` imports other than `index.css`, into
+   `@layer base` in `src/index.css`, and delete the rest. Tailwind also resets
+   the browser's default styles for the whole app: look at existing screens in a
+   browser and fix what changed.
 
 7. From the project root, run `make lint-frontend test-frontend frontend`, then
    `docker compose build frontend`: the dependencies changed.
