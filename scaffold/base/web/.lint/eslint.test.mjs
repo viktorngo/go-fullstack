@@ -9,13 +9,13 @@ const eslint = new ESLint({
 });
 
 const cases = [
-  ['web/frontend/src/main.ts', 'fetch("/v1/items/list")', 'no-restricted-globals'],
+  ['web/frontend-vanilla/src/main.ts', 'fetch("/v1/items/list")', 'no-restricted-globals'],
   ['web/frontend-react/src/main.tsx', 'const app = <button onClick={() => window.fetch("/v1/items/list")} />', 'no-restricted-globals'],
   ['web/frontend-vue/src/App.vue', '<script setup lang="ts">globalThis.fetch("/v1/items/list")</script>', 'no-restricted-globals'],
-  ['web/frontend/src/main.ts', 'new XMLHttpRequest()', 'no-restricted-globals'],
-  ['web/frontend/src/main.ts', 'import axios from "axios"', 'no-restricted-imports'],
-  ['web/frontend/src/main.ts', 'import("axios")', 'no-restricted-syntax'],
-  ['web/frontend/src/main.ts', 'require("ky")', 'no-restricted-syntax'],
+  ['web/frontend-vanilla/src/main.ts', 'new XMLHttpRequest()', 'no-restricted-globals'],
+  ['web/frontend-vanilla/src/main.ts', 'import axios from "axios"', 'no-restricted-imports'],
+  ['web/frontend-vanilla/src/main.ts', 'import("axios")', 'no-restricted-syntax'],
+  ['web/frontend-vanilla/src/main.ts', 'require("ky")', 'no-restricted-syntax'],
 ];
 
 test('frontend requests go through an adapter', async () => {

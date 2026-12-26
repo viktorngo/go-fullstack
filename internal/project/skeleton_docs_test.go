@@ -18,12 +18,12 @@ var skeletonGuides = []string{
 	".claude/agent-harness/instructions/project.md",
 }
 
-// newDocumentedSkeleton generates a none project with every component, so
-// every path the guides may name can exist.
+// newDocumentedSkeleton generates a none project with every backend component
+// and the React frontend, so every path the guides may name can exist.
 func newDocumentedSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "documented")
-	names := []string{"frontend", "frontend-react", "frontend-vue"}
+	names := []string{"frontend-react"}
 	if err := newProject(testPins, dir, "example.com/documented", append(names, skeletonComponents...), exampleNone); err != nil {
 		t.Fatal(err)
 	}

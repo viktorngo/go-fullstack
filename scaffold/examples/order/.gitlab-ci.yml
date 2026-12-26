@@ -55,7 +55,7 @@ frontend-check:
     - npm --prefix web/.lint test
     - |
       set -e
-      for app in web/frontend web/frontend-react web/frontend-vue; do
+      for app in web/frontend-vanilla web/frontend-react web/frontend-vue; do
         [ -f "$app/package-lock.json" ] || continue
         npm --prefix "$app" ci
         npm --prefix "$app" test

@@ -8,22 +8,28 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 // exampleOrderComponents is the fixed component set of the materialized Order
-// example project: every runtime component, so all overlay files the CLI renders
-// (including the three SPAs) are built, tested and linted. The project
+// example project besides its frontend: every backend component, so all
+// overlay files the CLI renders are built, tested and linted. The project
 // keeps the template module so module rewriting is the identity.
-var exampleOrderComponents = []string{"rest", "grpc", "consumer", "worker", "oauth2", "cronjob", "frontend", "frontend-react", "frontend-vue"}
+var exampleOrderComponents = []string{"rest", "grpc", "consumer", "worker", "oauth2", "cronjob"}
 
-// exampleOrderArgs returns the CLI arguments that create the Order project in dir.
-func exampleOrderArgs(dir string) []string {
+// exampleFrontends are the frameworks the project can be materialized with; a
+// project has one frontend. The first is the default.
+var exampleFrontends = []string{"react", "vue", "vanilla"}
+
+// exampleOrderArgs returns the CLI arguments that create the Order project with
+// the given frontend in dir.
+func exampleOrderArgs(dir, frontend string) []string {
 	return []string{
 		"new", dir,
 		"--module", templateModule,
 		"--example", "order",
-		"--components", strings.Join(exampleOrderComponents, ","),
+		"--components", strings.Join(exampleOrderComponents, ",") + ",frontend-" + frontend,
 	}
 }
 
@@ -33,7 +39,7 @@ func exampleOrderArgs(dir string) []string {
 // exist yet and its parent must exist: newProject stages next to dir and then
 // creates dir with os.Mkdir. The check here fails fast, before the CLI is
 // built.
-func materializeOrder(root, dir string, stdout io.Writer) error {
+func materializeOrder(root, dir, frontend string, stdout io.Writer) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -43,7 +49,7 @@ func materializeOrder(root, dir string, stdout io.Writer) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	cmd := exec.Command("go", append([]string{"run", "."}, exampleOrderArgs(abs)...)...)
+	cmd := exec.Command("go", append([]string{"run", "."}, exampleOrderArgs(abs, frontend)...)...)
 	cmd.Dir = root
 	cmd.Stdout, cmd.Stderr = stdout, stdout
 	if err := cmd.Run(); err != nil {
@@ -52,13 +58,17 @@ func materializeOrder(root, dir string, stdout io.Writer) error {
 	return nil
 }
 
-// runExampleOrder handles `example_order materialize <dir>`.
+// runExampleOrder handles `example_order materialize <dir> [react|vue|vanilla]`.
 func runExampleOrder(root string, args []string, stdout io.Writer) int {
-	if len(args) != 2 || args[0] != "materialize" {
-		fmt.Fprintln(stdout, "usage: go run ./scripts example_order materialize <dir>")
+	frontend := exampleFrontends[0]
+	if len(args) == 3 {
+		frontend = args[2]
+	}
+	if len(args) < 2 || len(args) > 3 || args[0] != "materialize" || !slices.Contains(exampleFrontends, frontend) {
+		fmt.Fprintf(stdout, "usage: go run ./scripts example_order materialize <dir> [%s]\n", strings.Join(exampleFrontends, "|"))
 		return 2
 	}
-	if err := materializeOrder(root, args[1], stdout); err != nil {
+	if err := materializeOrder(root, args[1], frontend, stdout); err != nil {
 		fmt.Fprintln(stdout, err)
 		return 1
 	}

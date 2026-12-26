@@ -10,17 +10,23 @@ import (
 )
 
 func TestExampleOrderArgs(t *testing.T) {
-	got := strings.Join(exampleOrderArgs("/tmp/p"), " ")
-	want := "new /tmp/p --module github.com/viktorngo/go-fullstack --example order --components rest,grpc,consumer,worker,oauth2,cronjob,frontend,frontend-react,frontend-vue"
-	if got != want {
-		t.Fatalf("args = %q\nwant  %q", got, want)
+	for _, frontend := range []string{exampleFrontends[0], "vue"} {
+		got := strings.Join(exampleOrderArgs("/tmp/p", frontend), " ")
+		want := "new /tmp/p --module github.com/viktorngo/go-fullstack --example order --components rest,grpc,consumer,worker,oauth2,cronjob,frontend-" + frontend
+		if got != want {
+			t.Errorf("args = %q\nwant  %q", got, want)
+		}
+	}
+	if exampleFrontends[0] != "react" {
+		t.Errorf("default frontend = %q, want react", exampleFrontends[0])
 	}
 }
 
 func TestExampleOrderUsage(t *testing.T) {
-	for _, args := range [][]string{{"example_order"}, {"example_order", "materialize"}, {"example_order", "other", "x"}} {
+	for _, args := range [][]string{{"example_order"}, {"example_order", "materialize"}, {"example_order", "other", "x"},
+		{"example_order", "materialize", "x", "angular"}, {"example_order", "materialize", "x", "vue", "react"}} {
 		var out bytes.Buffer
-		if code := run(".", args, &out); code != 2 || !strings.Contains(out.String(), "example_order materialize <dir>") {
+		if code := run(".", args, &out); code != 2 || !strings.Contains(out.String(), "example_order materialize <dir> [react|vue|vanilla]") {
 			t.Errorf("%v: code %d, output %q", args, code, out.String())
 		}
 	}
@@ -51,7 +57,7 @@ func TestExampleOrderMaterialize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(slices.Clone(exampleOrderComponents), `"example": "order"`) {
+	for _, name := range append(slices.Clone(exampleOrderComponents), `"frontend-react"`, `"example": "order"`) {
 		if !bytes.Contains(manifest, []byte(name)) {
 			t.Errorf("manifest lacks %s:\n%s", name, manifest)
 		}

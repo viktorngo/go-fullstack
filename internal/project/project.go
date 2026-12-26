@@ -90,8 +90,11 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 		return state, nil, fmt.Errorf("invalid example %q in %s (valid values: %s, %s)", state.Example, manifestName, exampleNone, exampleOrder)
 	}
 	names, err := ParseNames(state.Components)
-	if err != nil || len(names) != len(state.Components) || validateComponentDependencies(names) != nil {
+	if err != nil || len(names) != len(state.Components) {
 		return state, nil, fmt.Errorf("invalid components in %s", manifestName)
+	}
+	if err := validateComponentDependencies(names); err != nil {
+		return state, nil, fmt.Errorf("invalid components in %s: %w", manifestName, err)
 	}
 	state.Components = names
 	return state, content, nil
@@ -227,6 +230,9 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	defer lock.Close()
 	state, oldManifest, err := readManifest(root)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkFrontendConflict(state.Components, requested); err != nil {
 		return nil, err
 	}
 	added := slices.DeleteFunc(slices.Clone(requested), func(name string) bool {

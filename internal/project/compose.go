@@ -125,9 +125,9 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		"rest": "8081", "grpc": "8082", "consumer": "8083", "worker": "8084",
 	}
 	frontendPorts := map[string]string{
-		"frontend-react": "${TODO_FRONTEND_REACT_PORT:-3000}",
-		"frontend-vue":   "${TODO_FRONTEND_VUE_PORT:-3001}",
-		"frontend":       "${TODO_FRONTEND_PORT:-3002}",
+		"frontend-react":   "${TODO_FRONTEND_REACT_PORT:-3000}",
+		"frontend-vue":     "${TODO_FRONTEND_VUE_PORT:-3001}",
+		"frontend-vanilla": "${TODO_FRONTEND_PORT:-3002}",
 	}
 	healthy := serviceDependency{Condition: "service_healthy"}
 	hasREST := slices.Contains(names, "rest")

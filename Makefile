@@ -1,7 +1,10 @@
 GOHOSTOS:=$(shell go env GOHOSTOS)
 
-# Components every skeleton check generates: all runtime components and oauth2.
-ALL_COMPONENTS=rest,grpc,consumer,worker,oauth2,cronjob,frontend,frontend-react,frontend-vue
+# The frontend of the generated projects, one per project: react, vue or vanilla.
+FRONTEND ?= react
+# Components every skeleton check generates: all backend components, oauth2 and
+# the frontend.
+ALL_COMPONENTS=rest,grpc,consumer,worker,oauth2,cronjob,frontend-$(FRONTEND)
 
 # The module path the template sources are written with; a project generated
 # with it gets files that can be copied back verbatim.
@@ -55,11 +58,11 @@ harness-examples:
 	go run ./scripts harness_examples
 
 .PHONY: example-order
-# Materialize the example project into DIR (must not exist; default: a new temp dir)
+# Materialize the example project with FRONTEND into DIR (must not exist; default: a new temp dir)
 example-order:
 	@dir="$(DIR)"; \
 		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/order"; fi; \
-		go run ./scripts example_order materialize "$$dir" && \
+		go run ./scripts example_order materialize "$$dir" $(FRONTEND) && \
 		printf '\nExample project: %s\nEdit it there. Copy back into scaffold/examples/order only files that exist there\nor are new and example-only (Go files as .go.tmpl); make shared-file changes in scaffold/base.\n' "$$dir"
 
 .PHONY: smoke-boilerplate

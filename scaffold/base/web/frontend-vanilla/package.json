@@ -1,5 +1,5 @@
 {
-  "name": "order-frontend",
+  "name": "frontend-vanilla",
   "private": true,
   "type": "module",
   "scripts": { "build": "tsc && vite build", "test": "vitest run --environment jsdom" },

@@ -77,9 +77,9 @@ var catalog = []component{
 		"internal/biz/maintenance.go", "internal/service/order_cronjob.go", "internal/service/order_cronjob_test.go",
 		"configs/order_cronjob.yaml",
 	}},
-	{"frontend", "Vanilla TypeScript SPA", frontendAppFiles("frontend")},
 	{"frontend-react", "React SPA", frontendAppFiles("frontend-react")},
 	{"frontend-vue", "Vue SPA", append(frontendAppFiles("frontend-vue"), "web/frontend-vue/vite.config.ts")},
+	{"frontend-vanilla", "Vanilla TypeScript SPA", frontendAppFiles("frontend-vanilla")},
 }
 
 func isRuntimeComponent(name string) bool {
@@ -93,6 +93,15 @@ func isAPIComponent(name string) bool {
 func validateComponentDependencies(names []string) error {
 	if slices.Contains(names, oauth2Component) && !slices.ContainsFunc(names, isAPIComponent) {
 		return fmt.Errorf("oauth2 requires the rest or grpc component")
+	}
+	var frontends []string
+	for _, name := range names {
+		if isFrontendComponent(name) && !slices.Contains(frontends, name) {
+			frontends = append(frontends, name)
+		}
+	}
+	if len(frontends) > 1 {
+		return fmt.Errorf("a project has one frontend; choose one of %s", strings.Join(frontends, ", "))
 	}
 	return nil
 }
@@ -133,7 +142,30 @@ func frontendFiles(example string) []string {
 }
 
 func isFrontendComponent(name string) bool {
-	return name == "frontend" || strings.HasPrefix(name, "frontend-")
+	return strings.HasPrefix(name, "frontend-")
+}
+
+// frontendOf returns the frontend component in names, or "".
+func frontendOf(names []string) string {
+	if i := slices.IndexFunc(names, isFrontendComponent); i >= 0 {
+		return names[i]
+	}
+	return ""
+}
+
+// checkFrontendConflict fails when requested has a frontend other than the
+// installed one.
+func checkFrontendConflict(installed, requested []string) error {
+	current := frontendOf(installed)
+	if current == "" {
+		return nil
+	}
+	for _, name := range requested {
+		if isFrontendComponent(name) && name != current {
+			return fmt.Errorf("%s is already installed and a project has one frontend; %s cannot be added", current, name)
+		}
+	}
+	return nil
 }
 
 var base = []string{

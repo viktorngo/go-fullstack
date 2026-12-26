@@ -21,10 +21,10 @@ COPY clients/typescript/ ./clients/typescript/
 COPY web/order.css web/orders.ts web/order-view.ts web/list-page.ts web/tsconfig.json ./web/
 
 FROM spa-source AS vanilla-build
-WORKDIR /src/web/frontend
-COPY web/frontend/package*.json ./
+WORKDIR /src/web/frontend-vanilla
+COPY web/frontend-vanilla/package*.json ./
 RUN npm ci --no-audit --no-fund
-COPY web/frontend/ ./
+COPY web/frontend-vanilla/ ./
 RUN npm run build
 
 FROM spa-source AS react-build
@@ -45,9 +45,9 @@ FROM runtime AS frontend-runtime
 ENV FRONTEND_ADDR=0.0.0.0:3000
 EXPOSE 3000
 
-FROM frontend-runtime AS frontend
-COPY --from=vanilla-build /src/web/frontend/dist/ ./web/frontend/dist/
-CMD ["frontend"]
+FROM frontend-runtime AS frontend-vanilla
+COPY --from=vanilla-build /src/web/frontend-vanilla/dist/ ./web/frontend-vanilla/dist/
+CMD ["frontend-vanilla"]
 
 FROM frontend-runtime AS frontend-react
 COPY --from=react-build /src/web/frontend-react/dist/ ./web/frontend-react/dist/

@@ -204,11 +204,17 @@ var overlayRegenerated = []string{
 // overlaySource's rule: an overlay file maps to the logical path of a
 // selected source, or lies below one.
 func TestOverlayFilesAreSelected(t *testing.T) {
-	var names []string
-	for _, c := range catalog {
-		names = append(names, c.name)
+	// A project has one frontend: take each in its own pass.
+	logical := slices.Clone(base)
+	for _, frontend := range frontendNames {
+		names := []string{frontend}
+		for _, c := range catalog {
+			if !isFrontendComponent(c.name) {
+				names = append(names, c.name)
+			}
+		}
+		logical = append(logical, sourcePaths(names, exampleOrder)...)
 	}
-	logical := append(slices.Clone(base), sourcePaths(names, exampleOrder)...)
 	exempt := overlayRegenerated
 	seen := map[string]bool{}
 	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {

@@ -41,29 +41,38 @@ func TestRunRejectsBadArguments(t *testing.T) {
 }
 
 // TestAddMenuOffersOnlyMissingComponents runs `add` without names on a
-// non-terminal: the menu lists the components not yet installed and refuses an
-// installed one.
+// non-terminal: the menu lists only the components that can still be added and
+// refuses the others.
 func TestAddMenuOffersOnlyMissingComponents(t *testing.T) {
-	dir := t.TempDir()
-	manifest := []byte(`{"version":3,"components":["frontend"],"example":"order"}` + "\n")
-	if err := os.WriteFile(filepath.Join(dir, ".boilerplate.json"), manifest, 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(dir)
-	input, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer input.Close()
-	_, writeErr := writer.WriteString("frontend\n")
-	if err := errors.Join(writeErr, writer.Close()); err != nil {
-		t.Fatal(err)
-	}
-	var menu bytes.Buffer
-	if err := Run(project.Pins{}, []string{"add"}, input, &menu); err == nil || !strings.Contains(err.Error(), "frontend is already installed") {
-		t.Fatalf("add menu: %v", err)
-	}
-	if !strings.Contains(menu.String(), "  cronjob ") || strings.Contains(menu.String(), "  frontend ") {
-		t.Fatalf("add menu offered:\n%s", &menu)
+	for _, tc := range []struct {
+		input, want string
+	}{
+		{"rest\n", "rest is already installed"},
+		{"frontend-vue\n", "frontend-react is already installed and a project has one frontend; frontend-vue cannot be added"},
+	} {
+		t.Run(strings.TrimSpace(tc.input), func(t *testing.T) {
+			dir := t.TempDir()
+			manifest := []byte(`{"version":3,"components":["rest","frontend-react"],"example":"none"}` + "\n")
+			if err := os.WriteFile(filepath.Join(dir, ".boilerplate.json"), manifest, 0644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(dir)
+			input, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer input.Close()
+			_, writeErr := writer.WriteString(tc.input)
+			if err := errors.Join(writeErr, writer.Close()); err != nil {
+				t.Fatal(err)
+			}
+			var menu bytes.Buffer
+			if err := Run(project.Pins{}, []string{"add"}, input, &menu); err == nil || err.Error() != tc.want {
+				t.Fatalf("add menu: %v; want %q", err, tc.want)
+			}
+			if !strings.Contains(menu.String(), "  cronjob ") || strings.Contains(menu.String(), "  frontend-") {
+				t.Fatalf("add menu offered:\n%s", &menu)
+			}
+		})
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -26,7 +25,8 @@ Usage:
   go-fullstack add [names...]
   go-fullstack update [--dry-run]
 
-Runtime components: rest, grpc, consumer, worker, cronjob, frontend, frontend-react, frontend-vue
+Runtime components: rest, grpc, consumer, worker, cronjob
+Frontends (at most one): frontend-react, frontend-vue, frontend-vanilla
 API options: oauth2 (requires rest or grpc)
 Use comma-separated names in --components or run new/add for a checklist.`
 
@@ -172,16 +172,7 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []project.Co
 		if err != nil {
 			return nil, err
 		}
-		names, err := project.ParseNames([]string{line})
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range names {
-			if !slices.ContainsFunc(items, func(item project.Component) bool { return item.Name == name }) {
-				return nil, fmt.Errorf("%s is already installed", name)
-			}
-		}
-		return names, nil
+		return project.ParseNames([]string{line})
 	}
 
 	fd := int(in.Fd())

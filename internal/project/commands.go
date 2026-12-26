@@ -16,6 +16,8 @@ const ExampleOrder = exampleOrder
 // Component is a catalog entry as the CLI shows it.
 type Component struct {
 	Name, Description string
+	// Frontend marks the SPAs, of which a project has at most one.
+	Frontend bool
 }
 
 // Catalog returns every component in display order.
@@ -26,7 +28,7 @@ func Catalog() []Component {
 func components(items []component) []Component {
 	out := make([]Component, len(items))
 	for i, item := range items {
-		out[i] = Component{Name: item.name, Description: item.description}
+		out[i] = Component{Name: item.name, Description: item.description, Frontend: isFrontendComponent(item.name)}
 	}
 	return out
 }
@@ -70,8 +72,8 @@ func List(out io.Writer) error {
 
 // Add installs components into the project in the working directory or its
 // parents. args are component names as ParseNames accepts them; with none,
-// choose picks from the components not yet installed, after an interrupted
-// add has been recovered.
+// choose picks from the components that can still be added, after an
+// interrupted add has been recovered.
 func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 	root, _, err := openProject()
 	if err != nil {
@@ -91,14 +93,18 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 		if err := errors.Join(readErr, lock.Close()); err != nil {
 			return err
 		}
+		hasFrontend := frontendOf(current.Components) != ""
 		available := slices.DeleteFunc(slices.Clone(catalog), func(c component) bool {
-			return slices.Contains(current.Components, c.name)
+			return slices.Contains(current.Components, c.name) || hasFrontend && isFrontendComponent(c.name)
 		})
 		if len(available) == 0 {
 			fmt.Fprintln(out, "All components are installed.")
 			return nil
 		}
 		requested, err = choose(components(available))
+		if err == nil {
+			err = checkChosen(current.Components, requested)
+		}
 	}
 	if err != nil {
 		return err
@@ -111,6 +117,20 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 		fmt.Fprintln(out, "Requested components are already installed.")
 	} else {
 		fmt.Fprintf(out, "Added %s\n", strings.Join(added, ", "))
+	}
+	return nil
+}
+
+// checkChosen rejects names from a Chooser that cannot be added. Names given
+// on the command line that are already installed are a no-op instead.
+func checkChosen(installed, chosen []string) error {
+	if err := checkFrontendConflict(installed, chosen); err != nil {
+		return err
+	}
+	for _, name := range chosen {
+		if slices.Contains(installed, name) {
+			return fmt.Errorf("%s is already installed", name)
+		}
 	}
 	return nil
 }
@@ -160,6 +180,9 @@ func ParseNames(args []string) ([]string, error) {
 				return nil, fmt.Errorf("the agent harness is part of every new project; remove %q from the component list", name)
 			}
 			if !slices.ContainsFunc(catalog, func(item component) bool { return item.name == name }) {
+				if name == "frontend" {
+					return nil, fmt.Errorf("unknown component %q; choose %s", name, frontendChoices())
+				}
 				return nil, fmt.Errorf("unknown component %q", name)
 			}
 			selected[name] = true
@@ -175,4 +198,16 @@ func ParseNames(args []string) ([]string, error) {
 		return nil, errors.New("select at least one component")
 	}
 	return names, nil
+}
+
+// frontendChoices lists the frontend components as "a, b or c".
+func frontendChoices() string {
+	var names []string
+	for _, item := range catalog {
+		if isFrontendComponent(item.name) {
+			names = append(names, item.name)
+		}
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " or " + names[last]
 }

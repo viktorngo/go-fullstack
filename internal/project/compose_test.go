@@ -19,12 +19,13 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		// The order example's cronjob expires stale orders in the database.
 		{"cronjob", []string{"cronjob"}, []string{"cronjob", "migrate", "mysql", "temporal"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
-		{"vanilla frontend", []string{"frontend"}, []string{"frontend"}},
+		{"vanilla frontend", []string{"frontend-vanilla"}, []string{"frontend-vanilla"}},
 		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest", "temporal"}},
 		{"gRPC", []string{"grpc"}, []string{"grpc", "migrate", "mysql", "temporal"}},
 		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "migrate", "mysql", "temporal"}},
 		{"worker", []string{"worker"}, []string{"migrate", "mysql", "temporal", "worker"}},
-		{"both frontends", []string{"rest", "frontend-react", "frontend-vue"}, []string{"frontend-react", "frontend-vue", "migrate", "mysql", "rest", "temporal"}},
+		{"REST and Vue", []string{"rest", "frontend-vue"}, []string{"frontend-vue", "migrate", "mysql", "rest", "temporal"}},
+		{"REST and vanilla", []string{"rest", "frontend-vanilla"}, []string{"frontend-vanilla", "migrate", "mysql", "rest", "temporal"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := readComposeModel(t, tc.modes)
@@ -71,7 +72,7 @@ func TestComposeTemporalByExample(t *testing.T) {
 		want    []string // modes that depend on temporal
 	}{
 		{exampleOrder, []string{"rest"}, []string{"rest"}},
-		{exampleOrder, []string{"grpc", "frontend"}, []string{"grpc"}},
+		{exampleOrder, []string{"grpc", "frontend-vanilla"}, []string{"grpc"}},
 		{exampleOrder, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "cronjob", "grpc", "rest", "worker"}},
 		{exampleNone, []string{"cronjob"}, nil},
 		{exampleNone, []string{"worker", "cronjob"}, []string{"cronjob", "worker"}},

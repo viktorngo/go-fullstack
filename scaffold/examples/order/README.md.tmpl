@@ -24,7 +24,7 @@ Once the service is ready, open the URL for an installed component.
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `ORDER_HTTP_PORT` |
 | `frontend-react` | [React Order app](http://127.0.0.1:3000) | `ORDER_FRONTEND_REACT_PORT` |
 | `frontend-vue` | [Vue Order app](http://127.0.0.1:3001) | `ORDER_FRONTEND_VUE_PORT` |
-| `frontend` | [TypeScript Order app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
+| `frontend-vanilla` | [TypeScript Order app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
 
 Try placing an order in the app and watching its status change. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
@@ -84,7 +84,7 @@ modified and check for conflicts without writing to the project.
 | `consumer` | Order outbox relay and Kafka order events | MySQL, Kafka and topics `order.events` and `order.events.dlq` |
 | `worker` | Temporal `OrderFulfillment` workflow and its activities | MySQL, Temporal |
 | `cronjob` | Expires stale `PENDING` orders once and exits | MySQL; schedule externally when needed |
-| `frontend` | Vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
+| `frontend-vanilla` | Vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
 | `frontend-react` | React Order SPA at http://127.0.0.1:3000 | Order REST backend |
 | `frontend-vue` | Vue Order SPA at http://127.0.0.1:3000 | Order REST backend |
 
@@ -195,7 +195,7 @@ Other skills are `/project-change`, `/frontend-change`, `/project-debug`,
 Claude builds new UI in `frontend-react` and `frontend-vue` with shadcn. To use
 another library, name it in your request, or under "Project rules" in
 `CLAUDE.md` for every request. An app that already has a component library keeps
-it, and the plain TypeScript `frontend` cannot use shadcn.
+it, and the plain TypeScript `frontend-vanilla` cannot use shadcn.
 
 Keep Bash, jq, Go/gofmt and gopls on PATH. The `gopls-lsp` plugin gives Claude
 Code semantic navigation of Go code.
@@ -280,7 +280,7 @@ make frontend-react
 go run ./cmd/server frontend-react
 ```
 
-Use `frontend` or `frontend-vue` in both commands for the other variants.
+Use `frontend-vanilla` or `frontend-vue` in both commands for the other variants.
 Go serves `web/<mode>/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
 alongside the frontend or set `FRONTEND_ORDER_API` to the URL of a running REST

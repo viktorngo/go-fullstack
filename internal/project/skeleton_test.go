@@ -78,18 +78,14 @@ func TestSkeletonBuilds(t *testing.T) {
 	}
 }
 
-var frontendNames = []string{"frontend", "frontend-react", "frontend-vue"}
+var frontendNames = []string{"frontend-react", "frontend-vue", "frontend-vanilla"}
 
-// newFrontendSkeleton generates a none project with the given SPAs (all by
-// default). It is kept apart from skeletonComponents so the Go build tests do
+// newFrontendSkeleton generates a none project with the given SPA. It is kept apart from skeletonComponents so the Go build tests do
 // not carry the web/ tree.
-func newFrontendSkeleton(t *testing.T, names ...string) string {
+func newFrontendSkeleton(t *testing.T, name string) string {
 	t.Helper()
-	if len(names) == 0 {
-		names = frontendNames
-	}
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(testPins, dir, "example.com/skeleton", append([]string{"rest"}, names...), "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", []string{"rest", name}, "none"); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -146,7 +142,11 @@ func exampleMentions(t *testing.T, dir string) []string {
 // (names, contents and lock files), for the backend components and for every
 // SPA.
 func TestSkeletonHasNoExample(t *testing.T) {
-	for name, dir := range map[string]string{"backend": newSkeleton(t), "frontend": newFrontendSkeleton(t)} {
+	dirs := map[string]string{"backend": newSkeleton(t)}
+	for _, name := range frontendNames {
+		dirs[name] = newFrontendSkeleton(t, name)
+	}
+	for name, dir := range dirs {
 		if found := exampleMentions(t, dir); len(found) > 0 {
 			t.Errorf("%s skeleton still mentions the example:\n%s", name, strings.Join(found, "\n"))
 		}
@@ -390,7 +390,7 @@ func TestSkeletonComposeAndCI(t *testing.T) {
 // every project with an SPA, also without the REST API and before the first
 // "make client-ts".
 func TestFrontendImageCopiesTypeScriptSDK(t *testing.T) {
-	for _, names := range [][]string{{"rest", "frontend-react"}, {"frontend"}, {"consumer", "frontend-vue"}} {
+	for _, names := range [][]string{{"rest", "frontend-react"}, {"frontend-vanilla"}, {"consumer", "frontend-vue"}} {
 		t.Run(strings.Join(names, ","), func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "skeleton")
 			if err := newProject(testPins, dir, "example.com/skeleton", names, exampleNone); err != nil {
@@ -421,7 +421,7 @@ func TestSkeletonShippedConfigTest(t *testing.T) {
 		names   []string
 	}{
 		{exampleNone, skeletonComponents},
-		{exampleNone, []string{"frontend"}},
+		{exampleNone, []string{"frontend-vanilla"}},
 		{exampleOrder, []string{"rest", "worker"}},
 	} {
 		t.Run(tc.example+" "+strings.Join(tc.names, ","), func(t *testing.T) {
@@ -627,10 +627,14 @@ func TestFrontendSkeletonLint(t *testing.T) {
 	if testing.Short() {
 		t.Skip("npm needs the network")
 	}
-	dir := newFrontendSkeleton(t)
-	runIn(t, dir, "npm", "--prefix", "web/.lint", "ci", "--no-audit", "--no-fund")
-	runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
-	runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
+	for _, name := range frontendNames {
+		t.Run(name, func(t *testing.T) {
+			dir := newFrontendSkeleton(t, name)
+			runIn(t, dir, "npm", "--prefix", "web/.lint", "ci", "--no-audit", "--no-fund")
+			runIn(t, dir, "npm", "--prefix", "web/.lint", "run", "lint")
+			runIn(t, dir, "npm", "--prefix", "web/.lint", "test")
+		})
+	}
 }
 
 // archLint is the pinned go-arch-lint the generated Makefile and CI run.
@@ -734,7 +738,7 @@ func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 		{"none", exampleNone, full},
 		{"order", exampleOrder, full},
 		{"none-cronjob", exampleNone, []string{"cronjob"}},
-		{"none-frontend", exampleNone, []string{"frontend"}},
+		{"none-frontend", exampleNone, []string{"frontend-vanilla"}},
 		{"order-rest", exampleOrder, []string{"rest"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

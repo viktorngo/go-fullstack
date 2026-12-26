@@ -53,7 +53,7 @@ docker compose ps
 | `grpc` | `127.0.0.1:9000` | `{{ENV_PREFIX}}_GRPC_PORT` |
 | `frontend-react` | [React app](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_REACT_PORT` |
 | `frontend-vue` | [Vue app](http://127.0.0.1:3001) | `{{ENV_PREFIX}}_FRONTEND_VUE_PORT` |
-| `frontend` | [TypeScript app](http://127.0.0.1:3002) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
+| `frontend-vanilla` | [TypeScript app](http://127.0.0.1:3002) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
@@ -325,7 +325,7 @@ Other skills are `/project-change`, `/frontend-change`, `/project-debug`,
 Claude builds new UI in `frontend-react` and `frontend-vue` with shadcn. To use
 another library, name it in your request, or under "Project rules" in
 `CLAUDE.md` for every request. An app that already has a component library keeps
-it, and the plain TypeScript `frontend` cannot use shadcn.
+it, and the plain TypeScript `frontend-vanilla` cannot use shadcn.
 
 Keep Bash, jq, Go/gofmt and gopls on PATH. The `gopls-lsp` plugin gives Claude
 Code semantic navigation of Go code.

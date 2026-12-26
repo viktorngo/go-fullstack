@@ -196,7 +196,7 @@ jobs:
       - name: Materialize the example project
         # Commit the generated tree so the drift checks below can diff it.
         run: |
-          go run ./scripts example_order materialize "$RUNNER_TEMP/example-order"
+          go run ./scripts example_order materialize "$RUNNER_TEMP/example-order" react
           cd "$RUNNER_TEMP/example-order"
           git init -q
           git add -A
@@ -266,21 +266,19 @@ jobs:
 
       - name: Lint frontend API usage
         working-directory: ${{ runner.temp }}/example-order
-        # The project has frontend, frontend-react and frontend-vue; the lint
-        # covers web/, so all three Order SPAs are checked.
+        # A project has one frontend, here frontend-react; the lint covers
+        # web/.
         run: |
           npm --prefix web/.lint ci
           npm --prefix web/.lint run lint
           npm --prefix web/.lint test
 
-      - name: Test and build the frontends
+      - name: Test and build the frontend
         working-directory: ${{ runner.temp }}/example-order
         run: |
-          for app in frontend frontend-react frontend-vue; do
-            npm --prefix "web/$app" ci --no-audit --no-fund || exit 1
-            npm --prefix "web/$app" test || exit 1
-            npm --prefix "web/$app" run build || exit 1
-          done
+          npm --prefix web/frontend-react ci --no-audit --no-fund
+          npm --prefix web/frontend-react test
+          npm --prefix web/frontend-react run build
 
       - name: Check generated TypeScript SDK
         working-directory: ${{ runner.temp }}/example-order

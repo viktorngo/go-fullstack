@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -61,7 +62,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
+	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	added, err := addComponents(testPins, root, []string{"frontend", "cronjob"})
+	added, err := addComponents(testPins, root, []string{"frontend-vanilla", "cronjob"})
 	if err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
 		t.Fatalf("add = %v, %v", added, err)
 	}
@@ -105,7 +106,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatalf("patched go.mod is invalid: %v", err)
 	}
 	current, _, err := readManifest(root)
-	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", "frontend"}) {
+	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", "frontend-vanilla"}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
 	if added, err := addComponents(testPins, root, []string{"cronjob"}); err != nil || len(added) != 0 {
@@ -263,7 +264,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
+	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +312,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		nextManifest, err := marshalManifest([]string{"frontend", "cronjob"}, exampleOrder)
+		nextManifest, err := marshalManifest([]string{"frontend-vanilla", "cronjob"}, exampleOrder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +349,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	before, err := marshalManifest([]string{"frontend"}, exampleOrder)
+	before, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,8 +401,8 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 	if !errors.Is(err, errChosen) {
 		t.Fatalf("add menu after interruption: %v", err)
 	}
-	if !slices.Contains(offered, "cronjob") || slices.Contains(offered, "frontend") {
-		t.Fatalf("add menu after interruption offered %v; want the interrupted cronjob and not the installed frontend", offered)
+	if !slices.Contains(offered, "cronjob") || slices.ContainsFunc(offered, isFrontendComponent) {
+		t.Fatalf("add menu after interruption offered %v; want the interrupted cronjob and no frontend", offered)
 	}
 	for name, want := range map[string][]byte{manifestName: before, "go.mod": []byte(originalMod), "README.md": []byte("local documentation")} {
 		if got, err := root.ReadFile(name); err != nil || !bytes.Equal(got, want) {
@@ -460,75 +461,6 @@ func TestAddRecoveryPreservesLocalEdits(t *testing.T) {
 	}
 }
 
-// frontend-contract.yml and the generated TypeScript SDK belong to the order example.
-func TestAddReactAndVueToExistingFrontend(t *testing.T) {
-	root, err := os.OpenRoot(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	state, err := marshalManifest([]string{"frontend"}, exampleOrder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range []string{"cmd/server", "clients/typescript/generated"} {
-		if err := root.MkdirAll(dir, 0755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	customCompose := "# Compose configuration for this project\n" + composeEntry
-	const workflowPath = ".github/workflows/frontend-contract.yml"
-	const customWorkflow = "name: Team frontend contract\n"
-	for name, contents := range map[string]string{
-		manifestName:                            string(state),
-		composeFile:                             customCompose,
-		"go.mod":                                "module example.com/team/service\n\ngo 1.27.4\n",
-		"cmd/server/frontend_mode.go":           "existing frontend mode",
-		"clients/typescript/generated/index.ts": "existing TypeScript SDK",
-	} {
-		if err := root.WriteFile(name, []byte(contents), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"frontend-react", "frontend-vue"} {
-		added, err := addComponents(testPins, root, []string{name})
-		if err != nil || !reflect.DeepEqual(added, []string{name}) {
-			t.Fatalf("add %s = %v, %v", name, added, err)
-		}
-		mode, err := root.ReadFile("cmd/server/" + strings.ReplaceAll(name, "-", "_") + "_mode.go")
-		if err != nil || !strings.Contains(string(mode), `spa.Mode("web/`+name+`/dist"`) {
-			t.Fatalf("mode file = %s, %v", mode, err)
-		}
-		if _, err := root.Stat("web/" + name + "/package-lock.json"); err != nil {
-			t.Fatal(err)
-		}
-		if name == "frontend-react" {
-			workflow, err := root.ReadFile(workflowPath)
-			if err != nil || !strings.Contains(string(workflow), "make client-ts") {
-				t.Fatalf("workflow = %q, %v", workflow, err)
-			}
-			if err := root.WriteFile(workflowPath, []byte(customWorkflow), 0644); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for name, want := range map[string]string{
-		composeFile:                             customCompose,
-		"cmd/server/frontend_mode.go":           "existing frontend mode",
-		"clients/typescript/generated/index.ts": "existing TypeScript SDK",
-		workflowPath:                            customWorkflow,
-	} {
-		file, err := root.ReadFile(name)
-		if err != nil || string(file) != want {
-			t.Fatalf("%s = %q, %v", name, file, err)
-		}
-	}
-	generated, err := root.ReadFile(generatedComposeFile)
-	if err != nil || !strings.Contains(string(generated), "target: frontend-react") || !strings.Contains(string(generated), "target: frontend-vue") {
-		t.Fatalf("generated Compose = %q, %v", generated, err)
-	}
-}
-
 func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 	cases := []struct {
 		names []string
@@ -541,6 +473,8 @@ func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 		{[]string{"grpc"}, []string{"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "cmd/server/components/grpc", "cmd/server/grpc_trace_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go"}},
 		{[]string{"rest", "consumer", "worker"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go", "internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go", "internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka", "cmd/server/components/consumer", "configs/worker.yaml", "internal/service/order_workflow.go", "internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal", "cmd/server/components/worker", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "oauth2-disabled.go", "internal/data/temporal.go"}},
 		{[]string{"frontend-react"}, []string{"web/frontend-react/package.json", "web/frontend-react/package-lock.json", "web/frontend-react/index.html", "web/frontend-react/tsconfig.json", "web/frontend-react/src", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml"}},
+		{[]string{"frontend-vue"}, []string{"web/frontend-vue/package.json", "web/frontend-vue/package-lock.json", "web/frontend-vue/index.html", "web/frontend-vue/tsconfig.json", "web/frontend-vue/src", "web/frontend-vue/vite.config.ts", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml"}},
+		{[]string{"frontend-vanilla"}, []string{"web/frontend-vanilla/package.json", "web/frontend-vanilla/package-lock.json", "web/frontend-vanilla/index.html", "web/frontend-vanilla/tsconfig.json", "web/frontend-vanilla/src", "cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "web/order.css", "web/orders.ts", "web/order-view.ts", "web/list-page.ts", "web/tsconfig.json", "clients/typescript/config.ts", "clients/typescript/generated", "web/.lint/package.json", "web/.lint/package-lock.json", "web/.lint/eslint.config.mjs", "web/.lint/eslint.test.mjs", "web/.lint/pagination.test.mjs", "web/.lint/order-view.test.mjs", ".github/workflows/frontend-contract.yml"}},
 		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "openapi-ts.config.mjs", "clients/typescript/config.ts", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/data/data.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_schema_test.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
 	}
 	for _, tc := range cases {
@@ -572,7 +506,7 @@ func TestSourcePathsCronjobByExample(t *testing.T) {
 }
 
 func TestSourcePathsNoneOmitsOrder(t *testing.T) {
-	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend"}, {"frontend-react"}, {"frontend-vue"}} {
+	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend-vanilla"}, {"frontend-react"}, {"frontend-vue"}} {
 		for _, name := range sourcePaths(names, "none") {
 			for _, prefix := range []string{"api/order", "internal/biz/order", "internal/data/ent"} {
 				// The empty ent configuration is part of the skeleton.
@@ -595,7 +529,7 @@ func TestSourcePathsNoneShipsMigrations(t *testing.T) {
 		want  bool
 	}{
 		{[]string{"rest"}, true}, {[]string{"grpc"}, true}, {[]string{"consumer"}, true}, {[]string{"worker"}, true},
-		{[]string{"cronjob"}, false}, {[]string{"frontend"}, false},
+		{[]string{"cronjob"}, false}, {[]string{"frontend-vanilla"}, false},
 	} {
 		paths := sourcePaths(tc.names, exampleNone)
 		for _, name := range []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations/.gitkeep", "internal/data/migrations_test.go"} {
@@ -617,12 +551,12 @@ func TestAddMigrationsToNoneProject(t *testing.T) {
 		wantJob    bool
 		wantFiles  bool
 	}{
-		{"first database mode", []string{"frontend"}, map[string]string{"Dockerfile": stage}, true, true},
+		{"first database mode", []string{"frontend-vanilla"}, map[string]string{"Dockerfile": stage}, true, true},
 		{"second database mode", []string{"rest"}, map[string]string{
 			"Dockerfile": stage, "atlas.hcl": "", "cmd/server/migrate.go": "package main\n", "deploy/migrations/.gitkeep": "",
 		}, true, false},
 		// Projects created before the skeleton shipped migrations.
-		{"no migration stage", []string{"frontend"}, map[string]string{"Dockerfile": "FROM scratch\n"}, false, false},
+		{"no migration stage", []string{"frontend-vanilla"}, map[string]string{"Dockerfile": "FROM scratch\n"}, false, false},
 		{"stage without the command", []string{"rest"}, map[string]string{"Dockerfile": stage, "atlas.hcl": ""}, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -743,12 +677,12 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{"frontend"}); err != nil {
+	if _, err := addComponents(testPins, root, []string{"frontend-vanilla"}); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
 		if err == nil && isExamplePath(name) && !underHarnessExamples(name) {
-			t.Errorf("none project contains %s after add frontend", name)
+			t.Errorf("none project contains %s after add frontend-vanilla", name)
 		}
 		return err
 	})
@@ -946,5 +880,78 @@ func TestAddOnOrderProjectMatchesNew(t *testing.T) {
 	}
 	if !bytes.Contains(got["internal/server/oauth2_grpc_test.go"], []byte("WatchOrder")) {
 		t.Error("add did not install the Order gRPC OAuth2 test when grpc joined oauth2")
+	}
+}
+
+func TestOneFrontendPerProject(t *testing.T) {
+	const installed = "frontend-react is already installed and a project has one frontend; frontend-vue cannot be added"
+	parse := func(names string) []string {
+		t.Helper()
+		parsed, err := ParseNames([]string{names})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	dir := filepath.Join(t.TempDir(), "two")
+	err := newProject(testPins, dir, "example.com/two", parse("rest,frontend-react,frontend-vue"), exampleNone)
+	if want := "a project has one frontend; choose one of frontend-react, frontend-vue"; err == nil || err.Error() != want {
+		t.Fatalf("new with two frontends: %v; want %q", err, want)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new with two frontends created %s: %v", dir, err)
+	}
+
+	dir = filepath.Join(t.TempDir(), "one")
+	if err := newProject(testPins, dir, "example.com/one", parse("frontend-react,frontend-react"), exampleNone); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	state, _, err := readManifest(root)
+	if err != nil || !slices.Equal(state.Components, []string{"frontend-react"}) {
+		t.Fatalf("manifest = %v, %v; want one frontend-react", state.Components, err)
+	}
+
+	t.Chdir(dir)
+	// readTree leaves the manifest out, so compare it separately.
+	before, beforeManifest := readTree(t, dir), readFile(t, dir, manifestName)
+	for _, tc := range []struct {
+		name, add, want string
+	}{
+		{"other frontend", "frontend-vue", installed},
+		{"installed frontend", "frontend-react", ""},
+	} {
+		err := Add(testPins, io.Discard, []string{tc.add}, nil)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != tc.want) {
+			t.Errorf("%s: add %s: %v; want %q", tc.name, tc.add, err, tc.want)
+		}
+		if !reflect.DeepEqual(readTree(t, dir), before) || readFile(t, dir, manifestName) != beforeManifest {
+			t.Errorf("%s: add %s changed the project", tc.name, tc.add)
+		}
+	}
+	if _, err := addComponents(testPins, root, []string{"frontend-vue"}); err == nil || err.Error() != installed {
+		t.Errorf("addComponents: %v; want %q", err, installed)
+	}
+
+	_, err = ParseNames([]string{"frontend"})
+	if want := `unknown component "frontend"; choose frontend-react, frontend-vue or frontend-vanilla`; err == nil || err.Error() != want {
+		t.Errorf("ParseNames(frontend): %v; want %q", err, want)
+	}
+
+	manifest := []byte(`{"version":3,"components":["frontend-react","frontend-vue"],"example":"none"}` + "\n")
+	if err := os.WriteFile(manifestName, manifest, 0644); err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]func() error{
+		"list": func() error { return List(io.Discard) },
+		"add":  func() error { return Add(testPins, io.Discard, []string{"cronjob"}, nil) },
+	} {
+		if err := run(); err == nil || !strings.Contains(err.Error(), "frontend-react, frontend-vue") {
+			t.Errorf("%s with two frontends in the manifest: %v", name, err)
+		}
 	}
 }
