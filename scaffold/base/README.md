@@ -51,12 +51,13 @@ docker compose ps
 | --- | --- | --- |
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `{{ENV_PREFIX}}_HTTP_PORT` |
 | `grpc` | `127.0.0.1:9000` | `{{ENV_PREFIX}}_GRPC_PORT` |
-| `frontend-react` | [React app](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_REACT_PORT` |
-| `frontend-vue` | [Vue app](http://127.0.0.1:3001) | `{{ENV_PREFIX}}_FRONTEND_VUE_PORT` |
-| `frontend-vanilla` | [TypeScript app](http://127.0.0.1:3002) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
+| `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Frontend](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
+A project has one frontend. Whichever it is, the process is called `frontend`:
+the server mode (`go run ./cmd/server frontend`), the Compose service and the
+port and API variables.
 
 For `cronjob`, see its output with `docker compose logs cronjob`. Run
 `docker compose down` to stop the stack.

@@ -209,18 +209,6 @@ var skeletonDrift = map[string]driftRule{
 		// The example's tokens carry the subject its oauth2.go requires.
 		realOnly: []hunk{{first: `Subject:   "customer-a",`}},
 	},
-	"internal/server/spa.go": {
-		replace: [][2]string{{"FRONTEND_API", "FRONTEND_ORDER_API"}},
-	},
-	"internal/server/spa_test.go": {
-		replace: [][2]string{
-			{"Intro SPA", "Order SPA"},
-			{"/v1/items/create", "/v1/orders/create"},
-			{`{"title":"Item"}`, `{"lines":[{"sku":"SHIRT","quantity":1}]}`},
-			{"FRONTEND_API", "FRONTEND_ORDER_API"},
-			{"/pages/today", "/orders/0193a1b2"},
-		},
-	},
 	"configs/consumer.yaml": {
 		replace: [][2]string{
 			{"${KAFKA_GROUP:{{SERVICE_NAME}}-consumer}", "${KAFKA_GROUP:order-consumer}"},

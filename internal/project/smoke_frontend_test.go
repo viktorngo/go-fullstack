@@ -34,7 +34,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	compose := smokeComposeProject(t, project, composeFile,
 		"ORDER_HTTP_PORT=0",
 		"ORDER_TEMPORAL_UI_PORT=0",
-		"ORDER_FRONTEND_"+strings.ToUpper(framework)+"_PORT=0",
+		"ORDER_FRONTEND_PORT=0",
 	)
 	var config struct {
 		Services map[string]struct {
@@ -47,14 +47,14 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	configJSON := runSmokeCompose(t, ctx, compose, "config", "--format", "json")
 	smokeOK(t, json.Unmarshal([]byte(configJSON), &config), "read generated Compose model")
 	// The order example's REST mode signals the fulfillment workflow.
-	wantServices := []string{frontend, "migrate", "mysql", "rest", "temporal"}
+	wantServices := []string{"frontend", "migrate", "mysql", "rest", "temporal"}
 	if got := slices.Sorted(maps.Keys(config.Services)); !slices.Equal(got, wantServices) {
 		t.Fatalf("configured services %v, want %v", got, wantServices)
 	}
-	selected := config.Services[frontend]
-	if selected.Build.Target != frontend || selected.Environment["FRONTEND_ORDER_API"] != "http://rest:8000" {
+	selected := config.Services["frontend"]
+	if selected.Build.Target != frontend || selected.Environment["FRONTEND_API"] != "http://rest:8000" {
 		t.Fatalf("frontend build target %q and REST URL %q, want %q and http://rest:8000",
-			selected.Build.Target, selected.Environment["FRONTEND_ORDER_API"], frontend)
+			selected.Build.Target, selected.Environment["FRONTEND_API"], frontend)
 	}
 
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
@@ -65,7 +65,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	if !slices.Equal(services, wantServices) {
 		t.Fatalf("started services %v, want %v", services, wantServices)
 	}
-	address := runSmokeCompose(t, ctx, compose, "port", frontend, "3000")
+	address := runSmokeCompose(t, ctx, compose, "port", "frontend", "3000")
 	// A deep link to an order page serves the SPA, which routes on the path.
 	_, page := getSmokeFrontend(t, ctx, address, "/orders/0193a1b2-0000-7000-8000-000000000000", "text/html")
 	bundle := smokeBundle.FindSubmatch(page)
@@ -121,14 +121,14 @@ func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
 	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
 	checkSmokeComponents(t, project, components)
 	addSmokeGreeter(t, ctx, project)
-	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_REACT_PORT=0")
+	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_PORT=0")
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 	defer cancel()
 	// The cronjob ends by itself, which "up --wait" reports as a failure.
-	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100", "rest", "grpc", "consumer", "worker", frontend)
+	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100", "rest", "grpc", "consumer", "worker", "frontend")
 	services := strings.Fields(runSmokeCompose(t, ctx, compose, "ps", "--all", "--services"))
 	slices.Sort(services)
-	if want := []string{"consumer", frontend, "grpc", "kafka", "kafka-topics", "migrate", "mysql", "rest", "temporal", "worker"}; !slices.Equal(services, want) {
+	if want := []string{"consumer", "frontend", "grpc", "kafka", "kafka-topics", "migrate", "mysql", "rest", "temporal", "worker"}; !slices.Equal(services, want) {
 		t.Fatalf("started services %v, want %v", services, want)
 	}
 	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "cronjob")
@@ -148,7 +148,7 @@ func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
 			t.Fatalf("kafka-topics did not create %s:\n%s", topic, topics)
 		}
 	}
-	address := runSmokeCompose(t, ctx, compose, "port", frontend, "3000")
+	address := runSmokeCompose(t, ctx, compose, "port", "frontend", "3000")
 	_, page := getSmokeFrontend(t, ctx, address, "/", "text/html")
 	bundle := smokeBundle.FindSubmatch(page)
 	if bundle == nil {

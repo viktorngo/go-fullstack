@@ -18,14 +18,14 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 	}{
 		// The order example's cronjob expires stale orders in the database.
 		{"cronjob", []string{"cronjob"}, []string{"cronjob", "migrate", "mysql", "temporal"}},
-		{"frontend only", []string{"frontend-vue"}, []string{"frontend-vue"}},
-		{"vanilla frontend", []string{"frontend-vanilla"}, []string{"frontend-vanilla"}},
-		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend-react", "migrate", "mysql", "rest", "temporal"}},
+		{"frontend only", []string{"frontend-vue"}, []string{"frontend"}},
+		{"vanilla frontend", []string{"frontend-vanilla"}, []string{"frontend"}},
+		{"REST and React", []string{"rest", "frontend-react"}, []string{"frontend", "migrate", "mysql", "rest", "temporal"}},
 		{"gRPC", []string{"grpc"}, []string{"grpc", "migrate", "mysql", "temporal"}},
 		{"consumer", []string{"consumer"}, []string{"consumer", "kafka", "kafka-topics", "migrate", "mysql", "temporal"}},
 		{"worker", []string{"worker"}, []string{"migrate", "mysql", "temporal", "worker"}},
-		{"REST and Vue", []string{"rest", "frontend-vue"}, []string{"frontend-vue", "migrate", "mysql", "rest", "temporal"}},
-		{"REST and vanilla", []string{"rest", "frontend-vanilla"}, []string{"frontend-vanilla", "migrate", "mysql", "rest", "temporal"}},
+		{"REST and Vue", []string{"rest", "frontend-vue"}, []string{"frontend", "migrate", "mysql", "rest", "temporal"}},
+		{"REST and vanilla", []string{"rest", "frontend-vanilla"}, []string{"frontend", "migrate", "mysql", "rest", "temporal"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := readComposeModel(t, tc.modes)
@@ -34,7 +34,7 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 			}
 			for _, mode := range tc.modes {
 				if isFrontendComponent(mode) {
-					testFrontendCompose(t, model.Services[mode], mode, slices.Contains(tc.modes, "rest"))
+					testFrontendCompose(t, model.Services[processName(mode)], mode, slices.Contains(tc.modes, "rest"))
 				}
 			}
 		})
@@ -162,10 +162,10 @@ func testFrontendCompose(t *testing.T, service map[string]any, mode string, with
 	env, _ := service["environment"].(map[string]any)
 	deps, _ := service["depends_on"].(map[string]any)
 	if withREST {
-		if env["FRONTEND_ORDER_API"] != "http://rest:8000" || deps["rest"] == nil {
+		if env["FRONTEND_API"] != "http://rest:8000" || deps["rest"] == nil {
 			t.Fatalf("frontend environment = %v, dependencies = %v", env, deps)
 		}
-	} else if env["FRONTEND_ORDER_API"] != "${FRONTEND_ORDER_API:-http://host.docker.internal:8000}" || len(deps) != 0 {
+	} else if env["FRONTEND_API"] != "${FRONTEND_API:-http://host.docker.internal:8000}" || len(deps) != 0 {
 		t.Fatalf("standalone frontend environment = %v, dependencies = %v", env, deps)
 	}
 }
@@ -179,7 +179,7 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	compose := string(data)
-	for _, want := range []string{"${ORDER_HTTP_PORT:-8000}", "${ORDER_GRPC_PORT:-9000}", "${ORDER_FRONTEND_REACT_PORT:-3000}", "${ORDER_SWAGGER_ENABLED:-}", "FRONTEND_ORDER_API"} {
+	for _, want := range []string{"${ORDER_HTTP_PORT:-8000}", "${ORDER_GRPC_PORT:-9000}", "${ORDER_FRONTEND_PORT:-3000}", "${ORDER_SWAGGER_ENABLED:-}", "FRONTEND_API"} {
 		if !strings.Contains(compose, want) {
 			t.Errorf("compose lacks %s:\n%s", want, compose)
 		}

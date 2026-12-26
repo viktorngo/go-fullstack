@@ -22,13 +22,11 @@ Once the service is ready, open the URL for an installed component.
 | Component | URL | Port override |
 | --- | --- | --- |
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `ORDER_HTTP_PORT` |
-| `frontend-react` | [React Order app](http://127.0.0.1:3000) | `ORDER_FRONTEND_REACT_PORT` |
-| `frontend-vue` | [Vue Order app](http://127.0.0.1:3001) | `ORDER_FRONTEND_VUE_PORT` |
-| `frontend-vanilla` | [TypeScript Order app](http://127.0.0.1:3002) | `ORDER_FRONTEND_PORT` |
+| `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Order app](http://127.0.0.1:3000) | `ORDER_FRONTEND_PORT` |
 
 Try placing an order in the app and watching its status change. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
-For a frontend-only project, set `FRONTEND_ORDER_API` to a reachable REST API
+For a frontend-only project, set `FRONTEND_API` to a reachable REST API
 before starting Compose, or run the REST API on the host at port `8000`.
 
 With `rest` installed, use **Try it out** and **Execute** in Swagger UI to
@@ -84,9 +82,7 @@ modified and check for conflicts without writing to the project.
 | `consumer` | Order outbox relay and Kafka order events | MySQL, Kafka and topics `order.events` and `order.events.dlq` |
 | `worker` | Temporal `OrderFulfillment` workflow and its activities | MySQL, Temporal |
 | `cronjob` | Expires stale `PENDING` orders once and exits | MySQL; schedule externally when needed |
-| `frontend-vanilla` | Vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
-| `frontend-react` | React Order SPA at http://127.0.0.1:3000 | Order REST backend |
-| `frontend-vue` | Vue Order SPA at http://127.0.0.1:3000 | Order REST backend |
+| `frontend` | React, Vue or vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
 
 ## OAuth2 for REST and gRPC
 
@@ -273,17 +269,18 @@ Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services lis
 
 ## Build and serve the Order SPA
 
-Pick an installed frontend mode. With Node.js 22.18 or later, build it first:
+A project has one frontend, served by the `frontend` mode. With Node.js 22.18 or
+later, build it first:
 
 ```sh
 make frontend-react
-go run ./cmd/server frontend-react
+go run ./cmd/server frontend
 ```
 
-Use `frontend-vanilla` or `frontend-vue` in both commands for the other variants.
-Go serves `web/<mode>/dist/`. The browser renders the app and calls the Order
+Use `make frontend-vanilla` or `make frontend-vue` for the other variants.
+Go serves `web/<component>/dist/`. The browser renders the app and calls the Order
 REST backend through the generated TypeScript SDK. Start `go run ./cmd/server rest`
-alongside the frontend or set `FRONTEND_ORDER_API` to the URL of a running REST
+alongside the frontend or set `FRONTEND_API` to the URL of a running REST
 backend. The default backend is `http://127.0.0.1:8000`.
 
 Run `make test-frontend` to run the Vitest tests of each installed SPA. They
@@ -294,7 +291,7 @@ the generated SDK. The Frontend contract workflow runs lint on pushes and pull
 requests. With `rest` installed, it runs `make client-ts` and fails if the OpenAPI
 or SDK differs from the committed version. SPA builds use the committed SDK.
 
-For deployment, keep the build at `web/<mode>/dist/` relative to the Go
+For deployment, keep the build at `web/<component>/dist/` relative to the Go
 process's working directory or set `FRONTEND_DIST` to its path.
 `FRONTEND_ADDR` changes the listener. Set
 `FRONTEND_ADDR=0.0.0.0:3000` to listen on a Docker container's published port.
@@ -307,10 +304,10 @@ the static bundle already in place.
 docker build --target frontend-react -t order-react .
 docker run --rm -p 3000:3000 \
   --add-host host.docker.internal:host-gateway \
-  -e FRONTEND_ORDER_API=http://host.docker.internal:8000 order-react
+  -e FRONTEND_API=http://host.docker.internal:8000 order-react
 ```
 
-Use the REST service URL as `FRONTEND_ORDER_API` when it runs on the same
+Use the REST service URL as `FRONTEND_API` when it runs on the same
 Docker network. A Docker build without a target uses the project's default mode.
 
 With the `grpc` component, run `make api` to regenerate the Go gRPC client and use `v1.NewOrderServiceClient(conn)`. With the `rest` component, run `make client-ts` with Node.js 22.18 or later to generate the TypeScript REST SDK in `clients/typescript/generated/`. Pass the REST server's `baseUrl` to an SDK function such as `orderServiceListOrders`.

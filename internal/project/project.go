@@ -176,7 +176,7 @@ func newProject(pins Pins, directory, module string, names []string, example str
 		return err
 	}
 	files["go.mod"], files["go.sum"] = goMod, sums
-	files["cmd/server/defaults.go"] = fmt.Appendf(nil, "package main\n\nconst (\n\tdefaultMode   = %q\n\tdefaultConfig = \"./configs\"\n)\n", names[defaultMode])
+	files["cmd/server/defaults.go"] = fmt.Appendf(nil, "package main\n\nconst (\n\tdefaultMode   = %q\n\tdefaultConfig = \"./configs\"\n)\n", processName(names[defaultMode]))
 
 	dir, err := os.MkdirTemp(filepath.Dir(directory), ".boilerplate-")
 	if err != nil {

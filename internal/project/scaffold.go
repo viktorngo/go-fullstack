@@ -153,6 +153,15 @@ func frontendOf(names []string) string {
 	return ""
 }
 
+// processName is what a runtime component is called outside web/: its server
+// mode and Compose service. Every SPA runs as "frontend".
+func processName(component string) string {
+	if isFrontendComponent(component) {
+		return "frontend"
+	}
+	return component
+}
+
 // checkFrontendConflict fails when requested has a frontend other than the
 // installed one.
 func checkFrontendConflict(installed, requested []string) error {
@@ -460,9 +469,8 @@ import "%s/cmd/server/components/spa"
 func init() {
 	modes[%q] = spa.Mode(%q, newApp)
 }
-`, module, name, "web/"+name+"/dist")
-			target := "cmd/server/" + strings.ReplaceAll(name, "-", "_") + "_mode.go"
-			result[target] = []byte(file)
+`, module, processName(name), "web/"+name+"/dist")
+			result["cmd/server/"+processName(name)+"_mode.go"] = []byte(file)
 			continue
 		}
 		file := fmt.Sprintf(`package main

@@ -971,3 +971,70 @@ func TestOneFrontendPerProject(t *testing.T) {
 		}
 	}
 }
+
+// TestFrontendProcessName checks that every SPA runs as the process
+// "frontend": its mode, mode file, Compose service, port and API variables.
+func TestFrontendProcessName(t *testing.T) {
+	for _, example := range []string{exampleNone, exampleOrder} {
+		prefix := "SERVICE"
+		if example == exampleOrder {
+			prefix = "ORDER"
+		}
+		for _, framework := range frontendNames {
+			for _, names := range [][]string{{framework}, {"rest", framework}} {
+				t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
+					dir := filepath.Join(t.TempDir(), "service")
+					if err := newProject(testPins, dir, "example.com/acme/service", names, example); err != nil {
+						t.Fatal(err)
+					}
+					readFile(t, dir, "cmd/server/frontend_mode.go")
+					if old, err := filepath.Glob(filepath.Join(dir, "cmd", "server", "frontend_*_mode.go")); err != nil || len(old) != 0 {
+						t.Errorf("framework mode files %v, %v; want none", old, err)
+					}
+					wantDefault := processName(names[0])
+					if defaults := readFile(t, dir, "cmd/server/defaults.go"); !strings.Contains(defaults, `defaultMode   = "`+wantDefault+`"`) {
+						t.Errorf("default mode is not %s:\n%s", wantDefault, defaults)
+					}
+
+					compose := readFile(t, dir, generatedComposeFile)
+					var model composeModel
+					if err := yaml.Unmarshal([]byte(compose), &model); err != nil {
+						t.Fatal(err)
+					}
+					service := model.Services["frontend"]
+					if service == nil {
+						t.Fatalf("no frontend service:\n%s", compose)
+					}
+					if want := []any{"127.0.0.1:${" + prefix + "_FRONTEND_PORT:-3000}:3000"}; !reflect.DeepEqual(service["ports"], want) {
+						t.Errorf("ports = %v, want %v", service["ports"], want)
+					}
+					if want := []any{"frontend"}; !reflect.DeepEqual(service["command"], want) {
+						t.Errorf("command = %v, want %v", service["command"], want)
+					}
+					env, _ := service["environment"].(map[string]any)
+					deps, _ := service["depends_on"].(map[string]any)
+					if len(names) > 1 {
+						if env["FRONTEND_API"] != "http://rest:8000" || deps["rest"] == nil {
+							t.Errorf("environment = %v, depends_on = %v", env, deps)
+						}
+					} else if env["FRONTEND_API"] != "${FRONTEND_API:-http://host.docker.internal:8000}" || service["extra_hosts"] == nil {
+						t.Errorf("standalone environment = %v, extra_hosts = %v", env, service["extra_hosts"])
+					}
+					for line := range strings.SplitSeq(compose, "\n") {
+						if strings.HasPrefix(strings.TrimSpace(line), "target:") {
+							continue
+						}
+						for _, banned := range append(slices.Clone(frontendNames), "FRONTEND_TODO_API", "FRONTEND_ORDER_API") {
+							if strings.Contains(line, banned) {
+								t.Errorf("compose line mentions %s: %s", banned, line)
+							}
+						}
+					}
+					if spa := readFile(t, dir, "internal/server/spa.go"); !strings.Contains(spa, `os.Getenv("FRONTEND_API")`) {
+						t.Error("spa.go does not read FRONTEND_API")
+					}
+				})
+			}
+		}
+	}
+}
