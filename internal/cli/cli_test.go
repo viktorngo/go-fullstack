@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,5 +76,69 @@ func TestAddMenuOffersOnlyMissingComponents(t *testing.T) {
 				t.Fatalf("add menu offered:\n%s", &menu)
 			}
 		})
+	}
+}
+
+func TestSelectComponents(t *testing.T) {
+	rest := project.Component{Name: "rest"}
+	grpc := project.Component{Name: "grpc"}
+	react := project.Component{Name: "frontend-react", Frontend: true}
+	vue := project.Component{Name: "frontend-vue", Frontend: true}
+	all := []project.Component{rest, grpc, react, vue}
+	for name, test := range map[string]struct {
+		items []project.Component
+		keys  string
+		want  []string
+		err   string
+	}{
+		"component and frontend":    {all, " \rj\r", []string{"rest", "frontend-react"}, ""},
+		"component without a UI":    {all, " \r\r", []string{"rest"}, ""},
+		"frontend only":             {all, "\rj\r", []string{"frontend-vue"}, ""},
+		"arrow keys":                {all, "\x1b[B \r\x1b[B\x1b[B\r", []string{"grpc", "frontend-vue"}, ""},
+		"frontend installed":        {[]project.Component{rest, grpc}, "\r \r", []string{"rest"}, ""},
+		"only frontend missing":     {[]project.Component{react, vue}, "\r", []string{"frontend-react"}, ""},
+		"cancel in the first step":  {all, " \x03", nil, "selection canceled"},
+		"cancel in the second step": {all, " \r\x03", nil, "selection canceled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			got, err := selectComponents(bufio.NewReader(strings.NewReader(test.keys)), &out, test.items)
+			if (err == nil) != (test.err == "") || (err != nil && err.Error() != test.err) {
+				t.Fatalf("error %v, want %q", err, test.err)
+			}
+			if !slices.Equal(got, test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestSelectComponentsText(t *testing.T) {
+	const (
+		first  = "Select components with ↑/↓, Space to toggle, Enter to confirm."
+		second = "Select a frontend with ↑/↓, Enter to confirm."
+	)
+	items := []project.Component{{Name: "rest"}, {Name: "frontend-react", Frontend: true}}
+	output := func(keys string) (string, string) {
+		t.Helper()
+		var out bytes.Buffer
+		if _, err := selectComponents(bufio.NewReader(strings.NewReader(keys)), &out, items); err != nil {
+			t.Fatal(err)
+		}
+		before, after, found := strings.Cut(out.String(), second)
+		if !strings.HasPrefix(before, first) || !found {
+			t.Fatalf("titles missing:\n%q", out.String())
+		}
+		return before, after
+	}
+	before, after := output(" \r\r")
+	if strings.Contains(before, "frontend-") {
+		t.Errorf("first step offers a frontend:\n%q", before)
+	}
+	if !strings.Contains(after, "> none\r\n") {
+		t.Errorf("no none line:\n%q", after)
+	}
+	if before, after = output("\r\r"); strings.Contains(before+after, "none") {
+		t.Errorf("none offered with nothing selected:\n%q", after)
 	}
 }

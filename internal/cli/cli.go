@@ -10,12 +10,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
 
 	"github.com/viktorngo/go-fullstack/internal/project"
 )
+
+// noFrontend is the menu entry that adds no frontend.
+const noFrontend = "none"
 
 const usage = `go-fullstack project generator
 
@@ -181,7 +185,50 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []project.Co
 		return nil, err
 	}
 	defer term.Restore(fd, state)
-	fmt.Fprint(out, "Select components with ↑/↓, Space to toggle, Enter to confirm.\r\n")
+	return selectComponents(reader, out, items)
+}
+
+// selectComponents runs the menu on a raw terminal: the components first
+// (space to toggle), then at most one frontend. A step with nothing to offer is
+// skipped.
+func selectComponents(keys *bufio.Reader, out io.Writer, items []project.Component) ([]string, error) {
+	var others, frontends []project.Component
+	for _, item := range items {
+		if item.Frontend {
+			frontends = append(frontends, item)
+		} else {
+			others = append(others, item)
+		}
+	}
+	var names []string
+	var err error
+	if len(others) > 0 {
+		// With frontends still to come, this step may be left empty.
+		names, err = menu(keys, out, "Select components with ↑/↓, Space to toggle, Enter to confirm.", others, true, len(frontends) == 0)
+		if err != nil || len(frontends) == 0 {
+			return names, err
+		}
+		fmt.Fprint(out, "\r\n")
+	}
+	// "none" is offered only when the project gets something without it.
+	if len(names) > 0 {
+		frontends = slices.Insert(frontends, 0, project.Component{Name: noFrontend})
+	}
+	frontend, err := menu(keys, out, "Select a frontend with ↑/↓, Enter to confirm.", frontends, false, true)
+	if err != nil {
+		return nil, err
+	}
+	if frontend[0] != noFrontend {
+		names = append(names, frontend[0])
+	}
+	return names, nil
+}
+
+// menu draws items under title and reads keys until Enter. With multi it
+// returns the toggled names, and required ignores Enter while none is toggled;
+// without multi it returns the name under the cursor.
+func menu(keys *bufio.Reader, out io.Writer, title string, items []project.Component, multi, required bool) ([]string, error) {
+	fmt.Fprintf(out, "%s\r\n", title)
 	position := 0
 	selected := make([]bool, len(items))
 	for first := true; ; first = false {
@@ -196,10 +243,15 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []project.Co
 			if selected[i] {
 				mark = "x"
 			}
-			fmt.Fprintf(out, "\r\x1b[2K%s [%s] %-25s %s\r\n", cursor, mark, item.Name, item.Description)
+			// Both forms put the description in the same column.
+			line := fmt.Sprintf("%s %-29s %s", cursor, item.Name, item.Description)
+			if multi {
+				line = fmt.Sprintf("%s [%s] %-25s %s", cursor, mark, item.Name, item.Description)
+			}
+			fmt.Fprintf(out, "\r\x1b[2K%s\r\n", strings.TrimRight(line, " "))
 		}
 
-		key, err := reader.ReadByte()
+		key, err := keys.ReadByte()
 		if err != nil {
 			return nil, err
 		}
@@ -209,13 +261,16 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []project.Co
 		case ' ':
 			selected[position] = !selected[position]
 		case '\r', '\n':
+			if !multi {
+				return []string{items[position].Name}, nil
+			}
 			var names []string
 			for i, item := range items {
 				if selected[i] {
 					names = append(names, item.Name)
 				}
 			}
-			if len(names) > 0 {
+			if len(names) > 0 || !required {
 				return names, nil
 			}
 		case 'k', 'j':
@@ -226,14 +281,14 @@ func choose(in *os.File, out io.Writer, reader *bufio.Reader, items []project.Co
 				position++
 			}
 		case 27:
-			prefix, err := reader.ReadByte()
+			prefix, err := keys.ReadByte()
 			if err != nil {
 				return nil, err
 			}
 			if prefix != '[' && prefix != 'O' {
 				continue
 			}
-			direction, err := reader.ReadByte()
+			direction, err := keys.ReadByte()
 			if err != nil {
 				return nil, err
 			}

@@ -80,8 +80,8 @@ func TestSkeletonBuilds(t *testing.T) {
 
 var frontendNames = []string{"frontend-react", "frontend-vue", "frontend-vanilla"}
 
-// newFrontendSkeleton generates a none project with the given SPA. It is kept apart from skeletonComponents so the Go build tests do
-// not carry the web/ tree.
+// newFrontendSkeleton generates a none project with the given SPA. It is kept apart from
+// skeletonComponents so the Go build tests do not carry the web/ tree.
 func newFrontendSkeleton(t *testing.T, name string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "skeleton")

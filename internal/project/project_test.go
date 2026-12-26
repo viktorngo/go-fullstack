@@ -937,6 +937,22 @@ func TestOneFrontendPerProject(t *testing.T) {
 		t.Errorf("addComponents: %v; want %q", err, installed)
 	}
 
+	// Two frontends asked of a project that has none.
+	bare := filepath.Join(t.TempDir(), "bare")
+	if err := newProject(testPins, bare, "example.com/bare", []string{"rest"}, exampleNone); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(bare)
+	before, beforeManifest = readTree(t, bare), readFile(t, bare, manifestName)
+	err = Add(testPins, io.Discard, []string{"frontend-react,frontend-vue"}, nil)
+	if want := "a project has one frontend; choose one of frontend-react, frontend-vue"; err == nil || err.Error() != want {
+		t.Errorf("add two frontends: %v; want %q", err, want)
+	}
+	if !reflect.DeepEqual(readTree(t, bare), before) || readFile(t, bare, manifestName) != beforeManifest {
+		t.Error("add two frontends changed the project")
+	}
+	t.Chdir(dir)
+
 	_, err = ParseNames([]string{"frontend"})
 	if want := `unknown component "frontend"; choose frontend-react, frontend-vue or frontend-vanilla`; err == nil || err.Error() != want {
 		t.Errorf("ParseNames(frontend): %v; want %q", err, want)
