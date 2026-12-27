@@ -1,6 +1,7 @@
 package biz
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-kratos/kratos/v3/errors"
@@ -157,6 +158,33 @@ func TestInventoryAdjustCreatesThenUpdates(t *testing.T) {
 	}
 	if _, err := uc.Get(t.Context(), "ghost"); !errors.Is(err, ErrInventoryNotFound) {
 		t.Fatalf("Get(missing) = %v", err)
+	}
+}
+
+// TestInventoryAdjustChecksSKU: the database column holds 255 characters, and
+// a sku with spaces around it looks like another one but never matches it.
+func TestInventoryAdjustChecksSKU(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sku   string
+		valid bool
+	}{
+		"longest":        {strings.Repeat("Ạ", 255), true},
+		"too long":       {strings.Repeat("a", 256), false},
+		"inner space":    {"blue shirt", true},
+		"leading space":  {" shirt", false},
+		"trailing space": {"shirt ", false},
+		"only spaces":    {"  ", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newMemStore()
+			_, err := NewInventoryUsecase(store, store).Adjust(t.Context(), &InventoryItem{SKU: tc.sku, OnHand: 1, UnitPrice: 1})
+			if tc.valid && (err != nil || len(store.items) != 1) {
+				t.Fatalf("Adjust = %v, items %d; want the item stored", err, len(store.items))
+			}
+			if !tc.valid && (!errors.Is(err, ErrInventoryInvalidAdjustment) || len(store.items) != 0) {
+				t.Fatalf("Adjust = %v, items %d; want ErrInventoryInvalidAdjustment", err, len(store.items))
+			}
+		})
 	}
 }
 

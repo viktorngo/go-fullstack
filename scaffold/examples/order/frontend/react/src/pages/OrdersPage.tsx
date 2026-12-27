@@ -3,7 +3,7 @@ import {
   createOrder, listInventory, listOrders, type InventoryItem, type Order, type OrderStatus,
 } from '../api/orders.js';
 import {
-  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, onRestore, orderPath, orderSummary, shortId, statuses,
 } from '../lib/order-view.js';
 
 type Line = { key: number; sku: string; quantity: string };
@@ -14,6 +14,7 @@ export function OrdersPage() {
   const [ordersStatus, setOrdersStatus] = useState('Loading orders…');
   const [ordersBusy, setOrdersBusy] = useState(true);
   const [filter, setFilter] = useState<OrderStatus | ''>('');
+  const [reloads, setReloads] = useState(0);
   const ordersRequest = useRef(0);
 
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -57,15 +58,8 @@ export function OrdersPage() {
     }
   }
 
-  useEffect(() => {
-    void loadOrders('');
-    void loadItems();
-  }, []);
-
-  function changeFilter(status: OrderStatus | '') {
-    setFilter(status);
-    void loadOrders(status);
-  }
+  useEffect(() => { void loadOrders(filter); }, [filter, reloads]);
+  useEffect(() => { void loadItems(); }, []);
 
   function updateLine(key: number, change: Partial<Line>) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...change } : line));
@@ -81,6 +75,11 @@ export function OrdersPage() {
     setPlacing(true);
     try {
       const created = await createOrder(order);
+      // Until the browser leaves, the button stays disabled: one click, one order.
+      onRestore(window, () => {
+        setPlacing(false);
+        setReloads((current) => current + 1);
+      });
       location.assign(orderPath(created.id ?? ''));
     } catch (error) {
       setFormError(`Could not place the order. ${errorMessage(error)}`);
@@ -117,7 +116,7 @@ export function OrdersPage() {
       <section aria-labelledby="your-orders">
         <h2 id="your-orders">Your orders</h2>
         <label>Status{' '}
-          <select value={filter} onChange={(event) => changeFilter(event.target.value as OrderStatus | '')}>
+          <select value={filter} onChange={(event) => setFilter(event.target.value as OrderStatus | '')}>
             <option value="">All</option>
             {statuses.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>

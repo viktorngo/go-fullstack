@@ -26,6 +26,7 @@ type fakeTemporal struct {
 	args                []any
 	signalled           []string
 	startDeadline       time.Time
+	signalCtx           func(context.Context)
 }
 
 func (f *fakeTemporal) ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error) {
@@ -34,7 +35,10 @@ func (f *fakeTemporal) ExecuteWorkflow(ctx context.Context, options client.Start
 	return nil, f.startErr
 }
 
-func (f *fakeTemporal) SignalWorkflow(_ context.Context, workflowID, runID, name string, arg any) error {
+func (f *fakeTemporal) SignalWorkflow(ctx context.Context, workflowID, runID, name string, arg any) error {
+	if f.signalCtx != nil {
+		f.signalCtx(ctx)
+	}
 	f.signalled = append(f.signalled, workflowID+"/"+runID+" "+name)
 	return f.signalErr
 }
@@ -110,5 +114,33 @@ func TestOrderWorkflowSignaler(t *testing.T) {
 	fake.signalErr = errors.New("unavailable")
 	if err := signaler.SignalOrderCancelled(t.Context(), orderID); !errors.Is(err, fake.signalErr) {
 		t.Fatalf("SignalOrderCancelled(unavailable) = %v", err)
+	}
+}
+
+// TestOrderWorkflowSignalerOutlivesTheRequest: Pay and Cancel signal after
+// their change commits, so a client that has gone away must not stop the
+// signal, and an unreachable Temporal must not hold the request.
+func TestOrderWorkflowSignalerOutlivesTheRequest(t *testing.T) {
+	type key struct{}
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), key{}, "trace"))
+	cancel()
+	called := false
+	fake := &fakeTemporal{signalCtx: func(ctx context.Context) {
+		called = true
+		if err := ctx.Err(); err != nil {
+			t.Errorf("signal context: %v, want it to outlive the request", err)
+		}
+		if ctx.Value(key{}) != "trace" {
+			t.Error("the signal context lost the request's values, and the trace with them")
+		}
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > orderSignalTimeout {
+			t.Errorf("signal deadline = %v (set %t), want at most %v from now", deadline, ok, orderSignalTimeout)
+		}
+	}}
+	if err := NewOrderWorkflowSignaler(fake).SignalPaymentReceived(ctx, uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("no signal was sent")
 	}
 }

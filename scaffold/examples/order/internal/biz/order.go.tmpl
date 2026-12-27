@@ -3,6 +3,7 @@ package biz
 import (
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,7 +26,8 @@ var (
 	// ErrOrderNotFound is returned when an order does not exist.
 	ErrOrderNotFound = errors.NotFound(orderv1.ErrorReason_ORDER_NOT_FOUND.String(), "order not found")
 	// ErrOrderInvalidArgument is returned when an order request is invalid:
-	// no lines, an empty sku, a non-positive quantity or a sku listed twice.
+	// no lines, an empty sku, a non-positive quantity, a sku listed twice or
+	// a total that does not fit int64.
 	ErrOrderInvalidArgument = errors.BadRequest(ReasonInvalidArgument, "invalid order argument")
 	// ErrOrderInvalidTransition is returned when the order status does not
 	// allow the requested change (FAILED_PRECONDITION).
@@ -117,13 +119,19 @@ type Order struct {
 	Version      int64
 }
 
-// LinesTotal returns the sum of quantity * unit price over the lines.
-func (o *Order) LinesTotal() int64 {
+// LinesTotal returns the sum of quantity * unit price over the lines, or
+// ErrOrderInvalidArgument when it does not fit int64. Quantities and unit
+// prices are never negative.
+func (o *Order) LinesTotal() (int64, error) {
 	var total int64
 	for _, line := range o.Lines {
-		total += int64(line.Quantity) * line.UnitPrice
+		quantity := int64(line.Quantity)
+		if quantity > 0 && line.UnitPrice > (math.MaxInt64-total)/quantity {
+			return 0, ErrOrderInvalidArgument
+		}
+		total += quantity * line.UnitPrice
 	}
-	return total
+	return total, nil
 }
 
 // Reserve moves the order from PENDING to RESERVED.
@@ -338,9 +346,12 @@ func (uc *OrderUsecase) place(ctx context.Context, order *Order) (*Order, error)
 		}
 		placed.Lines = append(placed.Lines, OrderLine{SKU: line.SKU, Quantity: line.Quantity, UnitPrice: item.UnitPrice})
 	}
-	placed.Total = placed.LinesTotal()
+	var err error
+	if placed.Total, err = placed.LinesTotal(); err != nil {
+		return nil, err
+	}
 	var created *Order
-	err := uc.tx.InTx(ctx, func(ctx context.Context) error {
+	err = uc.tx.InTx(ctx, func(ctx context.Context) error {
 		var err error
 		if created, err = uc.repo.CreateOrder(ctx, placed); err != nil {
 			return err

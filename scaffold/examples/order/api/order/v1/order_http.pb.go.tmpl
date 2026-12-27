@@ -36,9 +36,9 @@ type OrderServiceHTTPServer interface {
 	// and returns the order in ORDER_STATUS_PENDING.
 	// With a request_id the call is safe to retry: a second call with the same
 	// request_id and lines returns the order the first one placed.
-	// Returns INVALID_ARGUMENT if the request fails validation or reuses a
-	// request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-	// is not in the catalog.
+	// Returns INVALID_ARGUMENT if the request fails validation, reuses a
+	// request_id with other lines or has a total that does not fit int64, or
+	// NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
 	CreateOrder(context.Context, *CreateOrderRequest) (*Order, error)
 	// GetOrder GetOrder returns a single order by its id.
 	// Returns NOT_FOUND if the order does not exist or belongs to another
@@ -187,9 +187,9 @@ type OrderServiceHTTPClient interface {
 	// and returns the order in ORDER_STATUS_PENDING.
 	// With a request_id the call is safe to retry: a second call with the same
 	// request_id and lines returns the order the first one placed.
-	// Returns INVALID_ARGUMENT if the request fails validation or reuses a
-	// request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-	// is not in the catalog.
+	// Returns INVALID_ARGUMENT if the request fails validation, reuses a
+	// request_id with other lines or has a total that does not fit int64, or
+	// NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
 	CreateOrder(ctx context.Context, req *CreateOrderRequest, opts ...http.CallOption) (rsp *Order, err error)
 	// GetOrder GetOrder returns a single order by its id.
 	// Returns NOT_FOUND if the order does not exist or belongs to another
@@ -245,9 +245,9 @@ func (c *OrderServiceHTTPClientImpl) CancelOrder(ctx context.Context, in *Cancel
 // and returns the order in ORDER_STATUS_PENDING.
 // With a request_id the call is safe to retry: a second call with the same
 // request_id and lines returns the order the first one placed.
-// Returns INVALID_ARGUMENT if the request fails validation or reuses a
-// request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-// is not in the catalog.
+// Returns INVALID_ARGUMENT if the request fails validation, reuses a
+// request_id with other lines or has a total that does not fit int64, or
+// NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
 func (c *OrderServiceHTTPClientImpl) CreateOrder(ctx context.Context, in *CreateOrderRequest, opts ...http.CallOption) (*Order, error) {
 	var out Order
 	pattern := "/v1/orders/create"

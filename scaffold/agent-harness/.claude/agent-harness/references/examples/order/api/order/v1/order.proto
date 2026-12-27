@@ -18,9 +18,9 @@ service OrderService {
   // and returns the order in ORDER_STATUS_PENDING.
   // With a request_id the call is safe to retry: a second call with the same
   // request_id and lines returns the order the first one placed.
-  // Returns INVALID_ARGUMENT if the request fails validation or reuses a
-  // request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-  // is not in the catalog.
+  // Returns INVALID_ARGUMENT if the request fails validation, reuses a
+  // request_id with other lines or has a total that does not fit int64, or
+  // NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
   rpc CreateOrder (CreateOrderRequest) returns (Order) {
     option (google.api.http) = {
       post: "/v1/orders/create"

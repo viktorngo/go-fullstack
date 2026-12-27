@@ -1,7 +1,10 @@
 data:
   database:
     driver: mysql
-    source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4}
+    # Set KRATOS_DATABASE_SOURCE to a DSN with parseTime=true&loc=UTC (see
+    # README.md); a process without it fails at startup. Never write a DSN
+    # with a password in this file.
+    source: ${DATABASE_SOURCE:}
     auto_migrate: false
     # Connections of one process; keep replicas * max_open_conns below
     # MySQL's max_connections.

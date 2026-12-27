@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Order, OrderStatus } from '../api/orders.js';
 import {
   canCancel, canPay, checkLines, emptyOrdersText, errorMessage, formatMoney, isTerminal, keepWatching, latestOrder,
-  lifecycle, lineAmount, orderPath, orderSummary, parseRoute, retryable, watchOrder,
+  lifecycle, lineAmount, onRestore, orderPath, orderSummary, parseRoute, retryable, watchOrder,
 } from './order-view.js';
 
 const statuses: OrderStatus[] = ['ORDER_STATUS_PENDING', 'ORDER_STATUS_RESERVED', 'ORDER_STATUS_PAID', 'ORDER_STATUS_FULFILLED', 'ORDER_STATUS_CANCELLED'];
@@ -241,6 +241,17 @@ describe('back/forward cache', () => {
     page.dispatchEvent(new Event('pagehide'));
     expect(runs, 'stop removes the listeners').toHaveLength(2);
     expect(stops()).toStrictEqual([1, 1]);
+  });
+
+  test('onRestore runs once, on a restored page only', () => {
+    const page = new EventTarget();
+    let runs = 0;
+    onRestore(page, () => { runs++; });
+    page.dispatchEvent(pageshow(false));
+    expect(runs, 'a fresh load is not a restore').toBe(0);
+    page.dispatchEvent(pageshow(true));
+    page.dispatchEvent(pageshow(true));
+    expect(runs).toBe(1);
   });
 
   test('a restored order page polls again and shows the new status', async () => {

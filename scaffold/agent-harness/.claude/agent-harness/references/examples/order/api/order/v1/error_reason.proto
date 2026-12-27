@@ -20,6 +20,6 @@ enum ErrorReason {
   // No inventory item with that sku exists.
   INVENTORY_NOT_FOUND = 5;
   // A stock adjustment would make on_hand negative or below the reserved
-  // quantity, or the unit_price negative.
+  // quantity, or the unit_price negative, or its sku is not a valid one.
   INVENTORY_INVALID_ADJUSTMENT = 6;
 }

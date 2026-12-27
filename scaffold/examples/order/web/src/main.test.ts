@@ -52,6 +52,8 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="app"></div>';
   vi.mocked(listOrders).mockResolvedValue({ items: [], nextPageToken: undefined });
   vi.mocked(listInventory).mockResolvedValue({ items: [], nextPageToken: undefined });
+  // The page of an earlier test still listens to window and may poll again.
+  vi.mocked(getOrder).mockResolvedValue(order);
 });
 
 afterEach(() => {
@@ -94,6 +96,20 @@ test('places an order with every line and opens it', async () => {
   button('Place order')!.click();
   await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/orders/order-2'));
   expect(createOrder).toHaveBeenCalledExactlyOnceWith([{ sku: 'SHIRT', quantity: 2 }, { sku: 'SOCKS', quantity: 1 }]);
+});
+
+test('a page restored after an order was placed can place another one', async () => {
+  vi.mocked(createOrder).mockResolvedValue({ ...order, id: 'order-2' });
+  await openOrderForm();
+  button('Place order')!.click();
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/orders/order-2'));
+  // Until the browser leaves the page, a second click must not order again.
+  expect(button('Place order')?.disabled).toBe(true);
+  vi.mocked(listOrders).mockResolvedValue({ items: [{ ...order, id: 'order-2' }], nextPageToken: undefined });
+  // Back restores the page as it was left, from the back/forward cache.
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  await vi.waitFor(() => expect(button('Place order')?.disabled).toBe(false));
+  await vi.waitFor(() => expect(orderLinks()).toStrictEqual(['/orders/order-2']));
 });
 
 test('says why an order was not placed and lets the user try again', async () => {

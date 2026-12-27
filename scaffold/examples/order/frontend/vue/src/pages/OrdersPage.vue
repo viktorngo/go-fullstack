@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { createOrder, listInventory, listOrders, type InventoryItem, type Order, type OrderStatus } from '../api/orders.js';
 import {
-  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, onRestore, orderPath, orderSummary, shortId, statuses,
 } from '../lib/order-view.js';
 
 const orders = ref<Order[]>([]);
@@ -76,6 +76,11 @@ async function submit() {
   placing.value = true;
   try {
     const created = await createOrder(order);
+    // Until the browser leaves, the button stays disabled: one click, one order.
+    onRestore(window, () => {
+      placing.value = false;
+      void loadOrders();
+    });
     location.assign(orderPath(created.id ?? ''));
   } catch (error) {
     formError.value = `Could not place the order. ${errorMessage(error)}`;

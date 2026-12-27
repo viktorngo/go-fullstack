@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	orderv1 "example.com/your-module/api/order/v1"
 
@@ -16,13 +17,23 @@ var (
 	// ErrInventoryNotFound is returned when no inventory item has the sku.
 	ErrInventoryNotFound = errors.NotFound(orderv1.ErrorReason_INVENTORY_NOT_FOUND.String(), "inventory item not found")
 	// ErrInventoryInvalidAdjustment is returned when a stock adjustment is
-	// invalid: an empty sku, a negative on hand or unit price, or on hand
-	// below the reserved quantity.
+	// invalid: a sku that validSKU refuses, a negative on hand or unit
+	// price, or on hand below the reserved quantity.
 	ErrInventoryInvalidAdjustment = errors.BadRequest(orderv1.ErrorReason_INVENTORY_INVALID_ADJUSTMENT.String(), "invalid stock adjustment")
 	// ErrInventoryInvalidArgument is returned when an inventory request is
 	// invalid, such as an empty sku. Its reason is ReasonInvalidArgument.
 	ErrInventoryInvalidArgument = errors.BadRequest(ReasonInvalidArgument, "invalid inventory argument")
 )
+
+// maxSKULength is the number of characters the sku columns hold.
+const maxSKULength = 255
+
+// validSKU reports whether an inventory item may have the sku: not empty, no
+// longer than maxSKULength and without spaces around it, which would make it
+// look like another sku that it never matches.
+func validSKU(sku string) bool {
+	return sku != "" && sku == strings.TrimSpace(sku) && utf8.RuneCountInString(sku) <= maxSKULength
+}
 
 // InventoryItem is a catalog entry and its stock, keyed by SKU. UnitPrice is
 // in VNĐ minor units. Reserved counts the units held by stock reservations.
@@ -150,7 +161,7 @@ func (uc *InventoryUsecase) List(ctx context.Context, opts ...ListOption) ([]*In
 // returns ErrOrderVersionConflict when the version is not the current one,
 // and ErrInventoryNotFound when a version is given for a missing item.
 func (uc *InventoryUsecase) Adjust(ctx context.Context, adjustment *InventoryItem) (*InventoryItem, error) {
-	if adjustment == nil || strings.TrimSpace(adjustment.SKU) == "" {
+	if adjustment == nil || !validSKU(adjustment.SKU) {
 		return nil, ErrInventoryInvalidAdjustment
 	}
 	var adjusted *InventoryItem

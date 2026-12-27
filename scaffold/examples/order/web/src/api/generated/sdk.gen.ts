@@ -45,7 +45,8 @@ export const inventoryServiceGetInventoryItem = <ThrowOnError extends boolean = 
  * Returns NOT_FOUND (INVENTORY_NOT_FOUND) if version is set and no item
  * exists with that sku.
  * Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
- * negative or below the reserved quantity, or unit_price is negative.
+ * negative or below the reserved quantity, unit_price is negative, or sku
+ * is longer than 255 characters or starts or ends with a space.
  * Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
  */
 export const inventoryServiceAdjustStock = <ThrowOnError extends boolean = false>(options: Options<InventoryServiceAdjustStockData, ThrowOnError>): RequestResult<InventoryServiceAdjustStockResponses, unknown, ThrowOnError> => (options.client ?? client).post<InventoryServiceAdjustStockResponses, unknown, ThrowOnError>({
@@ -64,9 +65,9 @@ export const inventoryServiceAdjustStock = <ThrowOnError extends boolean = false
  * and returns the order in ORDER_STATUS_PENDING.
  * With a request_id the call is safe to retry: a second call with the same
  * request_id and lines returns the order the first one placed.
- * Returns INVALID_ARGUMENT if the request fails validation or reuses a
- * request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
- * is not in the catalog.
+ * Returns INVALID_ARGUMENT if the request fails validation, reuses a
+ * request_id with other lines or has a total that does not fit int64, or
+ * NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
  */
 export const orderServiceCreateOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServiceCreateOrderData, ThrowOnError>): RequestResult<OrderServiceCreateOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServiceCreateOrderResponses, unknown, ThrowOnError>({
     url: '/v1/orders/create',

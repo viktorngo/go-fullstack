@@ -209,6 +209,20 @@ export function keepWatching(page: PageEvents, start: () => () => void): () => v
   };
 }
 
+/**
+ * onRestore runs restored once, when the browser restores the page from the
+ * back/forward cache. The page comes back as it was left, so what a page
+ * locked before it navigated away must be unlocked here.
+ */
+export function onRestore(page: PageEvents, restored: () => void): void {
+  const show = (event: Event) => {
+    if (!('persisted' in event && event.persisted)) return;
+    page.removeEventListener('pageshow', show);
+    restored();
+  };
+  page.addEventListener('pageshow', show);
+}
+
 /** orderPath and parseRoute are the two pages: `/` and `/orders/<id>`. */
 export function orderPath(id: string): string {
   return `/orders/${encodeURIComponent(id)}`;

@@ -38,7 +38,7 @@ const (
 	// No inventory item with that sku exists.
 	ErrorReason_INVENTORY_NOT_FOUND ErrorReason = 5
 	// A stock adjustment would make on_hand negative or below the reserved
-	// quantity, or the unit_price negative.
+	// quantity, or the unit_price negative, or its sku is not a valid one.
 	ErrorReason_INVENTORY_INVALID_ADJUSTMENT ErrorReason = 6
 )
 

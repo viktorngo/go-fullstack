@@ -1,6 +1,6 @@
 import { createOrder, listInventory, listOrders, type InventoryItem, type OrderStatus } from '../api/orders.js';
 import {
-  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, orderPath, orderSummary, shortId, statuses,
+  checkLines, emptyOrdersText, errorMessage, formatMoney, formatTime, maxQuantity, onRestore, orderPath, orderSummary, shortId, statuses,
 } from '../lib/order-view.js';
 import { cell } from './cell.js';
 
@@ -168,6 +168,11 @@ export function renderOrders(app: HTMLElement) {
     place.disabled = true;
     try {
       const created = await createOrder(order);
+      // Until the browser leaves, the button stays disabled: one click, one order.
+      onRestore(window, () => {
+        place.disabled = false;
+        void loadOrders();
+      });
       location.assign(orderPath(created.id ?? ''));
     } catch (error) {
       formError.textContent = `Could not place the order. ${errorMessage(error)}`;

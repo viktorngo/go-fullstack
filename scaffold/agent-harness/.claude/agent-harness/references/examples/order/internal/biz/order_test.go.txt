@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -307,11 +308,11 @@ func TestOrderCancelRecordsReason(t *testing.T) {
 
 func TestOrderLinesTotal(t *testing.T) {
 	order := &Order{Lines: []OrderLine{{SKU: "a", Quantity: 2, UnitPrice: 150_000}, {SKU: "b", Quantity: 3, UnitPrice: 1_234_567}}}
-	if got, want := order.LinesTotal(), int64(2*150_000+3*1_234_567); got != want {
-		t.Fatalf("LinesTotal = %d, want %d", got, want)
+	if got, err := order.LinesTotal(); err != nil || got != 2*150_000+3*1_234_567 {
+		t.Fatalf("LinesTotal = %d, %v, want %d", got, err, 2*150_000+3*1_234_567)
 	}
-	if got := (&Order{}).LinesTotal(); got != 0 {
-		t.Fatalf("empty LinesTotal = %d", got)
+	if got, err := (&Order{}).LinesTotal(); err != nil || got != 0 {
+		t.Fatalf("empty LinesTotal = %d, %v", got, err)
 	}
 }
 
@@ -381,6 +382,40 @@ func TestOrderCreateRejectsInvalidInput(t *testing.T) {
 			}
 			if len(store.orders) != 0 || len(store.events) != 0 {
 				t.Fatal("an invalid order was stored")
+			}
+		})
+	}
+}
+
+// TestOrderCreateRejectsTotalOverflow: a total that does not fit int64 is
+// refused, never stored wrapped around.
+func TestOrderCreateRejectsTotalOverflow(t *testing.T) {
+	for name, tc := range map[string]struct {
+		price int64
+		lines []OrderLine
+		want  int64 // 0 when the total does not fit
+	}{
+		"largest total": {math.MaxInt64, []OrderLine{{SKU: "shirt", Quantity: 1}, {SKU: "gift", Quantity: 5}}, math.MaxInt64},
+		"in one line":   {math.MaxInt64, []OrderLine{{SKU: "shirt", Quantity: 2}}, 0},
+		"in the sum":    {math.MaxInt64, []OrderLine{{SKU: "shirt", Quantity: 1}, {SKU: "hat", Quantity: 1}}, 0},
+		// 2^62 * 4 wraps around to exactly 0, not to a negative number.
+		"to zero": {1 << 62, []OrderLine{{SKU: "shirt", Quantity: 4}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newMemStore(InventoryItem{SKU: "shirt", UnitPrice: tc.price}, InventoryItem{SKU: "hat", UnitPrice: 1}, InventoryItem{SKU: "gift"})
+			uc, _ := newOrderUsecase(store)
+			order, err := uc.Create(t.Context(), &Order{CustomerID: "alice", Lines: tc.lines})
+			if tc.want != 0 {
+				if err != nil || order.Total != tc.want {
+					t.Fatalf("Create = %+v, %v; want total %d", order, err, tc.want)
+				}
+				return
+			}
+			if !errors.Is(err, ErrOrderInvalidArgument) {
+				t.Fatalf("Create = %+v, %v; want ErrOrderInvalidArgument", order, err)
+			}
+			if len(store.orders) != 0 || len(store.events) != 0 {
+				t.Fatal("an order with an overflowed total was stored")
 			}
 		})
 	}

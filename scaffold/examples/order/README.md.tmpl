@@ -239,15 +239,28 @@ Compose network.
 
 ## Run components directly
 
-Configure `KRATOS_DATABASE_SOURCE` with a MySQL DSN that includes `parseTime=true&loc=UTC`; with another `loc`, hosts in different time zones store different times for the same instant. The development config expects a local `test` database. For example, start MySQL with `docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test mysql:8.4`.
+`configs/order.yaml` has no default DSN, so a process started directly fails at startup until `KRATOS_DATABASE_SOURCE` is set to a MySQL DSN that includes `parseTime=true&loc=UTC`; with another `loc`, hosts in different time zones store different times for the same instant. Never write a DSN with a password in a file of the project.
+
+For a local server, choose a password, export it as `MYSQL_ROOT_PASSWORD` and start MySQL, which takes it from the environment:
+
+```bash
+docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=test mysql:8.4
+```
+
+In every shell that starts a process, with the same variable exported:
+
+```bash
+export KRATOS_DATABASE_SOURCE="root:${MYSQL_ROOT_PASSWORD}@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
+```
 
 Each process opens at most 25 connections and replaces them after 3 minutes. Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and `KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below MySQL's `max_connections`.
 
 Compose runs a one-shot `migrate` service before any mode that uses MySQL. To run
-the server directly, install the Atlas CLI and apply the same SQL first.
+the server directly, install the Atlas CLI and apply the same SQL first. The
+Atlas setting is a URL, so percent-encode special characters in its password.
 
 ```bash
-export ATLAS_DATABASE_URL='mysql://root:root@127.0.0.1:3306/test'
+export ATLAS_DATABASE_URL="mysql://root:${MYSQL_ROOT_PASSWORD}@127.0.0.1:3306/test"
 go run ./cmd/server migrate
 ```
 

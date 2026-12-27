@@ -41,9 +41,9 @@ type OrderServiceClient interface {
 	// and returns the order in ORDER_STATUS_PENDING.
 	// With a request_id the call is safe to retry: a second call with the same
 	// request_id and lines returns the order the first one placed.
-	// Returns INVALID_ARGUMENT if the request fails validation or reuses a
-	// request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-	// is not in the catalog.
+	// Returns INVALID_ARGUMENT if the request fails validation, reuses a
+	// request_id with other lines or has a total that does not fit int64, or
+	// NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
 	CreateOrder(ctx context.Context, in *CreateOrderRequest, opts ...grpc.CallOption) (*Order, error)
 	// ListOrders returns a page of orders, optionally filtered and ordered.
 	// A customer sees only their own orders. Use next_page_token from OrderSet
@@ -167,9 +167,9 @@ type OrderServiceServer interface {
 	// and returns the order in ORDER_STATUS_PENDING.
 	// With a request_id the call is safe to retry: a second call with the same
 	// request_id and lines returns the order the first one placed.
-	// Returns INVALID_ARGUMENT if the request fails validation or reuses a
-	// request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
-	// is not in the catalog.
+	// Returns INVALID_ARGUMENT if the request fails validation, reuses a
+	// request_id with other lines or has a total that does not fit int64, or
+	// NOT_FOUND (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
 	CreateOrder(context.Context, *CreateOrderRequest) (*Order, error)
 	// ListOrders returns a page of orders, optionally filtered and ordered.
 	// A customer sees only their own orders. Use next_page_token from OrderSet

@@ -25,6 +25,11 @@ const defaultPaymentTimeout = 15 * time.Minute
 // configs/consumer.yaml), which only holds if no call outlasts this.
 const orderStartTimeout = 3 * time.Second
 
+// orderSignalTimeout bounds one signal. Pay and Cancel wait for it after
+// their change has committed, so it is short: a signal is best effort, and the
+// workflow reads the order's status again when its payment timer fires.
+const orderSignalTimeout = 500 * time.Millisecond
+
 type orderWorkflowStarter struct {
 	client         client.Client
 	taskQueue      string
@@ -93,7 +98,13 @@ func (s *orderWorkflowSignaler) SignalOrderCancelled(ctx context.Context, orderI
 // signal signals the current run of the workflow whose id is the order id. A
 // workflow that never started or already finished has nothing to tell, so
 // Temporal's not-found answer is not an error.
+//
+// The change it reports has committed, so the signal keeps the values of ctx
+// (the trace) but not its cancellation: a client that went away does not stop
+// it. It gives up after orderSignalTimeout.
 func (s *orderWorkflowSignaler) signal(ctx context.Context, orderID uuid.UUID, name string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orderSignalTimeout)
+	defer cancel()
 	err := s.client.SignalWorkflow(ctx, orderID.String(), "", name, nil)
 	var notFound *serviceerror.NotFound
 	if errors.As(err, &notFound) {
