@@ -56,6 +56,20 @@ func (_c *OrderCreate) SetCustomerID(v string) *OrderCreate {
 	return _c
 }
 
+// SetRequestID sets the "request_id" field.
+func (_c *OrderCreate) SetRequestID(v uuid.UUID) *OrderCreate {
+	_c.mutation.SetRequestID(v)
+	return _c
+}
+
+// SetNillableRequestID sets the "request_id" field if the given value is not nil.
+func (_c *OrderCreate) SetNillableRequestID(v *uuid.UUID) *OrderCreate {
+	if v != nil {
+		_c.SetRequestID(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *OrderCreate) SetStatus(v int32) *OrderCreate {
 	_c.mutation.SetStatus(v)
@@ -256,6 +270,10 @@ func (_c *OrderCreate) createSpec() (*Order, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CustomerID(); ok {
 		_spec.SetField(order.FieldCustomerID, field.TypeString, value)
 		_node.CustomerID = value
+	}
+	if value, ok := _c.mutation.RequestID(); ok {
+		_spec.SetField(order.FieldRequestID, field.TypeUUID, value)
+		_node.RequestID = &value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(order.FieldStatus, field.TypeInt32, value)

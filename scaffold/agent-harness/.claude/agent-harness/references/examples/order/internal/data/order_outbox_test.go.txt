@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"example.com/your-module/internal/biz"
 	"example.com/your-module/internal/data/ent"
+	"example.com/your-module/internal/data/ent/outbox"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -78,6 +80,70 @@ func TestOrderOutboxRetryKeepsEventIDAndOrderPerOrder(t *testing.T) {
 	}
 	if n, err := d.db.Outbox.Query().Count(ctx); err != nil || n != 0 {
 		t.Fatalf("retained %d outbox rows, error = %v, want none after acknowledgements", n, err)
+	}
+}
+
+// TestOrderOutboxDefersHungPublish checks that a broker that never answers
+// leaves the relay time to commit the retry: the row waits outboxRetryDelay and
+// the orders behind it are delivered.
+func TestOrderOutboxDefersHungPublish(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		d := newTestData(t)
+		hung, healthy := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+		enqueueOrderEvents(t, d, hung, biz.OrderEventPlaced)
+		enqueueOrderEvents(t, d, healthy, biz.OrderEventPlaced)
+		var delivered []uuid.UUID
+		relay := &OrderOutboxRelay{
+			data: d, logger: slog.New(slog.DiscardHandler),
+			publish: func(ctx context.Context, event *ent.Outbox) error {
+				if event.AggregateID == hung {
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				delivered = append(delivered, event.AggregateID)
+				return nil
+			},
+		}
+		for range 2 {
+			if worked, err := relay.deliverOne(ctx); err != nil || !worked {
+				t.Fatalf("deliverOne() = %t, %v, want true, nil", worked, err)
+			}
+		}
+		if !slices.Equal(delivered, []uuid.UUID{healthy}) {
+			t.Fatalf("delivered %v, want the healthy order %s", delivered, healthy)
+		}
+	})
+}
+
+// TestOrderOutboxRetriesDoNotStarveOtherOrders checks that rows are claimed in
+// the order they became available, so failing rows with low ids take turns
+// with the rest of the outbox.
+func TestOrderOutboxRetriesDoNotStarveOtherOrders(t *testing.T) {
+	ctx := t.Context()
+	d := newTestData(t)
+	failing, waiting := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	enqueueOrderEvents(t, d, failing, biz.OrderEventPlaced)
+	enqueueOrderEvents(t, d, waiting, biz.OrderEventPlaced)
+	// The failing row's retry came due after the other row was written.
+	for id, available := range map[uuid.UUID]time.Duration{failing: -time.Second, waiting: -2 * time.Second} {
+		if err := d.db.Outbox.Update().Where(outbox.AggregateID(id)).SetAvailableAt(time.Now().Add(available)).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sent []uuid.UUID
+	relay := &OrderOutboxRelay{
+		data: d, logger: slog.New(slog.DiscardHandler),
+		publish: func(_ context.Context, event *ent.Outbox) error {
+			sent = append(sent, event.AggregateID)
+			return nil
+		},
+	}
+	if worked, err := relay.deliverOne(ctx); err != nil || !worked {
+		t.Fatalf("deliverOne() = %t, %v, want true, nil", worked, err)
+	}
+	if !slices.Equal(sent, []uuid.UUID{waiting}) {
+		t.Fatalf("relay sent %v first, want %s, which waited longer", sent, waiting)
 	}
 }
 

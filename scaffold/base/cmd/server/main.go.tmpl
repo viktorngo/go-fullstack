@@ -116,7 +116,27 @@ func loadConfig(path string) (*conf.Bootstrap, func()) {
 	if err := c.Scan(&bc); err != nil {
 		panic(err)
 	}
+	if kafka := bc.GetServer().GetKafka(); kafka != nil {
+		kafka.Brokers = splitBrokers(kafka.Brokers)
+	}
+	if kafka := bc.GetData().GetKafka(); kafka != nil {
+		kafka.Brokers = splitBrokers(kafka.Brokers)
+	}
 	return &bc, func() { c.Close() }
+}
+
+// splitBrokers splits entries such as "b1:9092,b2:9092": an environment
+// variable fills one list entry but may name every broker of a cluster.
+func splitBrokers(entries []string) []string {
+	var brokers []string
+	for _, entry := range entries {
+		for broker := range strings.SplitSeq(entry, ",") {
+			if broker = strings.TrimSpace(broker); broker != "" {
+				brokers = append(brokers, broker)
+			}
+		}
+	}
+	return brokers
 }
 
 func newApp(c *conf.Server, logger *slog.Logger, health *server.HealthServer, servers ...transport.Server) *kratos.App {

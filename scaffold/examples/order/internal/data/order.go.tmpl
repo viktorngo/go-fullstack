@@ -46,6 +46,9 @@ func OrderReadiness(d *Data) func(context.Context) error {
 // newOrder copies the fields of a new order onto an ent create builder (DO →
 // PO). ID, timestamps and version take their schema defaults.
 func newOrder(create *ent.OrderCreate, o *biz.Order) *ent.OrderCreate {
+	if o.RequestID != uuid.Nil {
+		create.SetRequestID(o.RequestID)
+	}
 	return create.
 		SetCustomerID(o.CustomerID).
 		SetStatus(int32(o.Status)).
@@ -69,8 +72,13 @@ func toBiz(po *ent.Order) *biz.Order {
 	for _, line := range po.Edges.Lines {
 		lines = append(lines, biz.OrderLine{SKU: line.Sku, Quantity: line.Quantity, UnitPrice: line.UnitPrice})
 	}
+	var requestID uuid.UUID
+	if po.RequestID != nil {
+		requestID = *po.RequestID
+	}
 	return &biz.Order{
 		ID:           po.ID,
+		RequestID:    requestID,
 		CustomerID:   po.CustomerID,
 		Lines:        lines,
 		Total:        po.Total,
@@ -90,6 +98,20 @@ func withLines(q *ent.OrderLineQuery) {
 func (r *orderRepo) FindByID(ctx context.Context, id uuid.UUID) (*biz.Order, error) {
 	po, err := r.data.client(ctx).Order.Query().
 		Where(order.ID(id)).
+		WithLines(withLines).
+		Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrOrderNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return toBiz(po), nil
+}
+
+func (r *orderRepo) FindByRequestID(ctx context.Context, customerID string, requestID uuid.UUID) (*biz.Order, error) {
+	po, err := r.data.client(ctx).Order.Query().
+		Where(order.CustomerID(customerID), order.RequestID(requestID)).
 		WithLines(withLines).
 		Only(ctx)
 	if ent.IsNotFound(err) {
@@ -122,8 +144,14 @@ func (r *orderRepo) list(ctx context.Context, where predicate.Order, opts []biz.
 	if options.Offset < 0 || options.Limit <= 0 {
 		return nil, biz.ErrOrderInvalidArgument
 	}
-	// Offset pagination needs a total order, so id is the last sort key;
-	// UUIDv7 ids are time-ordered, so id alone is the default order.
+	// Offset pagination needs a total order, so id is the last sort key, in
+	// the direction of the key before it: orders of the same second then stay
+	// newest first under "created_at desc", and MySQL can read the order from
+	// an index. UUIDv7 ids are time-ordered, so id alone is the default order.
+	byID := order.ByID()
+	if fields := options.OrderBy.Fields; len(fields) > 0 && fields[len(fields)-1].Desc {
+		byID = order.ByID(entsql.OrderDesc())
+	}
 	applyFilter := ents.ApplyFilter(options.Filter)
 	var filterErr error
 	query := r.data.client(ctx).Order.Query()
@@ -135,7 +163,7 @@ func (r *orderRepo) list(ctx context.Context, where predicate.Order, opts []biz.
 			applyFilter(selector)
 			filterErr = selector.Err()
 		}).
-		Order(ents.ApplyOrderBy(options.OrderBy), order.ByID()).
+		Order(ents.ApplyOrderBy(options.OrderBy), byID).
 		Offset(options.Offset).
 		Limit(options.Limit).
 		WithLines(withLines).
@@ -173,7 +201,8 @@ func (r *orderRepo) CreateOrder(ctx context.Context, o *biz.Order) (*biz.Order, 
 		client := r.data.client(ctx)
 		po, err := newOrder(client.Order.Create(), o).Save(ctx)
 		if err != nil {
-			return err
+			// orders is unique on (customer_id, request_id).
+			return conflictError(err)
 		}
 		lines := make([]*ent.OrderLineCreate, 0, len(o.Lines))
 		for _, line := range o.Lines {

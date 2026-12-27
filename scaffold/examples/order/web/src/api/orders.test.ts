@@ -18,6 +18,8 @@ test('the adapter sends order requests and throws the API error body', async () 
   const seen: unknown[] = [];
   answer(async (request, url) => {
     const body = request.method === 'POST' ? await request.json() : undefined;
+    // The request id is random; the next test covers it.
+    url.searchParams.delete('requestId');
     seen.push([request.method, url.pathname + url.search, body]);
     if (url.pathname.endsWith('/pay')) {
       return Response.json({ code: 412, reason: 'ORDER_INVALID_TRANSITION', message: 'order status does not allow this change' }, { status: 412 });
@@ -39,8 +41,30 @@ test('the adapter sends order requests and throws the API error body', async () 
     ['POST', '/v1/orders/o1/pay', { id: 'o1' }],
     ['POST', '/v1/orders/o1/cancel', { id: 'o1' }],
     ['GET', '/v1/orders/o1', undefined],
-    ['GET', '/v1/orders/list?orderBy=created_at%20desc', undefined],
+    ['GET', '/v1/orders/list?orderBy=created_at+desc', undefined],
   ]);
+});
+
+test('a retried order keeps its request id until the lines change or the order is placed', async () => {
+  const ids: (string | null)[] = [];
+  let status = 503;
+  answer((_, url) => {
+    ids.push(url.searchParams.get('requestId'));
+    return Response.json(status === 200 ? { id: 'o1' } : { code: status, reason: 'UNAVAILABLE' }, { status });
+  });
+  const shirt = [{ sku: 'SHIRT', quantity: 1 }];
+  await expect(createOrder(shirt)).rejects.toMatchObject({ code: 503 });
+  // The page builds new line objects for every submit.
+  await expect(createOrder([{ sku: 'SHIRT', quantity: 1 }])).rejects.toMatchObject({ code: 503 });
+  expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(ids[1]).toBe(ids[0]);
+  await expect(createOrder([{ sku: 'SHIRT', quantity: 2 }])).rejects.toMatchObject({ code: 503 });
+  expect(ids[2]).not.toBe(ids[0]);
+  status = 200;
+  await createOrder([{ sku: 'SHIRT', quantity: 2 }]);
+  expect(ids[3]).toBe(ids[2]);
+  await createOrder([{ sku: 'SHIRT', quantity: 2 }]);
+  expect(ids[4]).not.toBe(ids[2]);
 });
 
 test('the adapter keeps the SDK page token and filter and can retry a failed next page', async () => {

@@ -24,6 +24,11 @@ export type OrderV1AdjustStockRequest = {
      * as for on_hand.
      */
     unitPrice?: string;
+    /**
+     * InventoryItem.version the adjustment is based on. Leave it out (0) to
+     * create the item.
+     */
+    version?: string;
 };
 
 /**
@@ -101,7 +106,7 @@ export type OrderV1Order = {
      */
     readonly customerId?: string;
     /**
-     * The ordered lines, one per sku.
+     * The ordered lines, one per sku; at most 100.
      */
     lines: Array<OrderV1OrderLine>;
     /**
@@ -219,7 +224,7 @@ export type OrderV1InventoryItemSetWritable = {
  */
 export type OrderV1OrderWritable = {
     /**
-     * The ordered lines, one per sku.
+     * The ordered lines, one per sku; at most 100.
      */
     lines: Array<OrderV1OrderLineWritable>;
 };
@@ -340,7 +345,14 @@ export type InventoryServiceAdjustStockResponse = InventoryServiceAdjustStockRes
 export type OrderServiceCreateOrderData = {
     body: OrderV1OrderWritable;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Optional. A UUID the client generates for this order and sends again,
+         * unchanged, when it retries (AIP-155). It is unique per customer. Without
+         * it every call places a new order.
+         */
+        requestId?: string;
+    };
     url: '/v1/orders/create';
 };
 

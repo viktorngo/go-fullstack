@@ -29,7 +29,7 @@ type Data struct {
 // with a cleanup function.
 func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	dc := c.GetDatabase()
-	driver, err := entsql.Open(dc.GetDriver(), dc.GetSource())
+	driver, err := openDatabase(dc)
 	if err != nil {
 		return nil, nil, err
 	}

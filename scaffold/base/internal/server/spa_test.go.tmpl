@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSPAServerServesBuildAndProxiesREST(t *testing.T) {
@@ -67,5 +68,49 @@ func TestSPAServerServesBuildAndProxiesREST(t *testing.T) {
 				t.Fatalf("got %d %q; want %d containing %q", recorder.Code, recorder.Body, test.status, test.want)
 			}
 		})
+	}
+}
+
+// The REST API owns the request deadline (server.http.timeout). A shorter one
+// in the proxy would turn a slow answer into 502.
+func TestSPAServerWaitsForSlowUpstream(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(1200 * time.Millisecond): // Longer than the Kratos default of one second.
+			_, _ = io.WriteString(w, "done")
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	t.Setenv("FRONTEND_API", upstream.URL)
+	t.Setenv("FRONTEND_DIST", "")
+	srv, err := NewSPAServer(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	srv.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/v1/slow", nil))
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "done" {
+		t.Fatalf("got %d %q; want the upstream answer", recorder.Code, recorder.Body)
+	}
+}
+
+func TestSPAServerBoundsIdleConnections(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FRONTEND_API", "")
+	t.Setenv("FRONTEND_DIST", "")
+	srv, err := NewSPAServer(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 {
+		t.Fatalf("ReadHeaderTimeout = %v, IdleTimeout = %v; want both set", srv.ReadHeaderTimeout, srv.IdleTimeout)
 	}
 }

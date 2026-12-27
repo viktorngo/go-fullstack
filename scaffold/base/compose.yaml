@@ -14,7 +14,7 @@ x-app: &app
       condition: service_healthy
 
 x-app-env: &app-env
-  KRATOS_DATABASE_SOURCE: todo:todo@tcp(mysql:3306)/todo?timeout=5s&parseTime=True&loc=Local&charset=utf8mb4
+  KRATOS_DATABASE_SOURCE: todo:todo@tcp(mysql:3306)/todo?timeout=5s&parseTime=True&loc=UTC&charset=utf8mb4
   KRATOS_KAFKA_BROKERS: kafka:9092
   KRATOS_TEMPORAL_HOST_PORT: temporal:7233
   OTEL_EXPORTER_OTLP_ENDPOINT: http://observability:4317

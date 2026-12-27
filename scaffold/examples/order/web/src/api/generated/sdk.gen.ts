@@ -36,6 +36,14 @@ export const inventoryServiceGetInventoryItem = <ThrowOnError extends boolean = 
 /**
  * AdjustStock sets the on_hand quantity and unit_price of a sku, creating
  * the inventory item if it does not exist yet. For staff.
+ * on_hand is an absolute count and fulfilling an order lowers it, so an
+ * update must name the version the count is based on: read the item with
+ * GetInventoryItem and send its version back. When the item changed since,
+ * read it again and retry with a count that includes the change.
+ * Returns ABORTED (ORDER_VERSION_CONFLICT) if version is not the item's
+ * current one, or is missing although the item exists.
+ * Returns NOT_FOUND (INVENTORY_NOT_FOUND) if version is set and no item
+ * exists with that sku.
  * Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
  * negative or below the reserved quantity, or unit_price is negative.
  * Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
@@ -54,8 +62,11 @@ export const inventoryServiceAdjustStock = <ThrowOnError extends boolean = false
  * and quantity of each line; the server takes customer_id from the token,
  * freezes each line's unit_price from the inventory catalog, computes total
  * and returns the order in ORDER_STATUS_PENDING.
- * Returns INVALID_ARGUMENT if the request fails validation, or NOT_FOUND
- * (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
+ * With a request_id the call is safe to retry: a second call with the same
+ * request_id and lines returns the order the first one placed.
+ * Returns INVALID_ARGUMENT if the request fails validation or reuses a
+ * request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
+ * is not in the catalog.
  */
 export const orderServiceCreateOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServiceCreateOrderData, ThrowOnError>): RequestResult<OrderServiceCreateOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServiceCreateOrderResponses, unknown, ThrowOnError>({
     url: '/v1/orders/create',

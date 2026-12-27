@@ -61,6 +61,9 @@ export function orderSummary(order: Order): string {
 /** maxQuantity is the largest quantity the API accepts: quantity is an int32. */
 export const maxQuantity = 2147483647;
 
+/** maxLines is the most lines the API accepts in one order. */
+export const maxLines = 100;
+
 /**
  * checkLines finds what the API would reject in a new order before it is
  * sent, so the form can say which line is wrong. It returns '' when the
@@ -68,6 +71,7 @@ export const maxQuantity = 2147483647;
  */
 export function checkLines(lines: { sku: string; quantity: number }[]): string {
   if (lines.length === 0) return 'Add at least one line.';
+  if (lines.length > maxLines) return `An order has at most ${maxLines} lines.`;
   for (const [i, { sku, quantity }] of lines.entries()) {
     const line = `Line ${i + 1}`;
     if (!sku.trim()) return `${line}: enter a SKU.`;

@@ -161,7 +161,7 @@ type Order struct {
 	// The customer who placed the order: the subject of the caller's token.
 	// Never accepted from the client.
 	CustomerId string `protobuf:"bytes,2,opt,name=customer_id,json=customerId,proto3" json:"customer_id,omitempty"`
-	// The ordered lines, one per sku.
+	// The ordered lines, one per sku; at most 100.
 	Lines []*OrderLine `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
 	// Sum of quantity * unit_price over the lines, in VNĐ minor units.
 	Total int64 `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
@@ -399,7 +399,11 @@ type CreateOrderRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The order to place. Only lines[].sku and lines[].quantity are read; every
 	// other field is ignored on input and populated by the server.
-	Order         *Order `protobuf:"bytes,1,opt,name=order,proto3" json:"order,omitempty"`
+	Order *Order `protobuf:"bytes,1,opt,name=order,proto3" json:"order,omitempty"`
+	// Optional. A UUID the client generates for this order and sends again,
+	// unchanged, when it retries (AIP-155). It is unique per customer. Without
+	// it every call places a new order.
+	RequestId     string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -439,6 +443,13 @@ func (x *CreateOrderRequest) GetOrder() *Order {
 		return x.Order
 	}
 	return nil
+}
+
+func (x *CreateOrderRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 // GetOrderRequest is the input for OrderService.GetOrder.
@@ -731,9 +742,11 @@ const file_order_v1_order_proto_rawDesc = "" +
 	"unit_price\x18\x03 \x01(\x03B\x03\xe0A\x03R\tunitPrice\"[\n" +
 	"\bOrderSet\x12'\n" +
 	"\x06orders\x18\x01 \x03(\v2\x0f.order.v1.OrderR\x06orders\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"@\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"_\n" +
 	"\x12CreateOrderRequest\x12*\n" +
-	"\x05order\x18\x01 \x01(\v2\x0f.order.v1.OrderB\x03\xe0A\x02R\x05order\"&\n" +
+	"\x05order\x18\x01 \x01(\v2\x0f.order.v1.OrderB\x03\xe0A\x02R\x05order\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"&\n" +
 	"\x0fGetOrderRequest\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\"\x82\x01\n" +
 	"\x11ListOrdersRequest\x12\x1b\n" +

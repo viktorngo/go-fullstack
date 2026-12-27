@@ -21,6 +21,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"go.einride.tech/aip/filtering"
+	"go.einride.tech/aip/ordering"
 	"google.golang.org/protobuf/proto"
 	_ "modernc.org/sqlite"
 )
@@ -134,7 +135,7 @@ func newOrderStack(d *Data) *orderStack {
 func (s *orderStack) newSKU(t *testing.T, onHand int32, unitPrice int64) string {
 	t.Helper()
 	sku := "sku-" + uuid.NewString()
-	if _, err := s.stock.Adjust(t.Context(), sku, onHand, unitPrice); err != nil {
+	if _, err := s.stock.Adjust(t.Context(), &biz.InventoryItem{SKU: sku, OnHand: onHand, UnitPrice: unitPrice}); err != nil {
 		t.Fatal(err)
 	}
 	return sku
@@ -258,6 +259,51 @@ func TestOrderRepoCreateAndFind(t *testing.T) {
 	})
 }
 
+// TestOrderCreateIsIdempotentOnRequestID: concurrent calls with one
+// request_id place one order with one event, whichever wins.
+func TestOrderCreateIsIdempotentOnRequestID(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		s := newOrderStack(d)
+		customer, requestID := newCustomer(), uuid.New()
+		line := biz.OrderLine{SKU: s.newSKU(t, 5, 100), Quantity: 1}
+		repo := NewOrderRepo(d)
+		if _, err := repo.FindByRequestID(t.Context(), customer, requestID); !errors.Is(err, biz.ErrOrderNotFound) {
+			t.Fatalf("FindByRequestID = %v, want ErrOrderNotFound", err)
+		}
+		const calls = 4
+		ids, errs := make([]uuid.UUID, calls), make([]error, calls)
+		var wg sync.WaitGroup
+		for i := range calls {
+			wg.Go(func() {
+				order, err := s.orders.Create(t.Context(), &biz.Order{CustomerID: customer, RequestID: requestID, Lines: []biz.OrderLine{line}})
+				if errs[i] = err; err == nil {
+					ids[i] = order.ID
+				}
+			})
+		}
+		wg.Wait()
+		for i := range calls {
+			if errs[i] != nil || ids[i] != ids[0] {
+				t.Errorf("call %d = %s, %v; want order %s", i, ids[i], errs[i], ids[0])
+			}
+		}
+		orders, err := repo.ListOrders(t.Context(), customer)
+		if err != nil || len(orders) != 1 || orders[0].RequestID != requestID {
+			t.Fatalf("orders = %+v, %v; want one with request id %s", orders, err, requestID)
+		}
+		// The key itself rejects a second row, and only a set one.
+		_, err = repo.CreateOrder(t.Context(), orders[0])
+		if !errors.Is(err, biz.ErrOrderVersionConflict) {
+			t.Errorf("second insert = %v, want ErrOrderVersionConflict", err)
+		}
+		for range 2 {
+			if order := s.place(t, customer, line); order.RequestID != uuid.Nil {
+				t.Errorf("order without a request id has %s", order.RequestID)
+			}
+		}
+	})
+}
+
 func TestOrderRepoListByCustomerAndAll(t *testing.T) {
 	forEachStore(t, func(t *testing.T, d *Data) {
 		ctx := t.Context()
@@ -354,6 +400,49 @@ func TestOrderRepoListByCustomerAndAll(t *testing.T) {
 		all, err := repo.ListAllOrders(ctx, biz.ListFilter(both))
 		if want := append(slices.Clone(aliceOrders), bobOrder); err != nil || !slices.Equal(ids(all), want) {
 			t.Fatalf("ListAllOrders(alice or bob) = %v, %v, want %v", ids(all), err, want)
+		}
+	})
+}
+
+// TestOrderRepoListTieBreak checks that orders created in the same second (the
+// precision of a MySQL timestamp) keep the requested direction.
+func TestOrderRepoListTieBreak(t *testing.T) {
+	forEachStore(t, func(t *testing.T, d *Data) {
+		ctx := t.Context()
+		repo := NewOrderRepo(d)
+		customer := newCustomer()
+		createdAt := time.Now().Truncate(time.Second)
+		var oldestFirst []uuid.UUID
+		for range 3 {
+			po, err := newOrder(d.db.Order.Create(), &biz.Order{CustomerID: customer, Status: biz.OrderStatusPending}).
+				SetCreatedAt(createdAt).Save(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldestFirst = append(oldestFirst, po.ID)
+		}
+		newestFirst := slices.Clone(oldestFirst)
+		slices.Reverse(newestFirst)
+		for orderBy, want := range map[string][]uuid.UUID{
+			"":                oldestFirst,
+			"created_at":      oldestFirst,
+			"created_at desc": newestFirst,
+		} {
+			var parsed ordering.OrderBy
+			if err := parsed.UnmarshalString(orderBy); err != nil {
+				t.Fatal(err)
+			}
+			orders, err := repo.ListOrders(ctx, customer, biz.ListOrderBy(parsed))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []uuid.UUID
+			for _, o := range orders {
+				got = append(got, o.ID)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("order_by %q lists %v, want %v", orderBy, got, want)
+			}
 		}
 	})
 }

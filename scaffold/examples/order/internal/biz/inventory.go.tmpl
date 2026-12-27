@@ -144,17 +144,21 @@ func (uc *InventoryUsecase) List(ctx context.Context, opts ...ListOption) ([]*In
 }
 
 // Adjust sets the units on hand and the unit price of a SKU, creating the
-// item when it does not exist yet.
-func (uc *InventoryUsecase) Adjust(ctx context.Context, sku string, onHand int32, unitPrice int64) (*InventoryItem, error) {
-	if strings.TrimSpace(sku) == "" {
+// item when adjustment.Version is 0. OnHand is an absolute count, so an
+// existing item is only updated from its current version: otherwise a count
+// made before an order was fulfilled would put its units back in stock. It
+// returns ErrOrderVersionConflict when the version is not the current one,
+// and ErrInventoryNotFound when a version is given for a missing item.
+func (uc *InventoryUsecase) Adjust(ctx context.Context, adjustment *InventoryItem) (*InventoryItem, error) {
+	if adjustment == nil || strings.TrimSpace(adjustment.SKU) == "" {
 		return nil, ErrInventoryInvalidAdjustment
 	}
 	var adjusted *InventoryItem
 	err := uc.tx.InTx(ctx, func(ctx context.Context) error {
-		item, err := uc.repo.FindItem(ctx, sku)
-		if errors.Is(err, ErrInventoryNotFound) {
-			item = &InventoryItem{SKU: sku}
-			if err := item.Adjust(onHand, unitPrice); err != nil {
+		item, err := uc.repo.FindItem(ctx, adjustment.SKU)
+		if errors.Is(err, ErrInventoryNotFound) && adjustment.Version == 0 {
+			item = &InventoryItem{SKU: adjustment.SKU}
+			if err := item.Adjust(adjustment.OnHand, adjustment.UnitPrice); err != nil {
 				return err
 			}
 			adjusted, err = uc.repo.CreateItem(ctx, item)
@@ -163,7 +167,10 @@ func (uc *InventoryUsecase) Adjust(ctx context.Context, sku string, onHand int32
 		if err != nil {
 			return err
 		}
-		if err := item.Adjust(onHand, unitPrice); err != nil {
+		if item.Version != adjustment.Version {
+			return ErrOrderVersionConflict
+		}
+		if err := item.Adjust(adjustment.OnHand, adjustment.UnitPrice); err != nil {
 			return err
 		}
 		adjusted, err = uc.repo.UpdateItem(ctx, item)

@@ -40,3 +40,10 @@ func TestHealthServerReadinessAndDrain(t *testing.T) {
 		t.Errorf("dependency check called %d times, want 3", checks)
 	}
 }
+
+func TestHealthServerBoundsIdleConnections(t *testing.T) {
+	srv := NewHealthServer("127.0.0.1:0")
+	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 {
+		t.Fatalf("ReadHeaderTimeout = %v, IdleTimeout = %v; want both set", srv.ReadHeaderTimeout, srv.IdleTimeout)
+	}
+}

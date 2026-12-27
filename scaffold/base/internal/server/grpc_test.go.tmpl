@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/viktorngo/go-fullstack/internal/conf"
@@ -61,7 +62,7 @@ func TestGRPCHidesInternalErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() { _ = srv.Start(context.Background()) }()
-	t.Cleanup(srv.Server.Stop)
+	t.Cleanup(srv.Server.Server.Stop)
 	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
@@ -83,4 +84,58 @@ func TestGRPCHidesInternalErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("stream", stream.RecvMsg(&emptypb.Empty{}))
+}
+
+// A stream that waits for changes never ends by itself, so without a drain
+// signal it holds a graceful stop until the deadline.
+func TestGRPCStopEndsOpenStreams(t *testing.T) {
+	srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, nil)
+	srv.RegisterService(&grpc.ServiceDesc{
+		ServiceName: "fixtures.Watching",
+		HandlerType: (*any)(nil),
+		Streams: []grpc.StreamDesc{{
+			StreamName: "Watch",
+			Handler: func(_ any, stream grpc.ServerStream) error {
+				if err := stream.SendMsg(&emptypb.Empty{}); err != nil {
+					return err
+				}
+				<-stream.Context().Done()
+				return stream.Context().Err()
+			},
+			ServerStreams: true,
+		}},
+	}, nil)
+	endpoint, err := srv.Endpoint() // starts listening
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Start(context.Background()) }()
+	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	stream, err := conn.NewStream(t.Context(), &grpc.StreamDesc{ServerStreams: true}, "/fixtures.Watching/Watch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.CloseSend(); err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.RecvMsg(&emptypb.Empty{}); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	if err := srv.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil {
+		t.Error("Stop waited for the open stream until its deadline")
+	}
+	// Unavailable tells the client to reconnect to another replica.
+	if err := stream.RecvMsg(&emptypb.Empty{}); status.Code(err) != codes.Unavailable || !strings.Contains(err.Error(), "server is stopping") {
+		t.Errorf("stream ended with %v, want Unavailable: server is stopping", err)
+	}
 }

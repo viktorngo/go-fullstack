@@ -131,25 +131,25 @@ func TestInventoryItemAdjust(t *testing.T) {
 func TestInventoryAdjustCreatesThenUpdates(t *testing.T) {
 	store := newMemStore()
 	uc := NewInventoryUsecase(store, store)
-	created, err := uc.Adjust(t.Context(), "shirt", 10, 150_000)
+	created, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 10, UnitPrice: 150_000})
 	if err != nil || created.OnHand != 10 || created.UnitPrice != 150_000 || created.Version != 1 {
 		t.Fatalf("Adjust(new) = %+v, %v", created, err)
 	}
-	updated, err := uc.Adjust(t.Context(), "shirt", 7, 160_000)
+	updated, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 7, UnitPrice: 160_000, Version: 1})
 	if err != nil || updated.OnHand != 7 || updated.UnitPrice != 160_000 || updated.Version != 2 {
 		t.Fatalf("Adjust(existing) = %+v, %v", updated, err)
 	}
-	if _, err := uc.Adjust(t.Context(), "", 1, 1); !errors.Is(err, ErrInventoryInvalidAdjustment) {
+	if _, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "", OnHand: 1, UnitPrice: 1}); !errors.Is(err, ErrInventoryInvalidAdjustment) {
 		t.Fatalf("Adjust(empty sku) = %v", err)
 	}
-	if _, err := uc.Adjust(t.Context(), "hat", -1, 1); !errors.Is(err, ErrInventoryInvalidAdjustment) || len(store.items) != 1 {
+	if _, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "hat", OnHand: -1, UnitPrice: 1}); !errors.Is(err, ErrInventoryInvalidAdjustment) || len(store.items) != 1 {
 		t.Fatalf("Adjust(negative) = %v, items %d", err, len(store.items))
 	}
 	// On hand cannot drop below what is reserved.
 	if err := uc.Reserve(t.Context(), uuid.Must(uuid.NewV7()), []OrderLine{{SKU: "shirt", Quantity: 5}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := uc.Adjust(t.Context(), "shirt", 4, 160_000); !errors.Is(err, ErrInventoryInvalidAdjustment) {
+	if _, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 4, UnitPrice: 160_000, Version: 3}); !errors.Is(err, ErrInventoryInvalidAdjustment) {
 		t.Fatalf("Adjust(below reserved) = %v", err)
 	}
 	if got, err := uc.Get(t.Context(), "shirt"); err != nil || got.Available() != 2 {
@@ -157,6 +157,38 @@ func TestInventoryAdjustCreatesThenUpdates(t *testing.T) {
 	}
 	if _, err := uc.Get(t.Context(), "ghost"); !errors.Is(err, ErrInventoryNotFound) {
 		t.Fatalf("Get(missing) = %v", err)
+	}
+}
+
+// TestInventoryAdjustNeedsCurrentVersion: on hand is an absolute count, so an
+// adjustment based on a stale read would undo the stock a fulfilled order
+// took.
+func TestInventoryAdjustNeedsCurrentVersion(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", OnHand: 10, UnitPrice: 100})
+	uc := NewInventoryUsecase(store, store)
+	read, err := uc.Get(t.Context(), "shirt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, lines := uuid.Must(uuid.NewV7()), []OrderLine{{SKU: "shirt", Quantity: 3}}
+	if err := uc.Reserve(t.Context(), order, lines); err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.consume(t.Context(), order, lines); err != nil {
+		t.Fatal(err)
+	}
+	for name, version := range map[string]int64{"stale": read.Version, "none": 0} {
+		_, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 15, UnitPrice: 100, Version: version})
+		if !errors.Is(err, ErrOrderVersionConflict) || store.items["shirt"].OnHand != 7 {
+			t.Errorf("Adjust(%s version) = %v, on hand %d; want ErrOrderVersionConflict and 7", name, err, store.items["shirt"].OnHand)
+		}
+	}
+	current := store.items["shirt"].Version
+	if got, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 12, UnitPrice: 100, Version: current}); err != nil || got.OnHand != 12 {
+		t.Errorf("Adjust(current version) = %+v, %v", got, err)
+	}
+	if _, err := uc.Adjust(t.Context(), &InventoryItem{SKU: "ghost", OnHand: 1, Version: 1}); !errors.Is(err, ErrInventoryNotFound) || len(store.items) != 1 {
+		t.Errorf("Adjust(missing item with a version) = %v, items %d", err, len(store.items))
 	}
 }
 

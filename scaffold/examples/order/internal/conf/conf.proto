@@ -78,6 +78,14 @@ message Data {
     // Create or update tables from the ent schema on startup. Leave false in
     // production and apply migrations as a separate, reviewed step.
     bool auto_migrate = 4;
+    // Connections one process may open. Defaults to 25. Keep the sum over all
+    // replicas and modes under max_connections of the server.
+    int32 max_open_conns = 5;
+    // Connections kept open for reuse. Defaults to max_open_conns.
+    int32 max_idle_conns = 6;
+    // Age at which a connection is replaced. Defaults to 3 minutes; keep it
+    // below wait_timeout of the server and the idle timeout of any proxy.
+    google.protobuf.Duration conn_max_lifetime = 7;
   }
   // Kafka configures the producer used by repos that publish events.
   message Kafka {

@@ -103,6 +103,35 @@ func TestCreateOrderTakesCustomerFromCaller(t *testing.T) {
 	assertReason(t, err, http.StatusNotFound, v1.ErrorReason_INVENTORY_NOT_FOUND.String())
 }
 
+func TestCreateOrderRetriesWithRequestID(t *testing.T) {
+	f := newOrderFixture(t)
+	create := func(ctx context.Context, requestID string, quantity int32) (*v1.Order, error) {
+		return f.svc.CreateOrder(ctx, &v1.CreateOrderRequest{
+			RequestId: requestID,
+			Order:     &v1.Order{Lines: []*v1.OrderLine{{Sku: "SHIRT", Quantity: quantity}}},
+		})
+	}
+	requestID := uuid.NewString()
+	first, err := create(customerA, requestID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := create(customerA, requestID, 1)
+	if err != nil || again.GetId() != first.GetId() {
+		t.Fatalf("retry = %v, %v; want order %s", again, err, first.GetId())
+	}
+	other, err := create(customerB, requestID, 1)
+	if err != nil || other.GetId() == first.GetId() {
+		t.Fatalf("other customer = %v, %v; want an order of its own", other, err)
+	}
+	_, err = create(customerA, requestID, 2)
+	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	for _, malformed := range []string{"retry-1", uuid.Nil.String()} {
+		_, err = create(customerA, malformed, 1)
+		assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	}
+}
+
 func TestOrderServiceRequiresCaller(t *testing.T) {
 	f := newOrderFixture(t)
 	order := f.place(t, customerA)
@@ -358,6 +387,18 @@ func (r *fakeOrderRepo) FindByID(_ context.Context, id uuid.UUID) (*biz.Order, e
 	}
 	clone := *order
 	return &clone, nil
+}
+
+func (r *fakeOrderRepo) FindByRequestID(_ context.Context, customerID string, requestID uuid.UUID) (*biz.Order, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, order := range r.orders {
+		if order.CustomerID == customerID && order.RequestID == requestID {
+			clone := *order
+			return &clone, nil
+		}
+	}
+	return nil, biz.ErrOrderNotFound
 }
 
 func (r *fakeOrderRepo) ListOrders(ctx context.Context, customerID string, opts ...biz.ListOption) ([]*biz.Order, error) {

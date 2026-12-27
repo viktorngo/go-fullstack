@@ -54,6 +54,13 @@ func (s *OrderService) CreateOrder(ctx context.Context, req *v1.CreateOrderReque
 	}
 	order := convertOrder(req.GetOrder())
 	order.CustomerID = caller.Subject
+	if req.GetRequestId() != "" {
+		requestID, err := uuid.Parse(req.GetRequestId())
+		if err != nil || requestID == uuid.Nil {
+			return nil, biz.ErrOrderInvalidArgument.WithCause(err)
+		}
+		order.RequestID = requestID
+	}
 	created, err := s.uc.Create(ctx, order)
 	if err != nil {
 		return nil, err

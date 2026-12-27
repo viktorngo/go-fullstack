@@ -103,8 +103,11 @@ type OrderLine struct {
 // Order is an Order model. Money is int64 VNĐ minor units. Version is the
 // optimistic lock: a repo update matches it and increments it.
 type Order struct {
-	ID           uuid.UUID
-	CustomerID   string
+	ID         uuid.UUID
+	CustomerID string
+	// RequestID is the client's idempotency key, unique per customer;
+	// uuid.Nil when it sent none.
+	RequestID    uuid.UUID
 	Lines        []OrderLine
 	Total        int64
 	Status       OrderStatus
@@ -160,6 +163,9 @@ type Transaction interface {
 type OrderRepo interface {
 	// FindByID returns the order with its lines, or ErrOrderNotFound.
 	FindByID(context.Context, uuid.UUID) (*Order, error)
+	// FindByRequestID returns the customer's order placed with requestID, or
+	// ErrOrderNotFound.
+	FindByRequestID(ctx context.Context, customerID string, requestID uuid.UUID) (*Order, error)
 	// ListOrders lists the orders of one customer. customerID is never
 	// empty.
 	ListOrders(ctx context.Context, customerID string, opts ...ListOption) ([]*Order, error)
@@ -169,7 +175,8 @@ type OrderRepo interface {
 	// before the given time, oldest first.
 	ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*Order, error)
 	// CreateOrder inserts the order and its lines, assigning ID, CreatedAt,
-	// UpdatedAt and Version.
+	// UpdatedAt and Version. It returns ErrOrderVersionConflict when the
+	// customer already has an order with the same RequestID.
 	CreateOrder(context.Context, *Order) (*Order, error)
 	// UpdateOrderStatus persists Status and CancelReason when the stored
 	// version still equals order.Version, and increments it. Otherwise it
@@ -266,12 +273,61 @@ func (uc *OrderUsecase) ListAll(ctx context.Context, opts ...ListOption) ([]*Ord
 // (ErrInventoryNotFound for an unknown sku), computes the total, and stores
 // the PENDING order with its PLACED event in one transaction. Stock is
 // reserved later, by Reserve.
+//
+// With a RequestID a retry is harmless: Create returns the order the
+// customer already placed with it, and publishes nothing. The same RequestID
+// with other lines is ErrOrderInvalidArgument.
 func (uc *OrderUsecase) Create(ctx context.Context, order *Order) (*Order, error) {
 	if err := validateNewOrder(order); err != nil {
 		return nil, err
 	}
+	if order.RequestID == uuid.Nil {
+		return uc.place(ctx, order)
+	}
+	placed, err := uc.placedBefore(ctx, order)
+	if !errors.Is(err, ErrOrderNotFound) {
+		return placed, err
+	}
+	created, err := uc.place(ctx, order)
+	if errors.Is(err, ErrOrderVersionConflict) {
+		// A concurrent call with the same RequestID may have won.
+		if placed, findErr := uc.placedBefore(ctx, order); !errors.Is(findErr, ErrOrderNotFound) {
+			return placed, findErr
+		}
+	}
+	return created, err
+}
+
+// placedBefore returns the order the customer placed with order.RequestID,
+// or ErrOrderNotFound.
+func (uc *OrderUsecase) placedBefore(ctx context.Context, order *Order) (*Order, error) {
+	placed, err := uc.repo.FindByRequestID(ctx, order.CustomerID, order.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	if !sameLines(placed.Lines, order.Lines) {
+		return nil, ErrOrderInvalidArgument
+	}
+	return placed, nil
+}
+
+// sameLines reports whether two orders ask for the same quantity of the same
+// skus. A sku appears once per order; prices are not compared.
+func sameLines(a, b []OrderLine) bool {
+	quantities := make(map[string]int32, len(a))
+	for _, line := range a {
+		quantities[line.SKU] = line.Quantity
+	}
+	return len(a) == len(b) && !slices.ContainsFunc(b, func(line OrderLine) bool {
+		return quantities[line.SKU] != line.Quantity
+	})
+}
+
+// place stores a valid new order with its PLACED event.
+func (uc *OrderUsecase) place(ctx context.Context, order *Order) (*Order, error) {
 	placed := &Order{
 		CustomerID: order.CustomerID,
+		RequestID:  order.RequestID,
 		Lines:      make([]OrderLine, 0, len(order.Lines)),
 		Status:     OrderStatusPending,
 	}
@@ -472,8 +528,12 @@ func (uc *OrderUsecase) publish(ctx context.Context, typ OrderEventType, order *
 	})
 }
 
+// maxOrderLines bounds the work of one order: placing, reserving and
+// releasing it take a few statements per line in one transaction.
+const maxOrderLines = 100
+
 func validateNewOrder(order *Order) error {
-	if order == nil || strings.TrimSpace(order.CustomerID) == "" || len(order.Lines) == 0 {
+	if order == nil || strings.TrimSpace(order.CustomerID) == "" || len(order.Lines) == 0 || len(order.Lines) > maxOrderLines {
 		return ErrOrderInvalidArgument
 	}
 	skus := make([]string, 0, len(order.Lines))

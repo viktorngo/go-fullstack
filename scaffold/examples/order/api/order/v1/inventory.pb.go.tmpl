@@ -315,7 +315,10 @@ type AdjustStockRequest struct {
 	// New price of one unit in VNĐ minor units. Must not be negative. Orders
 	// already placed keep the price they froze. Must be sent, and 0 is valid,
 	// as for on_hand.
-	UnitPrice     *int64 `protobuf:"varint,3,opt,name=unit_price,json=unitPrice,proto3,oneof" json:"unit_price,omitempty"`
+	UnitPrice *int64 `protobuf:"varint,3,opt,name=unit_price,json=unitPrice,proto3,oneof" json:"unit_price,omitempty"`
+	// InventoryItem.version the adjustment is based on. Leave it out (0) to
+	// create the item.
+	Version       int64 `protobuf:"varint,4,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -371,6 +374,13 @@ func (x *AdjustStockRequest) GetUnitPrice() int64 {
 	return 0
 }
 
+func (x *AdjustStockRequest) GetVersion() int64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 var File_order_v1_inventory_proto protoreflect.FileDescriptor
 
 const file_order_v1_inventory_proto_rawDesc = "" +
@@ -394,12 +404,13 @@ const file_order_v1_inventory_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\x12\x16\n" +
 	"\x06filter\x18\x03 \x01(\tR\x06filter\x12\x19\n" +
-	"\border_by\x18\x04 \x01(\tR\aorderBy\"\x88\x01\n" +
+	"\border_by\x18\x04 \x01(\tR\aorderBy\"\xa2\x01\n" +
 	"\x12AdjustStockRequest\x12\x15\n" +
 	"\x03sku\x18\x01 \x01(\tB\x03\xe0A\x02R\x03sku\x12\x1c\n" +
 	"\aon_hand\x18\x02 \x01(\x05H\x00R\x06onHand\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"unit_price\x18\x03 \x01(\x03H\x01R\tunitPrice\x88\x01\x01B\n" +
+	"unit_price\x18\x03 \x01(\x03H\x01R\tunitPrice\x88\x01\x01\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\x03R\aversionB\n" +
 	"\n" +
 	"\b_on_handB\r\n" +
 	"\v_unit_price2\xf1\x02\n" +

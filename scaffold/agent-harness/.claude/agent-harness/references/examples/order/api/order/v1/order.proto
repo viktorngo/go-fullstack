@@ -16,8 +16,11 @@ service OrderService {
   // and quantity of each line; the server takes customer_id from the token,
   // freezes each line's unit_price from the inventory catalog, computes total
   // and returns the order in ORDER_STATUS_PENDING.
-  // Returns INVALID_ARGUMENT if the request fails validation, or NOT_FOUND
-  // (INVENTORY_NOT_FOUND) if a sku is not in the catalog.
+  // With a request_id the call is safe to retry: a second call with the same
+  // request_id and lines returns the order the first one placed.
+  // Returns INVALID_ARGUMENT if the request fails validation or reuses a
+  // request_id with other lines, or NOT_FOUND (INVENTORY_NOT_FOUND) if a sku
+  // is not in the catalog.
   rpc CreateOrder (CreateOrderRequest) returns (Order) {
     option (google.api.http) = {
       post: "/v1/orders/create"
@@ -119,7 +122,7 @@ message Order {
   // The customer who placed the order: the subject of the caller's token.
   // Never accepted from the client.
   string customer_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // The ordered lines, one per sku.
+  // The ordered lines, one per sku; at most 100.
   repeated OrderLine lines = 3 [(google.api.field_behavior) = REQUIRED];
   // Sum of quantity * unit_price over the lines, in VNĐ minor units.
   int64 total = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -161,6 +164,10 @@ message CreateOrderRequest {
   // The order to place. Only lines[].sku and lines[].quantity are read; every
   // other field is ignored on input and populated by the server.
   Order order = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional. A UUID the client generates for this order and sends again,
+  // unchanged, when it retries (AIP-155). It is unique per customer. Without
+  // it every call places a new order.
+  string request_id = 2;
 }
 
 // GetOrderRequest is the input for OrderService.GetOrder.

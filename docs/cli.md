@@ -140,7 +140,7 @@ Sau khi cập nhật, chạy `<PREFIX>_SWAGGER_ENABLED=true docker compose up --
 
 Trong project đã sinh, chạy mỗi mode trong một tiến trình riêng. Giá trị mặc định khi bỏ tên mode là component chạy được đầu tiên theo thứ tự checklist lúc tạo project. Dùng tên mode rõ ràng khi viết script.
 
-Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project; DSN cần `parseTime=true`. Khung rỗng chưa cần database. Sau đó chạy:
+Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project; DSN cần `parseTime=true&loc=UTC`. Khung rỗng chưa cần database. Sau đó chạy:
 
 ```sh
 # Terminal 1

@@ -378,7 +378,14 @@ services:
 
 `configs/database.yaml` leaves the database driver empty, so a process started
 directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
-`KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true`. Compose sets both.
+`KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true&loc=UTC`. Compose
+sets both. With another `loc`, hosts in different time zones store different
+times for the same instant.
+
+Each process opens at most 25 connections and replaces them after 3 minutes.
+Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and
+`KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below
+MySQL's `max_connections`.
 
 ### Run the frontend
 

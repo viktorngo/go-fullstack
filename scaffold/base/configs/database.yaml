@@ -1,7 +1,11 @@
 # No database is opened while the driver is empty. Compose sets both values. For
 # a direct run set KRATOS_DATABASE_DRIVER=mysql and KRATOS_DATABASE_SOURCE, a DSN
-# with parseTime=true. Never write a DSN with a password in this file.
+# with parseTime=true&loc=UTC. Never write a DSN with a password in this file.
 data:
   database:
     driver: ${DATABASE_DRIVER:}
     source: ${DATABASE_SOURCE:}
+    # Connections of one process; keep replicas * max_open_conns below
+    # MySQL's max_connections.
+    max_open_conns: ${DATABASE_MAX_OPEN_CONNS:25}
+    conn_max_lifetime: ${DATABASE_CONN_MAX_LIFETIME:180s}

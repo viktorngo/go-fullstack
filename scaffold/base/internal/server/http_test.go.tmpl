@@ -163,3 +163,10 @@ func TestHTTPStopWithExpiredContextAndNoWebSocket(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPServerBoundsIdleConnections(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{Http: &conf.Server_HTTP{}}, nil)
+	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 {
+		t.Fatalf("ReadHeaderTimeout = %v, IdleTimeout = %v; want both set", srv.ReadHeaderTimeout, srv.IdleTimeout)
+	}
+}

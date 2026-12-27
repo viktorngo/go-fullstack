@@ -11,6 +11,24 @@ import (
 
 const readinessTimeout = time.Second
 
+const (
+	// readHeaderTimeout ends a connection that never finishes its request header.
+	readHeaderTimeout = 10 * time.Second
+	// idleTimeout ends a keep-alive connection between requests. Keep it longer
+	// than the idle timeout of the load balancer in front, so that the balancer
+	// never reuses a connection this server is closing.
+	idleTimeout = 2 * time.Minute
+)
+
+// boundConnections limits how long a client can hold a connection without
+// sending a request. net/http has no limit by default. A request in progress,
+// including a stream, is not affected.
+func boundConnections(srv *kratoshttp.Server) *kratoshttp.Server {
+	srv.ReadHeaderTimeout = readHeaderTimeout
+	srv.IdleTimeout = idleTimeout
+	return srv
+}
+
 // HealthServer exposes process liveness and readiness for the dependencies of
 // the current mode on a separate listener.
 type HealthServer struct {
@@ -24,7 +42,7 @@ func NewHealthServer(addr string, checks ...func(context.Context) error) *Health
 		addr = ":8081"
 	}
 	s := &HealthServer{
-		Server: kratoshttp.NewServer(kratoshttp.Address(addr), kratoshttp.Timeout(readinessTimeout)),
+		Server: boundConnections(kratoshttp.NewServer(kratoshttp.Address(addr), kratoshttp.Timeout(readinessTimeout))),
 		checks: checks,
 	}
 	s.HandleFunc("/livez", func(w http.ResponseWriter, _ *http.Request) {

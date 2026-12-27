@@ -6,7 +6,7 @@ workflow:
     - when: always
 
 default:
-  image: golang:1.27.4
+  image: golang:1.27.5
 
 go-check:
   rules:

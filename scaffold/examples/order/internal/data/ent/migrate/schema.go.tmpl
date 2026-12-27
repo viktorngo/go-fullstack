@@ -38,6 +38,7 @@ var (
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "customer_id", Type: field.TypeString},
+		{Name: "request_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "status", Type: field.TypeInt32},
 		{Name: "cancel_reason", Type: field.TypeInt32, Default: 0},
 		{Name: "total", Type: field.TypeInt64},
@@ -62,7 +63,17 @@ var (
 			{
 				Name:    "order_status_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{OrdersColumns[4], OrdersColumns[1]},
+				Columns: []*schema.Column{OrdersColumns[5], OrdersColumns[1]},
+			},
+			{
+				Name:    "order_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{OrdersColumns[1]},
+			},
+			{
+				Name:    "order_customer_id_request_id",
+				Unique:  true,
+				Columns: []*schema.Column{OrdersColumns[3], OrdersColumns[4]},
 			},
 		},
 	}

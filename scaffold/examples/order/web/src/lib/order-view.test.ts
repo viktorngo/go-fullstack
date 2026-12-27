@@ -79,6 +79,9 @@ describe('status rules', () => {
   test('the new-order form rejects lines the API would reject', () => {
     expect(checkLines([{ sku: 'SHIRT', quantity: 1 }, { sku: 'SOCKS', quantity: 2147483647 }])).toBe('');
     expect(checkLines([])).toBe('Add at least one line.');
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ sku: `SKU-${i}`, quantity: 1 }));
+    expect(checkLines(many(100))).toBe('');
+    expect(checkLines(many(101))).toBe('An order has at most 100 lines.');
     expect(checkLines([{ sku: ' ', quantity: 1 }])).toBe('Line 1: enter a SKU.');
     for (const quantity of [0, -1, 1.5, Number.NaN, 2147483648]) {
       expect(checkLines([{ sku: 'SHIRT', quantity: 1 }, { sku: 'SOCKS', quantity }]), String(quantity)).toMatch(/^Line 2: the quantity must be a whole number from 1 to 2147483647\.$/);

@@ -96,7 +96,21 @@ func (s *memStore) ListPendingOrdersBefore(_ context.Context, before time.Time, 
 	return out, nil
 }
 
+func (s *memStore) FindByRequestID(_ context.Context, customerID string, requestID uuid.UUID) (*Order, error) {
+	for _, o := range s.orders {
+		if o.CustomerID == customerID && o.RequestID == requestID {
+			return copyOrder(o), nil
+		}
+	}
+	return nil, ErrOrderNotFound
+}
+
 func (s *memStore) CreateOrder(_ context.Context, o *Order) (*Order, error) {
+	for _, stored := range s.orders {
+		if o.RequestID != uuid.Nil && stored.CustomerID == o.CustomerID && stored.RequestID == o.RequestID {
+			return nil, ErrOrderVersionConflict // the unique (customer_id, request_id) key
+		}
+	}
 	created := *copyOrder(*o)
 	created.ID = uuid.Must(uuid.NewV7())
 	if created.CreatedAt.IsZero() {
@@ -322,7 +336,7 @@ func TestOrderCreateFreezesInventoryPrice(t *testing.T) {
 		t.Fatalf("events = %+v", store.events)
 	}
 	// A later price change does not touch the placed order.
-	if _, err := uc.stock.Adjust(t.Context(), "shirt", 10, 200_000); err != nil {
+	if _, err := uc.stock.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 10, UnitPrice: 200_000, Version: 1}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := uc.Get(t.Context(), created.ID)
@@ -369,6 +383,100 @@ func TestOrderCreateRejectsInvalidInput(t *testing.T) {
 				t.Fatal("an invalid order was stored")
 			}
 		})
+	}
+}
+
+// TestOrderCreateIsIdempotentOnRequestID: a retry returns the order the
+// first call placed, at the price it froze, and publishes no second event.
+func TestOrderCreateIsIdempotentOnRequestID(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", UnitPrice: 150_000, OnHand: 10}, InventoryItem{SKU: "hat", UnitPrice: 90_000, OnHand: 10})
+	uc, _ := newOrderUsecase(store)
+	request := uuid.New()
+	create := func(customer string, request uuid.UUID, lines ...OrderLine) (*Order, error) {
+		return uc.Create(t.Context(), &Order{CustomerID: customer, RequestID: request, Lines: lines})
+	}
+	shirt, hat := OrderLine{SKU: "shirt", Quantity: 2}, OrderLine{SKU: "hat", Quantity: 1}
+	first, err := create("alice", request, shirt, hat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.stock.Adjust(t.Context(), &InventoryItem{SKU: "shirt", OnHand: 10, UnitPrice: 1, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// The order of the lines does not matter.
+	again, err := create("alice", request, hat, shirt)
+	if err != nil || again.ID != first.ID || again.Total != first.Total {
+		t.Fatalf("retry = %+v, %v; want order %s", again, err, first.ID)
+	}
+	if len(store.orders) != 1 || len(store.events) != 1 {
+		t.Fatalf("stored %d orders and %d events, want 1 and 1", len(store.orders), len(store.events))
+	}
+	for name, lines := range map[string][]OrderLine{
+		"other quantity": {{SKU: "shirt", Quantity: 3}, hat},
+		"fewer lines":    {shirt},
+		"other sku":      {shirt, {SKU: "sock", Quantity: 1}},
+	} {
+		if _, err := create("alice", request, lines...); !errors.Is(err, ErrOrderInvalidArgument) {
+			t.Errorf("reuse with %s = %v, want ErrOrderInvalidArgument", name, err)
+		}
+	}
+	// The key belongs to one customer, and calls without it never match.
+	other, err := create("bob", request, shirt, hat)
+	if err != nil || other.ID == first.ID || other.CustomerID != "bob" {
+		t.Fatalf("other customer = %+v, %v", other, err)
+	}
+	for range 2 {
+		if _, err := create("alice", uuid.Nil, shirt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.orders) != 4 {
+		t.Fatalf("stored %d orders, want 4", len(store.orders))
+	}
+}
+
+// racingRepo hides the order of a request id from the first lookup, as when
+// another call stores it between this one's lookup and insert.
+type racingRepo struct {
+	*memStore
+	lookups *int
+}
+
+func (r racingRepo) FindByRequestID(ctx context.Context, customerID string, requestID uuid.UUID) (*Order, error) {
+	if *r.lookups++; *r.lookups == 1 {
+		return nil, ErrOrderNotFound
+	}
+	return r.memStore.FindByRequestID(ctx, customerID, requestID)
+}
+
+func TestOrderCreateConcurrentRequestID(t *testing.T) {
+	store := newMemStore(InventoryItem{SKU: "shirt", UnitPrice: 150_000, OnHand: 10})
+	order := &Order{CustomerID: "alice", RequestID: uuid.New(), Lines: []OrderLine{{SKU: "shirt", Quantity: 1}}}
+	winner, err := store.CreateOrder(t.Context(), order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uc := NewOrderUsecase(racingRepo{memStore: store, lookups: new(int)}, NewInventoryUsecase(store, store), store, store, &fakeSignaler{}, slog.New(slog.DiscardHandler))
+	got, err := uc.Create(t.Context(), order)
+	if err != nil || got.ID != winner.ID || len(store.orders) != 1 || len(store.events) != 0 {
+		t.Fatalf("Create = %+v, %v with %d orders, %d events; want order %s", got, err, len(store.orders), len(store.events), winner.ID)
+	}
+}
+
+func TestOrderCreateLimitsLines(t *testing.T) {
+	store := newMemStore()
+	var lines []OrderLine
+	for i := range 101 {
+		sku := fmt.Sprintf("sku-%d", i)
+		store.items[sku] = InventoryItem{SKU: sku, UnitPrice: 1, OnHand: 1, Version: 1}
+		lines = append(lines, OrderLine{SKU: sku, Quantity: 1})
+	}
+	uc, _ := newOrderUsecase(store)
+	if _, err := uc.Create(t.Context(), &Order{CustomerID: "alice", Lines: lines}); !errors.Is(err, ErrOrderInvalidArgument) {
+		t.Fatalf("Create(101 lines) = %v, want ErrOrderInvalidArgument", err)
+	}
+	if _, err := uc.Create(t.Context(), &Order{CustomerID: "alice", Lines: lines[:100]}); err != nil {
+		t.Fatalf("Create(100 lines) = %v", err)
 	}
 }
 

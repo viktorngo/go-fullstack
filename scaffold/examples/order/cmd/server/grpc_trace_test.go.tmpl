@@ -56,7 +56,7 @@ func TestCreateOrderPropagatesTraceToOutbox(t *testing.T) {
 	t.Cleanup(cleanup)
 	tx := data.NewTransaction(d)
 	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
-	if _, err := stock.Adjust(t.Context(), "SHIRT", 1, 150000); err != nil {
+	if _, err := stock.Adjust(t.Context(), &biz.InventoryItem{SKU: "SHIRT", OnHand: 1, UnitPrice: 150000}); err != nil {
 		t.Fatal(err)
 	}
 	orders := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), nil, slog.New(slog.DiscardHandler))

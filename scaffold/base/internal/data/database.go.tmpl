@@ -1,0 +1,40 @@
+package data
+
+import (
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	entsql "entgo.io/ent/dialect/sql"
+)
+
+const (
+	defaultMaxOpenConns    = 25
+	defaultConnMaxLifetime = 3 * time.Minute
+)
+
+// openDatabase opens the configured database with a bounded connection pool.
+// database/sql alone opens any number of connections, keeps two for reuse and
+// never replaces one, so a burst exhausts the server and a connection the
+// server closed fails the next query.
+func openDatabase(c *conf.Data_Database) (*entsql.Driver, error) {
+	driver, err := entsql.Open(c.GetDriver(), c.GetSource())
+	if err != nil {
+		return nil, err
+	}
+	maxOpen, maxIdle, lifetime := int(c.GetMaxOpenConns()), int(c.GetMaxIdleConns()), c.GetConnMaxLifetime().AsDuration()
+	if maxOpen <= 0 {
+		maxOpen = defaultMaxOpenConns
+	}
+	if maxIdle <= 0 {
+		maxIdle = maxOpen
+	}
+	if lifetime <= 0 {
+		lifetime = defaultConnMaxLifetime
+	}
+	db := driver.DB()
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxIdle)
+	db.SetConnMaxLifetime(lifetime)
+	return driver, nil
+}

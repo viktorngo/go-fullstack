@@ -23,14 +23,17 @@ const (
 	outboxPollInterval = 250 * time.Millisecond
 	outboxRetryDelay   = 2 * time.Second
 	outboxClaimTimeout = 8 * time.Second
+	// outboxPublishTimeout is longer than the producer's delivery timeout and
+	// leaves part of the claim to commit the retry of a hung publish.
+	outboxPublishTimeout = 6 * time.Second
 )
 
 // OrderOutboxRelay delivers the outbox rows to the order events topic, keyed
 // by aggregate (order) id. It runs as a transport server in one mode. A row
 // stays in the database until Kafka acknowledges it, so delivery is at least
 // once: a crash between acknowledgement and commit replays the same event id.
-// Replicas share the work: each claims the oldest deliverable row with SKIP
-// LOCKED.
+// Replicas share the work: each claims the row available the longest with SKIP
+// LOCKED, so rows that keep failing take turns with the others.
 type OrderOutboxRelay struct {
 	data    *Data
 	logger  *slog.Logger
@@ -132,7 +135,7 @@ func (r *OrderOutboxRelay) Stop(ctx context.Context) error {
 	}
 }
 
-// deliverOne claims the oldest deliverable row, publishes it and deletes it
+// deliverOne claims the row available the longest, publishes it and deletes it
 // on acknowledgement, or defers it by outboxRetryDelay on failure. It reports
 // whether it found a row.
 func (r *OrderOutboxRelay) deliverOne(ctx context.Context) (bool, error) {
@@ -153,7 +156,7 @@ func (r *OrderOutboxRelay) deliverOne(ctx context.Context) (bool, error) {
 
 	query := tx.Outbox.Query().
 		Where(outbox.AvailableAtLTE(time.Now()), oldestAggregateEvent).
-		Order(outbox.ByID())
+		Order(outbox.ByAvailableAt(), outbox.ByID())
 	if lock {
 		query.ForUpdate(entsql.WithLockAction(entsql.SkipLocked))
 	}
@@ -166,7 +169,9 @@ func (r *OrderOutboxRelay) deliverOne(ctx context.Context) (bool, error) {
 	}
 
 	eventCtx := otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(event.TraceHeaders))
-	err = r.publish(eventCtx, event)
+	publishCtx, cancelPublish := context.WithTimeout(eventCtx, outboxPublishTimeout)
+	err = r.publish(publishCtx, event)
+	cancelPublish()
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()

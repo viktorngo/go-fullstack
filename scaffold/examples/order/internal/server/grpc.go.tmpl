@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
@@ -13,22 +14,31 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	"github.com/go-kratos/kratos/v3/transport/grpc"
 	ggrpc "google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
+// GRPCServer ends its open streams when it stops.
+type GRPCServer struct {
+	*grpc.Server
+	drain context.CancelFunc
+}
+
 // NewGRPCServer new a gRPC server.
-func NewGRPCServer(c *conf.Server, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer) *grpc.Server {
+func NewGRPCServer(c *conf.Server, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer) *GRPCServer {
 	srv := newGRPCServer(c, auth)
 	orderv1.RegisterOrderServiceServer(srv, orders)
 	orderv1.RegisterInventoryServiceServer(srv, inventory)
 	return srv
 }
 
-func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *grpc.Server {
+func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *GRPCServer {
 	traceMiddleware := tracing.Server()
 	recoverMiddleware := recovery.Recovery()
+	draining, drain := context.WithCancel(context.Background())
 	opts := []grpc.ServerOption{
 		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware, localCaller(auth)),
-		grpc.StreamInterceptor(grpcStreamInterceptor(middleware.Chain(
+		grpc.StreamInterceptor(endStreamsOn(draining), grpcStreamInterceptor(middleware.Chain(
 			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware, auth.middleware, localCaller(auth),
 		))),
 	}
@@ -42,7 +52,31 @@ func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *grpc.Server {
 	if settings.GetTimeout() != nil {
 		opts = append(opts, grpc.Timeout(settings.GetTimeout().AsDuration()))
 	}
-	return grpc.NewServer(opts...)
+	return &GRPCServer{Server: grpc.NewServer(opts...), drain: drain}
+}
+
+// Stop cancels the context of every open stream, then waits for the calls in
+// progress. A graceful stop alone would wait for a stream that watches for
+// changes until the deadline.
+func (s *GRPCServer) Stop(ctx context.Context) error {
+	s.drain()
+	return s.Server.Stop(ctx)
+}
+
+// endStreamsOn cancels stream contexts once draining is done. The client gets
+// Unavailable, which tells it to reconnect to another replica. A handler
+// blocked in Recv does not see its context; it ends when the client does.
+func endStreamsOn(draining context.Context) ggrpc.StreamServerInterceptor {
+	return func(srv any, stream ggrpc.ServerStream, _ *ggrpc.StreamServerInfo, handler ggrpc.StreamHandler) error {
+		ctx, cancel := context.WithCancel(stream.Context())
+		defer cancel()
+		defer context.AfterFunc(draining, cancel)()
+		err := handler(srv, grpcStream{ServerStream: stream, ctx: ctx})
+		if draining.Err() != nil && stream.Context().Err() == nil && errors.Is(err, context.Canceled) {
+			return status.Error(codes.Unavailable, "server is stopping")
+		}
+		return err
+	}
 }
 
 func grpcStreamInterceptor(m middleware.Middleware) ggrpc.StreamServerInterceptor {

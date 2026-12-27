@@ -22,6 +22,14 @@ service InventoryService {
 
   // AdjustStock sets the on_hand quantity and unit_price of a sku, creating
   // the inventory item if it does not exist yet. For staff.
+  // on_hand is an absolute count and fulfilling an order lowers it, so an
+  // update must name the version the count is based on: read the item with
+  // GetInventoryItem and send its version back. When the item changed since,
+  // read it again and retry with a count that includes the change.
+  // Returns ABORTED (ORDER_VERSION_CONFLICT) if version is not the item's
+  // current one, or is missing although the item exists.
+  // Returns NOT_FOUND (INVENTORY_NOT_FOUND) if version is set and no item
+  // exists with that sku.
   // Returns INVALID_ARGUMENT (INVENTORY_INVALID_ADJUSTMENT) if on_hand is
   // negative or below the reserved quantity, or unit_price is negative.
   // Returns INVALID_ARGUMENT if on_hand or unit_price is missing.
@@ -112,4 +120,7 @@ message AdjustStockRequest {
   // already placed keep the price they froze. Must be sent, and 0 is valid,
   // as for on_hand.
   optional int64 unit_price = 3;
+  // InventoryItem.version the adjustment is based on. Leave it out (0) to
+  // create the item.
+  int64 version = 4;
 }

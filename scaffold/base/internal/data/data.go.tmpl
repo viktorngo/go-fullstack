@@ -30,7 +30,7 @@ func NewData(c *conf.Data, logger *slog.Logger) (*Data, func(), error) {
 	var driver *entsql.Driver
 	if dc := c.GetDatabase(); dc.GetDriver() != "" {
 		var err error
-		driver, err = entsql.Open(dc.GetDriver(), dc.GetSource())
+		driver, err = openDatabase(dc)
 		if err != nil {
 			return nil, nil, err
 		}

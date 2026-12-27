@@ -517,7 +517,7 @@ go test ./...
 
 Every mode that uses MySQL needs a running MySQL 8.4 server and an existing
 database. Set `KRATOS_DATABASE_SOURCE` to your MySQL DSN with
-`parseTime=true`. The sample config points to the `test` database on
+`parseTime=true&loc=UTC`. The sample config points to the `test` database on
 `127.0.0.1:3306`. Install the Atlas CLI, then run the migration command from
 the project root with a MySQL URL for the migration account. The account needs
 permission to create and modify the application tables and maintain

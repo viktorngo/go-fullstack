@@ -34,9 +34,29 @@ export async function getOrder(id: string): Promise<OrderV1Order> {
   return data;
 }
 
+// A failed createOrder may still have placed the order: the reply can be lost.
+// The same lines are therefore sent again with the same request id, for which
+// the API returns the order it already placed. Other lines are a new order.
+let unanswered: { lines: string; requestId: string } | undefined;
+
 export async function createOrder(lines: NewOrderLine[]): Promise<OrderV1Order> {
-  const { data } = await orderServiceCreateOrder({ body: { lines }, throwOnError: true });
+  const key = JSON.stringify(lines);
+  if (unanswered?.lines !== key) unanswered = { lines: key, requestId: newRequestId() };
+  const { data } = await orderServiceCreateOrder({
+    body: { lines }, query: { requestId: unanswered.requestId }, throwOnError: true,
+  });
+  unanswered = undefined;
   return data;
+}
+
+// newRequestId is a random UUID (version 4). crypto.randomUUID exists only on
+// HTTPS and localhost; getRandomValues works on every origin.
+function newRequestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
 export async function payOrder(id: string): Promise<OrderV1Order> {

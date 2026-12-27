@@ -782,6 +782,7 @@ type OrderMutation struct {
 	created_at       *time.Time
 	updated_at       *time.Time
 	customer_id      *string
+	request_id       *uuid.UUID
 	status           *int32
 	addstatus        *int32
 	cancel_reason    *int32
@@ -1009,6 +1010,55 @@ func (m *OrderMutation) OldCustomerID(ctx context.Context) (v string, err error)
 // ResetCustomerID resets all changes to the "customer_id" field.
 func (m *OrderMutation) ResetCustomerID() {
 	m.customer_id = nil
+}
+
+// SetRequestID sets the "request_id" field.
+func (m *OrderMutation) SetRequestID(u uuid.UUID) {
+	m.request_id = &u
+}
+
+// RequestID returns the value of the "request_id" field in the mutation.
+func (m *OrderMutation) RequestID() (r uuid.UUID, exists bool) {
+	v := m.request_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequestID returns the old "request_id" field's value of the Order entity.
+// If the Order object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OrderMutation) OldRequestID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequestID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequestID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequestID: %w", err)
+	}
+	return oldValue.RequestID, nil
+}
+
+// ClearRequestID clears the value of the "request_id" field.
+func (m *OrderMutation) ClearRequestID() {
+	m.request_id = nil
+	m.clearedFields[order.FieldRequestID] = struct{}{}
+}
+
+// RequestIDCleared returns if the "request_id" field was cleared in this mutation.
+func (m *OrderMutation) RequestIDCleared() bool {
+	_, ok := m.clearedFields[order.FieldRequestID]
+	return ok
+}
+
+// ResetRequestID resets all changes to the "request_id" field.
+func (m *OrderMutation) ResetRequestID() {
+	m.request_id = nil
+	delete(m.clearedFields, order.FieldRequestID)
 }
 
 // SetStatus sets the "status" field.
@@ -1323,7 +1373,7 @@ func (m *OrderMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *OrderMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.created_at != nil {
 		fields = append(fields, order.FieldCreatedAt)
 	}
@@ -1332,6 +1382,9 @@ func (m *OrderMutation) Fields() []string {
 	}
 	if m.customer_id != nil {
 		fields = append(fields, order.FieldCustomerID)
+	}
+	if m.request_id != nil {
+		fields = append(fields, order.FieldRequestID)
 	}
 	if m.status != nil {
 		fields = append(fields, order.FieldStatus)
@@ -1359,6 +1412,8 @@ func (m *OrderMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case order.FieldCustomerID:
 		return m.CustomerID()
+	case order.FieldRequestID:
+		return m.RequestID()
 	case order.FieldStatus:
 		return m.Status()
 	case order.FieldCancelReason:
@@ -1382,6 +1437,8 @@ func (m *OrderMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldUpdatedAt(ctx)
 	case order.FieldCustomerID:
 		return m.OldCustomerID(ctx)
+	case order.FieldRequestID:
+		return m.OldRequestID(ctx)
 	case order.FieldStatus:
 		return m.OldStatus(ctx)
 	case order.FieldCancelReason:
@@ -1419,6 +1476,13 @@ func (m *OrderMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCustomerID(v)
+		return nil
+	case order.FieldRequestID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequestID(v)
 		return nil
 	case order.FieldStatus:
 		v, ok := value.(int32)
@@ -1528,7 +1592,11 @@ func (m *OrderMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *OrderMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(order.FieldRequestID) {
+		fields = append(fields, order.FieldRequestID)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -1541,6 +1609,11 @@ func (m *OrderMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *OrderMutation) ClearField(name string) error {
+	switch name {
+	case order.FieldRequestID:
+		m.ClearRequestID()
+		return nil
+	}
 	return fmt.Errorf("unknown Order nullable field %s", name)
 }
 
@@ -1556,6 +1629,9 @@ func (m *OrderMutation) ResetField(name string) error {
 		return nil
 	case order.FieldCustomerID:
 		m.ResetCustomerID()
+		return nil
+	case order.FieldRequestID:
+		m.ResetRequestID()
 		return nil
 	case order.FieldStatus:
 		m.ResetStatus()

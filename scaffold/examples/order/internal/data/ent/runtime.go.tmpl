@@ -67,11 +67,11 @@ func init() {
 	// order.CustomerIDValidator is a validator for the "customer_id" field. It is called by the builders before save.
 	order.CustomerIDValidator = orderDescCustomerID.Validators[0].(func(string) error)
 	// orderDescCancelReason is the schema descriptor for cancel_reason field.
-	orderDescCancelReason := orderFields[2].Descriptor()
+	orderDescCancelReason := orderFields[3].Descriptor()
 	// order.DefaultCancelReason holds the default value on creation for the cancel_reason field.
 	order.DefaultCancelReason = orderDescCancelReason.Default.(int32)
 	// orderDescVersion is the schema descriptor for version field.
-	orderDescVersion := orderFields[4].Descriptor()
+	orderDescVersion := orderFields[5].Descriptor()
 	// order.DefaultVersion holds the default value on creation for the version field.
 	order.DefaultVersion = orderDescVersion.Default.(int64)
 	// orderDescID is the schema descriptor for id field.

@@ -58,7 +58,7 @@ func newOrderAPI(t *testing.T) *orderAPI {
 	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
 	signals := &recordingSignaler{}
 	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler))
-	if _, err := stock.Adjust(t.Context(), "SHIRT", 10, 150000); err != nil {
+	if _, err := stock.Adjust(t.Context(), &biz.InventoryItem{SKU: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
 		t.Fatal(err)
 	}
 	c := &conf.Server{

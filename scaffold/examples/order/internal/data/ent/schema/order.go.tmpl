@@ -5,6 +5,7 @@ import (
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
 )
 
 // Order holds the schema definition for the Order entity: the persistent
@@ -26,6 +27,8 @@ func (Order) Fields() []ent.Field {
 	return []ent.Field{
 		// customer_id is the subject of the token that placed the order.
 		field.String("customer_id").NotEmpty().Immutable(),
+		// request_id is the client's idempotency key, NULL when it sent none.
+		field.UUID("request_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 		// status and cancel_reason store the values of the api enums
 		// order.v1.OrderStatus and order.v1.CancelReason. Only the biz
 		// transition table changes them.
@@ -53,5 +56,9 @@ func (Order) Indexes() []ent.Index {
 		index.Fields("customer_id", "created_at"),
 		// Orders by status and age (ListOrders filter, stale pending orders).
 		index.Fields("status", "created_at"),
+		// Every customer's orders, newest first (ListOrders of orders.admin).
+		index.Fields("created_at"),
+		// One order per request_id of a customer. A NULL never conflicts.
+		index.Fields("customer_id", "request_id").Unique(),
 	}
 }

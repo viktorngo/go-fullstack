@@ -494,9 +494,17 @@ type Data_Database struct {
 	Debug bool `protobuf:"varint,3,opt,name=debug,proto3" json:"debug,omitempty"`
 	// Create or update tables from the ent schema on startup. Leave false in
 	// production and apply migrations as a separate, reviewed step.
-	AutoMigrate   bool `protobuf:"varint,4,opt,name=auto_migrate,json=autoMigrate,proto3" json:"auto_migrate,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AutoMigrate bool `protobuf:"varint,4,opt,name=auto_migrate,json=autoMigrate,proto3" json:"auto_migrate,omitempty"`
+	// Connections one process may open. Defaults to 25. Keep the sum over all
+	// replicas and modes under max_connections of the server.
+	MaxOpenConns int32 `protobuf:"varint,5,opt,name=max_open_conns,json=maxOpenConns,proto3" json:"max_open_conns,omitempty"`
+	// Connections kept open for reuse. Defaults to max_open_conns.
+	MaxIdleConns int32 `protobuf:"varint,6,opt,name=max_idle_conns,json=maxIdleConns,proto3" json:"max_idle_conns,omitempty"`
+	// Age at which a connection is replaced. Defaults to 3 minutes; keep it
+	// below wait_timeout of the server and the idle timeout of any proxy.
+	ConnMaxLifetime *durationpb.Duration `protobuf:"bytes,7,opt,name=conn_max_lifetime,json=connMaxLifetime,proto3" json:"conn_max_lifetime,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Data_Database) Reset() {
@@ -555,6 +563,27 @@ func (x *Data_Database) GetAutoMigrate() bool {
 		return x.AutoMigrate
 	}
 	return false
+}
+
+func (x *Data_Database) GetMaxOpenConns() int32 {
+	if x != nil {
+		return x.MaxOpenConns
+	}
+	return 0
+}
+
+func (x *Data_Database) GetMaxIdleConns() int32 {
+	if x != nil {
+		return x.MaxIdleConns
+	}
+	return 0
+}
+
+func (x *Data_Database) GetConnMaxLifetime() *durationpb.Duration {
+	if x != nil {
+		return x.ConnMaxLifetime
+	}
+	return nil
 }
 
 // Kafka configures the producer used by repos that publish events.
@@ -701,16 +730,19 @@ const file_conf_conf_proto_rawDesc = "" +
 	"dlq_suffix\x18\a \x01(\tR\tdlqSuffixJ\x04\b\x03\x10\x04\x1a)\n" +
 	"\bTemporal\x12\x1d\n" +
 	"\n" +
-	"task_queue\x18\x01 \x01(\tR\ttaskQueue\"\xb3\x03\n" +
+	"task_queue\x18\x01 \x01(\tR\ttaskQueue\"\xc7\x04\n" +
 	"\x04Data\x125\n" +
 	"\bdatabase\x18\x01 \x01(\v2\x19.kratos.api.Data.DatabaseR\bdatabase\x12,\n" +
 	"\x05kafka\x18\x03 \x01(\v2\x16.kratos.api.Data.KafkaR\x05kafka\x125\n" +
-	"\btemporal\x18\x04 \x01(\v2\x19.kratos.api.Data.TemporalR\btemporal\x1as\n" +
+	"\btemporal\x18\x04 \x01(\v2\x19.kratos.api.Data.TemporalR\btemporal\x1a\x86\x02\n" +
 	"\bDatabase\x12\x16\n" +
 	"\x06driver\x18\x01 \x01(\tR\x06driver\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +
 	"\x05debug\x18\x03 \x01(\bR\x05debug\x12!\n" +
-	"\fauto_migrate\x18\x04 \x01(\bR\vautoMigrate\x1a'\n" +
+	"\fauto_migrate\x18\x04 \x01(\bR\vautoMigrate\x12$\n" +
+	"\x0emax_open_conns\x18\x05 \x01(\x05R\fmaxOpenConns\x12$\n" +
+	"\x0emax_idle_conns\x18\x06 \x01(\x05R\fmaxIdleConns\x12E\n" +
+	"\x11conn_max_lifetime\x18\a \x01(\v2\x19.google.protobuf.DurationR\x0fconnMaxLifetime\x1a'\n" +
 	"\x05Kafka\x12\x18\n" +
 	"\abrokers\x18\x01 \x03(\tR\abrokersJ\x04\b\x02\x10\x03\x1ad\n" +
 	"\bTemporal\x12\x1b\n" +
@@ -759,11 +791,12 @@ var file_conf_conf_proto_depIdxs = []int32{
 	10, // 10: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
 	10, // 11: kratos.api.Server.GRPC.timeout:type_name -> google.protobuf.Duration
 	10, // 12: kratos.api.Server.Kafka.retry_backoff:type_name -> google.protobuf.Duration
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	10, // 13: kratos.api.Data.Database.conn_max_lifetime:type_name -> google.protobuf.Duration
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_conf_conf_proto_init() }

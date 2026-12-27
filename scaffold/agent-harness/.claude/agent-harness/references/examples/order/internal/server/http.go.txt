@@ -69,7 +69,7 @@ func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 	if settings.GetTimeout() != nil {
 		opts = append(opts, http.Timeout(settings.GetTimeout().AsDuration()))
 	}
-	return withSwaggerUI(&HTTPServer{Server: http.NewServer(opts...), streams: streams}, settings)
+	return withSwaggerUI(&HTTPServer{Server: boundConnections(http.NewServer(opts...)), streams: streams}, settings)
 }
 
 type httpPayloadReader struct {

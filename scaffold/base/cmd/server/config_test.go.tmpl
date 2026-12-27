@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
 
 // TestLoadShippedConfig loads the real configs/ the way every process does at
 // startup, so a value the config proto cannot hold (a duration written as 24h
@@ -15,5 +20,36 @@ func TestLoadShippedConfig(t *testing.T) {
 	defer cleanup()
 	if bc.GetServer().GetStopTimeout().AsDuration() <= 0 {
 		t.Error("server.stop_timeout is not set")
+	}
+}
+
+// TestLoadConfigSplitsBrokers checks that one environment variable can list
+// every broker of a cluster.
+func TestLoadConfigSplitsBrokers(t *testing.T) {
+	dir := t.TempDir()
+	const config = `
+server:
+  kafka:
+    brokers: ["${KAFKA_BROKERS:127.0.0.1:9092}"]
+data:
+  kafka:
+    brokers: ["${KAFKA_BROKERS:127.0.0.1:9092}"]
+`
+	if err := os.WriteFile(filepath.Join(dir, "consumer.yaml"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for value, want := range map[string][]string{
+		"b1:9092":                     {"b1:9092"},
+		"b1:9092, b2:9092,b3:9092, ,": {"b1:9092", "b2:9092", "b3:9092"},
+	} {
+		t.Setenv("KRATOS_KAFKA_BROKERS", value)
+		bc, cleanup := loadConfig(dir)
+		cleanup()
+		if got := bc.GetServer().GetKafka().GetBrokers(); !slices.Equal(got, want) {
+			t.Errorf("KRATOS_KAFKA_BROKERS=%q: server brokers = %q, want %q", value, got, want)
+		}
+		if got := bc.GetData().GetKafka().GetBrokers(); !slices.Equal(got, want) {
+			t.Errorf("KRATOS_KAFKA_BROKERS=%q: data brokers = %q, want %q", value, got, want)
+		}
 	}
 }

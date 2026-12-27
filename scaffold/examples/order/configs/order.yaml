@@ -1,8 +1,12 @@
 data:
   database:
     driver: mysql
-    source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=Local&charset=utf8mb4}
+    source: ${DATABASE_SOURCE:root:root@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4}
     auto_migrate: false
+    # Connections of one process; keep replicas * max_open_conns below
+    # MySQL's max_connections.
+    max_open_conns: ${DATABASE_MAX_OPEN_CONNS:25}
+    conn_max_lifetime: ${DATABASE_CONN_MAX_LIFETIME:180s}
   # REST and gRPC signal the order fulfillment workflow (pay, cancel); the
   # worker reads the same keys from worker.yaml.
   temporal:

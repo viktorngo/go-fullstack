@@ -41,7 +41,9 @@ func NewSPAServer(dist string) (*kratoshttp.Server, error) {
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
 		r.SetURL(target)
 	}}
-	srv := kratoshttp.NewServer(kratoshttp.Address(addr))
+	// The REST API owns the request deadline. The Kratos default of one second
+	// would cut slow answers and every stream that passes through the proxy.
+	srv := boundConnections(kratoshttp.NewServer(kratoshttp.Address(addr), kratoshttp.Timeout(0)))
 	srv.Handle("/v1", proxy)
 	srv.HandlePrefix("/v1/", proxy)
 	srv.HandlePrefix("/", spaHandler(assets))
