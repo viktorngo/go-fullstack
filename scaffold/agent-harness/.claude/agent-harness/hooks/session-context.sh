@@ -39,6 +39,12 @@ else
     add 'The commit gate is not installed. When committing Go or proto changes, tell the user once that they can run: bash .claude/agent-harness/scripts/commit-gate.sh install'
   fi
 fi
-command -v gopls >/dev/null 2>&1 || add 'gopls is not on PATH. Navigate Go code with text search and say so.'
+# gopls on PATH does not mean that this session has the LSP tool: the plugin
+# that provides it may not be loaded, and a hook cannot see the tool list.
+if command -v gopls >/dev/null 2>&1; then
+  add 'Go symbols: use the LSP tool; look for it among the deferred tools too. If this session has none, run gopls in Bash, for example `gopls references file.go:line:column`, and say that the LSP tool is missing.'
+else
+  add 'gopls is not on PATH. Navigate Go code with text search and say so.'
+fi
 
 jq -nc --arg context "$context" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$context}}'

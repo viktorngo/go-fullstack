@@ -17,7 +17,8 @@ Read the spec, the plan and
 [layering and domain rules](../../agent-harness/references/kratos-ddd.md).
 Check `git status`; never stage, overwrite or commit work that is not yours. On
 `main` or `master`, create the branch the plan names before the first task.
-Without a Git repository, work without commits.
+Without a Git repository, do not commit: copy the source before each task and
+review the diff against it.
 
 ## For each task, in order
 
@@ -33,9 +34,9 @@ Without a Git repository, work without commits.
    `go test ./...` can miss when the task touches what they cover.
 5. Tick the task's boxes and stage only this task's files. Add the spec and
    plan to the first commit.
-6. Give project-reviewer the staged patch as a file, the acceptance criteria
-   and the check results. Fix what it finds and confirm, then repeat steps 4 to
-   6.
+6. Give project-reviewer this task's staged patch as a file, the acceptance
+   criteria and the check results. Fix what it finds and confirm, then repeat
+   steps 4 to 6 with the fix, until a review finds nothing that blocks.
 7. Commit with the plan's message, then start the next task in the same turn.
 
 **With the commit gate installed**, for a commit with Go or proto files:
@@ -64,16 +65,15 @@ Stop and ask only for:
 3. an effect outside this repository
 4. a plan so wrong that the spec must change
 
-Decide anything smaller yourself, write it under the task in the plan, and
-mention it at the end. Diagnose an unexpected failure with
-[project-debug](../project-debug/SKILL.md) before changing code.
+Decide anything smaller yourself and write it under the task. Diagnose an
+unexpected failure with [project-debug](../project-debug/SKILL.md) before
+changing code.
 
 ## Resuming
 
-After a new session or lost context, trust the files: the plan's `Status` and
-boxes, `git log` and `git status`. Review and commit ticked work that is still
-uncommitted, then continue at the first open box. Do not redo committed tasks or
-ask for approval again.
+Trust the files: the plan's `Status` and boxes, `git log` and `git status`.
+Review and commit ticked work that is still uncommitted, then continue at the
+first open box. Do not redo committed tasks or ask for approval again.
 
 ## Finish
 

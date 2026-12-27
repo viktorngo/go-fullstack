@@ -39,7 +39,9 @@ plan's boxes, and the actual commits.
 
 Read full relevant output and exit status. Report pre-existing and new failures
 without hiding either. A source edit after checks can invalidate evidence; rerun
-the affected checks before describing the final code as passing. LSP diagnostics,
+the affected checks before describing the final code as passing. It also outdates
+a review: send a fix made after the last review back to project-reviewer when the
+work needed one. LSP diagnostics,
 mock results, and another agent's success claim do not substitute for these checks.
 
 Return what changed, checks with commands/cwd/status, what they establish, and

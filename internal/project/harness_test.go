@@ -181,6 +181,43 @@ func TestHarnessHooksRun(t *testing.T) {
 	}
 }
 
+// TestHarnessPermissions checks that a project allows, without asking, exactly
+// the read-only gopls queries that code-navigation.md tells an agent to run.
+func TestHarnessPermissions(t *testing.T) {
+	root := filepath.Join(repoRoot, agentHarnessSource)
+	data, err := os.ReadFile(filepath.Join(root, harnessSettings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Permissions map[string][]string `json:"permissions"`
+	}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"allow": {
+		"Bash(gopls workspace_symbol:*)",
+		"Bash(gopls definition:*)",
+		"Bash(gopls references:*)",
+		"Bash(gopls implementation:*)",
+		"Bash(gopls call_hierarchy:*)",
+	}}
+	if !reflect.DeepEqual(settings.Permissions, want) {
+		t.Errorf("permissions = %v, want %v", settings.Permissions, want)
+	}
+	guide, err := os.ReadFile(filepath.Join(root, ".claude/agent-harness/references/code-navigation.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var documented []string
+	for _, match := range regexp.MustCompile("(?m)^\\|.*`gopls ([a-z_]+) ").FindAllStringSubmatch(string(guide), -1) {
+		documented = append(documented, "Bash(gopls "+match[1]+":*)")
+	}
+	if !reflect.DeepEqual(documented, want["allow"]) {
+		t.Errorf("code-navigation.md lists %v, want %v", documented, want["allow"])
+	}
+}
+
 func TestHarnessLinks(t *testing.T) {
 	dir := writeHarness(t)
 	link := regexp.MustCompile(`\]\(([^)#]+)(?:#[^)]*)?\)`)
@@ -268,12 +305,12 @@ func TestSessionContext(t *testing.T) {
 			plan:                            "# Billing\n\n**Status:** Approved 2026-01-02\n\n- [x] one\n- [ ] two\n- [ ] three\n",
 			"docs/plans/2026-01-01-done.md": "Status: Approved 2026-01-01\n\n- [x] one\n",
 			".git/hooks/pre-commit":         "#!/bin/bash\n# Agent Harness Kit pre-commit hook and staged-review workflow.\n",
-		}, true, full, []string{"Installed components: rest, worker.", plan, "Status: Approved 2026-01-02", "2 open"}, []string{"done.md", install, "gopls", "Git"}},
-		{"gate missing", map[string]string{manifestName: manifest}, true, full, []string{install}, []string{"docs/plans", "gopls"}},
+		}, true, full, []string{"Installed components: rest, worker.", plan, "Status: Approved 2026-01-02", "2 open", "LSP tool", "`gopls references"}, []string{"done.md", install, "not on PATH", "Git"}},
+		{"gate missing", map[string]string{manifestName: manifest}, true, full, []string{install}, []string{"docs/plans", "not on PATH"}},
 		{"gate called from another hook", map[string]string{manifestName: manifest, ".git/hooks/pre-commit": "#!/bin/sh\nbash .claude/agent-harness/scripts/commit-gate.sh guard\n"}, true, full, nil, []string{install}},
 		{"foreign hook", map[string]string{manifestName: manifest, ".git/hooks/pre-commit": "#!/bin/sh\n"}, true, full, []string{install}, nil},
 		{"outside Git", map[string]string{manifestName: manifest}, false, full, []string{"not a Git repository"}, []string{install}},
-		{"no Git and no gopls", map[string]string{manifestName: manifest}, false, toolPath(t, tools...), []string{"Git is not installed", "gopls is not on PATH"}, []string{install}},
+		{"no Git and no gopls", map[string]string{manifestName: manifest}, false, toolPath(t, tools...), []string{"Git is not installed", "gopls is not on PATH"}, []string{install, "gopls references"}},
 		{"no manifest", nil, false, full, []string{"go-fullstack list"}, nil},
 		{"broken manifest", map[string]string{manifestName: "{"}, false, full, []string{"go-fullstack list"}, nil},
 		{"plan without status", map[string]string{manifestName: manifest, plan: "- [ ] one\n"}, false, full, []string{plan, "no Status line"}, nil},

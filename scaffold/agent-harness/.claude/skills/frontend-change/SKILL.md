@@ -31,7 +31,10 @@ touches a shared module, component, or stylesheet, find its consumers.
   affected consumers. Use the generated client types at the API boundary.
 - For an affected form or write action, cover pending, success, and error states.
   Guard against duplicate submissions where they matter and preserve input when
-  a failed request can be retried. Keep controls labeled and usable by keyboard.
+  a failed request can be retried. After a version conflict (409), load the
+  current resource and show what changed next to the kept input; the user decides
+  before the next save, which sends the new version. Keep controls labeled and
+  usable by keyboard.
 
 ## Verify the result
 

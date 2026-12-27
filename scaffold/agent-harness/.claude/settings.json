@@ -1,4 +1,13 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(gopls workspace_symbol:*)",
+      "Bash(gopls definition:*)",
+      "Bash(gopls references:*)",
+      "Bash(gopls implementation:*)",
+      "Bash(gopls call_hierarchy:*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

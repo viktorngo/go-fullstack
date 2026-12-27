@@ -9,9 +9,10 @@
   when simplifying code.
 - Write the test first and see it fail for the intended reason. Find the cause
   of a bug before fixing it.
-- Use gopls for Go symbols and text search for literals, routes, configuration
-  and SQL. Name the locations you verified. Do not claim a symbol is absent or
-  unique without searching for it.
+- For callers, implementations and definitions of a Go symbol, use the LSP tool,
+  or `gopls` in Bash when the session has no LSP tool. Use text search for
+  literals, routes, configuration and SQL. Name the locations you verified. Do
+  not claim a symbol is absent or unique without searching for it.
 - Report each check's command, result and scope. An edit after a check makes
   its result stale. Say what you did not run.
 - Ask only for a decision that the request, the code and these documents do not

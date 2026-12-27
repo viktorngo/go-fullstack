@@ -18,6 +18,9 @@ Read [principles](../agent-harness/instructions/principles.md),
 [testing guidance](../agent-harness/references/testing.md). Review the supplied current diff
 against the requested behavior; do not edit source.
 
+For a whole-project review the input is a list of files instead of a diff. Read
+all of them, and check every row of the template contracts against the source.
+
 Input includes project/module root, acceptance criteria, explicit diff/snapshot,
 relevant files, project instructions, supplied check results, known limits, and
 requested response language. You have no shell: use the supplied diff and read

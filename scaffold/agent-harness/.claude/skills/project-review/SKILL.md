@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: Review a project release, PR, branch, or diff for correctness, production load, tests, and unnecessary complexity. Review-only requests do not authorize source edits.
+description: Review a diff, branch, PR, release or the whole project for correctness, architecture, production load, tests, and unnecessary complexity. Use it also when the user asks whether the project is well built, can scale or is ready for production. Review-only requests do not authorize source edits.
 ---
 # Review a project change
 
@@ -27,6 +27,8 @@ project/module root, acceptance criteria, relevant files, existing check output,
 known limits, and requested response language. For a trivial understood change,
 self-review is sufficient. When callers/types are in scope, also pass the exact
 symbol question and require semantic query evidence or an explicit tooling limit.
+If this session has no LSP tool, run the `gopls` queries yourself and put each
+command and its output in the handoff: the reviewer has no shell.
 Wait for the independent reviewer to finish and return the final report.
 If delegation is unavailable, apply its checklist and
 disclose that the review is not independent.
@@ -35,6 +37,25 @@ Validate each finding against the source: provide a concrete input or situation,
 location, consequence, severity, and smallest suitable fix. Include missing
 requirements and behavioral tests; do not invent findings from style preferences.
 Do not claim supplied test evidence was run by the reviewer.
+
+## Whole project
+
+A request without a diff, such as "review this project" or "is it ready for
+production?", covers the current source:
+
+1. Read the README, `configs/`, the `Dockerfile`, the Compose files and `deploy/`
+   for the workload, replica counts, limits and timeouts.
+2. Split the source into slices: each domain through `api`, `biz`, `data` and
+   `service`; the runtime (`cmd`, `internal/server`, `internal/transport`,
+   `configs/`, `Dockerfile`, Compose files, `deploy/`); and `web/`.
+3. Start one project-reviewer per slice, at the same time. Give it the list of
+   files to read in place of the patch, the workload from step 1, and the specs
+   or README as the acceptance criteria.
+4. Answer the user's question first: ready, ready after the listed fixes, or
+   not ready. Then the findings, the load each one appears at, and the checks
+   nobody ran.
+
+## Criteria and report
 
 Apply [review criteria](../../agent-harness/references/review-criteria.md) to every change,
 in direct and delegated review. In the handoff, say whether the MySQL and
@@ -50,6 +71,7 @@ Change code only within the user's authorized implementation work. During
 [implement-plan](../implement-plan/SKILL.md), identify the plan
 task that owns each finding. Apply fixes to the open task within its scope.
 Track fixes for earlier commits as separate follow-up tasks and verify each
-before committing it. After fixes, revisit affected findings and use project-verify
-on the final source. Use
+before committing it. A fix is new code that nobody has reviewed: send it back
+to project-reviewer with the finding it answers, until the reviewer reports
+nothing that blocks. Then use project-verify on the final source. Use
 [testing guidance](../../agent-harness/references/testing.md) when assessing tests.

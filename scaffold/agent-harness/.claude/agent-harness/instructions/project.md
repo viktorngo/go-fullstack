@@ -20,7 +20,7 @@ structure.
 
 A directory appears once something needs it. The session context
 lists the installed components. Add a missing one with
-`go-fullstack add <component>`; do not write its files by hand.
+`go-fullstack add <component>`, never by hand.
 
 ## Layers
 
@@ -33,8 +33,7 @@ Data flows client → DTO → `service` → DO → `biz` → DO → `data` → P
 | `data` | PO | DO ↔ PO | `biz` | `service`, DTOs |
 
 Only `cmd` wires layers. In `data`, only an event publisher uses an `api`
-message, to build its record. Needing another import means the design is wrong;
-do not add it.
+message, to build its record. If another import seems needed, fix the design.
 
 ## Commands
 
@@ -61,7 +60,7 @@ regenerate. Never edit an applied migration.
 | New feature, API, schema or business behavior | brainstorm → write-spec → write-plan → implement-plan |
 | Small change with a clear solution and no new API, schema or business behavior | project-change |
 | Bug or unexpected behavior | project-debug, then project-change |
-| Review a diff, branch or PR | project-review |
+| Review a diff, branch, PR or the whole project; judge architecture, scaling or production readiness | project-review |
 | Question about the code | Answer it; use project-explorer for a wide search |
 
 Invoke the skill before exploring or editing. With an approved spec or plan,
