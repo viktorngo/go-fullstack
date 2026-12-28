@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -19,8 +21,9 @@ import (
 
 // fakeItemsDesc is a hand-written gRPC service with one unary and one
 // bidirectional method. The skeleton requiredOAuth2Scope maps neither to a
-// scope, so every token must be rejected for both.
-func fakeItemsDesc(calls *atomic.Int32) *grpc.ServiceDesc {
+// scope, so every token must be rejected for both. handled receives the context
+// of each call that reaches a method.
+func fakeItemsDesc(handled func(context.Context)) *grpc.ServiceDesc {
 	return &grpc.ServiceDesc{
 		ServiceName: "items.v1.ItemService",
 		HandlerType: (*any)(nil),
@@ -31,8 +34,8 @@ func fakeItemsDesc(calls *atomic.Int32) *grpc.ServiceDesc {
 				if err := dec(in); err != nil {
 					return nil, err
 				}
-				handler := func(context.Context, any) (any, error) {
-					calls.Add(1)
+				handler := func(ctx context.Context, _ any) (any, error) {
+					handled(ctx)
 					return &emptypb.Empty{}, nil
 				}
 				if interceptor == nil {
@@ -46,67 +49,70 @@ func fakeItemsDesc(calls *atomic.Int32) *grpc.ServiceDesc {
 			ServerStreams: true,
 			ClientStreams: true,
 			Handler: func(_ any, stream grpc.ServerStream) error {
-				calls.Add(1)
+				handled(stream.Context())
 				return stream.SendMsg(&emptypb.Empty{})
 			},
 		}},
 	}
 }
 
+// startFakeItems serves the fake service and returns a connection to it.
+func startFakeItems(t *testing.T, auth *OAuth2Authorizer, handled func(context.Context)) *grpc.ClientConn {
+	t.Helper()
+	srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, auth)
+	srv.RegisterService(fakeItemsDesc(handled), struct{}{})
+	endpoint, err := srv.Endpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit := make(chan error, 1)
+	go func() { exit <- srv.Start(t.Context()) }()
+	t.Cleanup(func() {
+		_ = srv.Stop(context.Background())
+		if err := <-exit; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			t.Error(err)
+		}
+	})
+	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return conn
+}
+
+func listFakeItems(ctx context.Context, conn *grpc.ClientConn) error {
+	return conn.Invoke(ctx, "/items.v1.ItemService/ListItems", &emptypb.Empty{}, &emptypb.Empty{})
+}
+
+func syncFakeItems(ctx context.Context, conn *grpc.ClientConn) error {
+	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, "/items.v1.ItemService/SyncItems")
+	if err == nil {
+		err = stream.RecvMsg(&emptypb.Empty{})
+	}
+	return err
+}
+
 func TestGRPCOAuth2Scopes(t *testing.T) {
 	auth, key, _ := newTestOAuth2Authorizer(t)
-	// start serves the fake service and returns a connection to it.
-	start := func(auth *OAuth2Authorizer) (*grpc.ClientConn, *atomic.Int32) {
-		t.Helper()
-		var calls atomic.Int32
-		srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, auth)
-		srv.RegisterService(fakeItemsDesc(&calls), struct{}{})
-		endpoint, err := srv.Endpoint()
-		if err != nil {
-			t.Fatal(err)
-		}
-		exit := make(chan error, 1)
-		go func() { exit <- srv.Start(t.Context()) }()
-		t.Cleanup(func() {
-			_ = srv.Stop(context.Background())
-			if err := <-exit; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-				t.Error(err)
-			}
-		})
-		conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { conn.Close() })
-		return conn, &calls
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	list := func(conn *grpc.ClientConn, ctx context.Context) error {
-		return conn.Invoke(ctx, "/items.v1.ItemService/ListItems", &emptypb.Empty{}, &emptypb.Empty{})
-	}
-	sync := func(conn *grpc.ClientConn, ctx context.Context) error {
-		stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, "/items.v1.ItemService/SyncItems")
-		if err == nil {
-			err = stream.RecvMsg(&emptypb.Empty{})
-		}
-		return err
-	}
 
 	// Without OAuth2 both methods serve, so the rejections below come from
 	// the middleware, not from the fake service.
-	open, served := start(nil)
-	if err := list(open, ctx); err != nil {
+	var served, calls atomic.Int32
+	open := startFakeItems(t, nil, func(context.Context) { served.Add(1) })
+	if err := listFakeItems(ctx, open); err != nil {
 		t.Fatalf("ListItems without OAuth2 = %v", err)
 	}
-	if err := sync(open, ctx); err != nil {
+	if err := syncFakeItems(ctx, open); err != nil {
 		t.Fatalf("SyncItems without OAuth2 = %v", err)
 	}
 	if served.Load() != 2 {
 		t.Fatalf("fake service served %d calls without OAuth2, want 2", served.Load())
 	}
 
-	conn, calls := start(auth)
+	conn := startFakeItems(t, auth, func(context.Context) { calls.Add(1) })
 	if _, err := health.NewHealthClient(conn).Check(ctx, &health.HealthCheckRequest{}); err != nil {
 		t.Fatalf("health check without token failed: %v", err)
 	}
@@ -121,16 +127,52 @@ func TestGRPCOAuth2Scopes(t *testing.T) {
 		{"no token", ctx, codes.Unauthenticated},
 		{"malformed token", bearer("bad,token"), codes.Unauthenticated},
 		{"foreign signature", bearer(signTestAccessToken(t, testSigningKey(t), "api.read")), codes.Unauthenticated},
+		{"no subject", bearer(signTestAccessToken(t, key, "api.read", func(_ *jwt.Token, claims *accessTokenClaims) { claims.Subject = "" })), codes.Unauthenticated},
 		{"valid token, unmapped operation", bearer(signTestAccessToken(t, key, "api.read api.write")), codes.PermissionDenied},
 	} {
-		if err := list(conn, tc.ctx); status.Code(err) != tc.want {
+		if err := listFakeItems(tc.ctx, conn); status.Code(err) != tc.want {
 			t.Errorf("ListItems with %s = %v, want %s", tc.name, err, tc.want)
 		}
-		if err := sync(conn, tc.ctx); status.Code(err) != tc.want {
+		if err := syncFakeItems(tc.ctx, conn); status.Code(err) != tc.want {
 			t.Errorf("SyncItems with %s = %v, want %s", tc.name, err, tc.want)
 		}
 	}
 	if calls.Load() != 0 {
 		t.Fatalf("fake service served %d rejected calls", calls.Load())
+	}
+}
+
+// TestGRPCOAuth2Caller checks that a handler finds the token's subject and
+// scopes in its context, and no caller when OAuth2 is off.
+func TestGRPCOAuth2Caller(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	auth.requiredScope = func(string) string { return "api.read" }
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+signTestAccessToken(t, key, "profile api.read"))
+	for _, tc := range []struct {
+		name  string
+		auth  *OAuth2Authorizer
+		found bool
+	}{
+		{"with OAuth2", auth, true},
+		{"without OAuth2", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			contexts := make(chan context.Context, 1)
+			conn := startFakeItems(t, tc.auth, func(ctx context.Context) { contexts <- ctx })
+			for method, call := range map[string]func(context.Context, *grpc.ClientConn) error{
+				"ListItems": listFakeItems,
+				"SyncItems": syncFakeItems,
+			} {
+				if err := call(ctx, conn); err != nil {
+					t.Fatalf("%s = %v", method, err)
+				}
+				caller, found := service.CallerFromContext(<-contexts)
+				if found != tc.found || (found && (caller.Subject != "customer-a" || !caller.HasScope("api.read") || caller.HasScope("api.write"))) {
+					t.Errorf("%s caller = %+v, found = %t, want found = %t", method, caller, found, tc.found)
+				}
+			}
+		})
 	}
 }

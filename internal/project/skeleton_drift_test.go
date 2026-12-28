@@ -189,27 +189,28 @@ var skeletonDrift = map[string]driftRule{
 		skeletonOnly: []hunk{{first: "// Register workflows and activities here: srv.RegisterWorkflowWithOptions(...), srv.RegisterActivity(...)."}},
 	},
 	"internal/server/oauth2.go": {
-		// Security code: the example's scope table differs, and the example
-		// requires sub and hands the token's subject and scopes to the
-		// handlers as the caller.
-		replace: [][2]string{
-			{`!slices.Contains(strings.Split(claims.Scope, " "), scope)`, "!slices.Contains(scopes, scope)"},
-			{
-				"\"Access token lacks the required scope\"))\n\t\t}\n\t\treturn next(ctx, req)",
-				"\"Access token lacks the required scope\"))\n\t\t}\n\t\treturn next(service.NewCallerContext(ctx, service.Caller{Subject: claims.Subject, Scopes: scopes}), req)",
-			},
-		},
+		// Security code: only the example's scope table differs.
 		realOnly: []hunk{
 			{first: `orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"`},
-			{first: `"github.com/viktorngo/go-fullstack/internal/service"`},
-			{first: "// RFC 9068 requires sub; it is the customer the request runs for.", last: `scopes := strings.Split(claims.Scope, " ")`},
 			{first: "case orderv1.OrderService_GetOrder_FullMethodName, orderv1.OrderService_ListOrders_FullMethodName, orderv1.OrderService_WatchOrder_FullMethodName:", last: `return "inventory.write"`},
 		},
 		skeletonOnly: []hunk{{first: "// Map each operation to the scope your project defines, e.g.", last: "// An operation without a scope is rejected for every token."}},
 	},
-	"internal/server/oauth2_test.go": {
-		// The example's tokens carry the subject its oauth2.go requires.
-		realOnly: []hunk{{first: `Subject:   "customer-a",`}},
+	"internal/service/caller.go": {
+		// The example adds its admin scope, the caller of requests without
+		// OAuth2 and the check that a handler has a customer to run for.
+		replace: [][2]string{
+			{"// Subject is the token subject: the user or client the token was issued for.",
+				"// Subject is the token subject. It is the customer_id of the orders the\n\t// caller places and the only customer whose orders it may see."},
+			{"put in ctx. There is none\n// while OAuth2 is off.\n", "put in ctx.\n"},
+		},
+		realOnly: []hunk{
+			{first: `"strings"`},
+			{first: `"github.com/go-kratos/kratos/v3/errors"`},
+			{first: "// OrdersAdminScope lets a caller see and cancel the orders of every", last: `const OrdersAdminScope = "orders.admin"`},
+			{first: "// LocalCaller is the caller of every request when OAuth2 is disabled: one", last: `var LocalCaller = Caller{Subject: "local-customer"}`},
+			{first: "// errCallerRequired means the server set no caller with a subject. The", before: "// CallerFromContext returns the caller the server put in ctx."},
+		},
 	},
 	"configs/consumer.yaml": {
 		replace: [][2]string{

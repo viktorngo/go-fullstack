@@ -229,7 +229,7 @@ var exampleFiles = append([]string{
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
 	"internal/data/payment.go", "internal/data/payment_test.go",
 	"internal/security",
-	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
+	callerFile, "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
 	// workflow signaler of every API mode needs.
@@ -239,6 +239,10 @@ var exampleFiles = append([]string{
 // exampleAPIFiles are the example files of the API modes: the caller middleware
 // needs OAuth2Authorizer, which only an API mode has.
 var exampleAPIFiles = []string{"internal/server/caller.go", "internal/server/caller_test.go"}
+
+// callerFile is the authenticated caller handlers read from the context. The
+// example's copy, which every mode with its services needs, is in exampleFiles.
+const callerFile = "internal/service/caller.go"
 
 // exampleOAuth2Test is the order API fixture of the OAuth2 scope tests.
 const exampleOAuth2Test = "internal/server/order_test.go"
@@ -345,6 +349,10 @@ func sourcePaths(names []string, example string) []string {
 		if hasOAuth2 {
 			files = append(files, exampleOAuth2Test)
 		}
+	}
+	if hasAPI && !withExample {
+		// oauth2.go sets the caller; handlers may read it before OAuth2 is added.
+		files = append(files, callerFile)
 	}
 	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)

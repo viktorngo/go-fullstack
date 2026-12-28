@@ -123,7 +123,7 @@ The API fetches the JWKS at startup and caches the public keys for local
 signature verification. It refreshes the JWKS every five minutes and can
 refresh on an unknown key ID subject to rate limiting. The token needs a
 `typ` header of `at+jwt` or `application/at+jwt`, the matching `iss` and `aud`,
-an unexpired `exp`, and a space-separated `scope`. The API also checks
+an unexpired `exp`, a `sub`, and a space-separated `scope`. The API also checks
 `nbf` when present. Token validity and scope are checked when a request
 or stream starts. Use short-lived access tokens so permission changes take
 effect when the token expires.

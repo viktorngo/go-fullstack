@@ -19,6 +19,7 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/viktorngo/go-fullstack/internal/service"
 	health "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -26,6 +27,8 @@ import (
 type OAuth2Authorizer struct {
 	keys   keyfunc.Keyfunc
 	parser *jwt.Parser
+	// requiredScope returns the scope an operation needs, or "" to reject it.
+	requiredScope func(operation string) string
 }
 
 type accessTokenClaims struct {
@@ -106,7 +109,7 @@ func newOAuth2Authorizer(ctx context.Context, httpTransport http.RoundTripper) (
 		jwt.WithAudience(audience),
 		jwt.WithExpirationRequired(),
 	)
-	return &OAuth2Authorizer{keys: keys, parser: parser}, nil
+	return &OAuth2Authorizer{keys: keys, parser: parser, requiredScope: requiredOAuth2Scope}, nil
 }
 
 var bearerToken = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
@@ -146,15 +149,20 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 		if !strings.EqualFold(tokenType, "at+jwt") && !strings.EqualFold(tokenType, "application/at+jwt") {
 			return nil, invalidToken()
 		}
-		scope := requiredOAuth2Scope(operation)
-		if scope == "" || !slices.Contains(strings.Split(claims.Scope, " "), scope) {
+		// RFC 9068 requires sub; it is the caller the request runs for.
+		if strings.TrimSpace(claims.Subject) == "" {
+			return nil, invalidToken()
+		}
+		scopes := strings.Fields(claims.Scope)
+		scope := a.requiredScope(operation)
+		if scope == "" || !slices.Contains(scopes, scope) {
 			challenge := `Bearer error="insufficient_scope"`
 			if scope != "" {
 				challenge += fmt.Sprintf(", scope=%q", scope)
 			}
 			return nil, bearerError(tr, challenge, kratoserrors.Forbidden("INSUFFICIENT_SCOPE", "Access token lacks the required scope"))
 		}
-		return next(ctx, req)
+		return next(service.NewCallerContext(ctx, service.Caller{Subject: claims.Subject, Scopes: scopes}), req)
 	}
 }
 

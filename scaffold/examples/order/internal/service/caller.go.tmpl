@@ -39,12 +39,6 @@ func NewCallerContext(ctx context.Context, caller Caller) context.Context {
 	return context.WithValue(ctx, callerKey{}, caller)
 }
 
-// CallerFromContext returns the caller the server put in ctx.
-func CallerFromContext(ctx context.Context) (Caller, bool) {
-	caller, ok := ctx.Value(callerKey{}).(Caller)
-	return caller, ok
-}
-
 // errCallerRequired means the server set no caller with a subject. The
 // server always sets one, so this is a wiring bug, never a client error.
 var errCallerRequired = errors.Unauthorized("CALLER_REQUIRED", "the request has no authenticated caller")
@@ -57,4 +51,10 @@ func callerFrom(ctx context.Context) (Caller, error) {
 		return Caller{}, errCallerRequired
 	}
 	return caller, nil
+}
+
+// CallerFromContext returns the caller the server put in ctx.
+func CallerFromContext(ctx context.Context) (Caller, bool) {
+	caller, ok := ctx.Value(callerKey{}).(Caller)
+	return caller, ok
 }

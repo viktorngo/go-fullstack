@@ -143,7 +143,8 @@ modified. It reports conflicts and leaves the project untouched.
 ### OAuth2 for REST and gRPC
 
 Select `oauth2` alongside `rest` or `grpc` to install JWT bearer-token
-authentication and scope checks.
+authentication and scope checks. Handlers read the token's subject and scopes
+with `service.CallerFromContext`.
 
 ```sh
 go-fullstack new my-service --module example.com/my-service --components rest,grpc,oauth2

@@ -1,0 +1,34 @@
+package service
+
+import (
+	"context"
+	"slices"
+)
+
+// Caller is the principal a request runs for. The server sets it after it
+// authenticates the request; handlers read it to scope data to its owner.
+type Caller struct {
+	// Subject is the token subject: the user or client the token was issued for.
+	Subject string
+	// Scopes are the OAuth2 scopes the access token grants.
+	Scopes []string
+}
+
+// HasScope reports whether the access token grants scope.
+func (c Caller) HasScope(scope string) bool {
+	return slices.Contains(c.Scopes, scope)
+}
+
+type callerKey struct{}
+
+// NewCallerContext returns a context carrying the caller.
+func NewCallerContext(ctx context.Context, caller Caller) context.Context {
+	return context.WithValue(ctx, callerKey{}, caller)
+}
+
+// CallerFromContext returns the caller the server put in ctx. There is none
+// while OAuth2 is off.
+func CallerFromContext(ctx context.Context) (Caller, bool) {
+	caller, ok := ctx.Value(callerKey{}).(Caller)
+	return caller, ok
+}

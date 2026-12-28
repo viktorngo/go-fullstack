@@ -70,6 +70,7 @@ func signTestAccessToken(t *testing.T, key *rsa.PrivateKey, scope string, modify
 	claims := &accessTokenClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: oauth2TestIssuer, Audience: jwt.ClaimStrings{oauth2TestAudience},
+			Subject:   "customer-a",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute)),
 		},
 		Scope: scope,

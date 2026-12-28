@@ -13,6 +13,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/service"
 	"google.golang.org/grpc"
 )
 
@@ -25,19 +26,28 @@ const (
 
 // registerFakeItems binds a unary route the way generated HTTP handlers do and
 // a WebSocket route through the bounded stream handler. It counts the streams
-// that reached the handler.
-func registerFakeItems(srv *HTTPServer) *atomic.Int32 {
+// that reached the handler. seen, if any, receives the context of each handler.
+func registerFakeItems(srv *HTTPServer, seen ...func(context.Context)) *atomic.Int32 {
 	var streams atomic.Int32
+	record := func(ctx context.Context) {
+		for _, f := range seen {
+			f(ctx)
+		}
+	}
 	srv.Route("/").GET("/v1/items/list", func(ctx kratoshttp.Context) error {
 		kratoshttp.SetOperation(ctx, fakeListOperation)
-		h := ctx.Middleware(func(context.Context, any) (any, error) { return "listed", nil })
+		h := ctx.Middleware(func(ctx context.Context, _ any) (any, error) {
+			record(ctx)
+			return "listed", nil
+		})
 		if _, err := h(ctx, nil); err != nil {
 			return err
 		}
 		return ctx.String(http.StatusOK, "listed")
 	})
-	srv.Route("/").GET("/v1/items/sync", srv.streams.handler(fakeSyncOperation, nil, func(grpc.ServerStream) error {
+	srv.Route("/").GET("/v1/items/sync", srv.streams.handler(fakeSyncOperation, nil, func(stream grpc.ServerStream) error {
 		streams.Add(1)
+		record(stream.Context())
 		return nil
 	}))
 	return &streams
@@ -60,6 +70,7 @@ func TestHTTPOAuth2Scopes(t *testing.T) {
 		claims.NotBefore = jwt.NewNumericDate(time.Now().Add(time.Minute))
 	})
 	idToken := readToken(func(token *jwt.Token, _ *accessTokenClaims) { token.Header["typ"] = "JWT" })
+	missingSubject := readToken(func(_ *jwt.Token, claims *accessTokenClaims) { claims.Subject = " " })
 	wrongAlgorithm := readToken(func(token *jwt.Token, _ *accessTokenClaims) {
 		token.Method = jwt.SigningMethodRS512
 		token.Header["alg"] = token.Method.Alg()
@@ -81,6 +92,7 @@ func TestHTTPOAuth2Scopes(t *testing.T) {
 		{"expired", expired, invalidToken, http.StatusUnauthorized},
 		{"missing expiration", missingExpiry, invalidToken, http.StatusUnauthorized},
 		{"not yet valid", notYetValid, invalidToken, http.StatusUnauthorized},
+		{"missing subject", missingSubject, invalidToken, http.StatusUnauthorized},
 		{"wrong algorithm", wrongAlgorithm, invalidToken, http.StatusUnauthorized},
 		{"wrong signature", wrongSignature, invalidToken, http.StatusUnauthorized},
 		// A valid token reaches the scope check, which denies an operation
@@ -146,5 +158,66 @@ func TestHTTPOAuth2Streaming(t *testing.T) {
 		if code != tc.want || streams != 0 {
 			t.Fatalf("WebSocket handshake status = %d with %d streams served, want %d and none", code, streams, tc.want)
 		}
+	}
+}
+
+// TestHTTPOAuth2Caller checks that a handler finds the token's subject and
+// scopes in its context, and no caller when OAuth2 is off.
+func TestHTTPOAuth2Caller(t *testing.T) {
+	auth, key, _ := newTestOAuth2Authorizer(t)
+	auth.requiredScope = func(string) string { return "api.read" }
+	token := signTestAccessToken(t, key, "profile api.read")
+	for _, tc := range []struct {
+		name  string
+		auth  *OAuth2Authorizer
+		found bool
+	}{
+		{"with OAuth2", auth, true},
+		{"without OAuth2", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			contexts := make(chan context.Context, 1)
+			srv := newHTTPServer(&conf.Server{}, tc.auth)
+			registerFakeItems(srv, func(ctx context.Context) { contexts <- ctx })
+			endpoint := httptest.NewServer(srv)
+			defer endpoint.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			check := func(route string) {
+				t.Helper()
+				select {
+				case handlerCtx := <-contexts:
+					caller, found := service.CallerFromContext(handlerCtx)
+					if found != tc.found || (found && (caller.Subject != "customer-a" || !caller.HasScope("api.read") || caller.HasScope("api.write"))) {
+						t.Errorf("%s caller = %+v, found = %t, want found = %t", route, caller, found, tc.found)
+					}
+				case <-ctx.Done():
+					t.Errorf("%s never reached its handler", route)
+				}
+			}
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.URL+"/v1/items/list", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("GET status = %d, want %d", res.StatusCode, http.StatusOK)
+			}
+			check("GET")
+
+			conn, res, err := (&websocket.Dialer{}).DialContext(ctx, "ws"+strings.TrimPrefix(endpoint.URL, "http")+"/v1/items/sync", req.Header)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			defer conn.Close()
+			check("WebSocket")
+		})
 	}
 }

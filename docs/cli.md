@@ -126,7 +126,8 @@ Chọn `oauth2` cùng `rest` hoặc `grpc` khi tạo project, ví dụ
 `go-fullstack new my-service --module example.com/my-service --components rest,oauth2`.
 Với project đã có API, chạy `go-fullstack add oauth2`. Sau khi cài, đặt
 `KRATOS_OAUTH2_ENABLED=true` và cấu hình issuer, audience và JWKS URL để bật
-xác thực. [Cấu hình OAuth2](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
+xác thực. Handler đọc `sub` và các scope của token bằng
+`service.CallerFromContext`. [Cấu hình OAuth2](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
 
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
 

@@ -303,7 +303,7 @@ The API fetches the JWKS at startup and caches the public keys for local
 signature verification. It refreshes the JWKS every five minutes and can
 refresh on an unknown key ID subject to rate limiting. The token needs a
 `typ` header of `at+jwt` or `application/at+jwt`, the matching `iss` and `aud`,
-an unexpired `exp`, and a space-separated `scope`. The API also checks
+an unexpired `exp`, a `sub`, and a space-separated `scope`. The API also checks
 `nbf` when present. Token validity and scope are checked when a request
 or stream starts. Use short-lived access tokens so permission changes take
 effect when the token expires.
@@ -314,6 +314,29 @@ Insufficient scope returns HTTP 403 or gRPC `PermissionDenied`.
 OAuth2-enabled startup fails if the initial JWKS fetch fails. Health probes
 remain accessible on a running server. Deploy REST and gRPC behind TLS
 before sending tokens outside local development.
+
+### Read the caller in a handler
+
+Map each operation to its scope in `requiredOAuth2Scope`
+(`internal/server/oauth2.go`); an operation without a scope is rejected for
+every token. After the checks above, the middleware puts the token's `sub` and
+scopes in the context of HTTP, gRPC and stream handlers. Read them in
+`internal/service`:
+
+```go
+caller, ok := CallerFromContext(ctx)
+if !ok {
+	return nil, errors.Unauthorized("CALLER_REQUIRED", "the request has no authenticated caller")
+}
+// caller.Subject is the token's sub; caller.HasScope("items.admin") checks a scope.
+```
+
+There is no caller while OAuth2 is off, so a handler that needs one must
+reject the request as above or choose a development caller itself. Pass
+`caller.Subject` to the usecase as an argument: `biz` does not import
+`service`. For another claim, add a field to `accessTokenClaims` and to
+`Caller` (`internal/service/caller.go`), and set it where the middleware calls
+`NewCallerContext`.
 
 ## GitLab CI
 

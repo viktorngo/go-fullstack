@@ -28,6 +28,8 @@ import (
 type OAuth2Authorizer struct {
 	keys   keyfunc.Keyfunc
 	parser *jwt.Parser
+	// requiredScope returns the scope an operation needs, or "" to reject it.
+	requiredScope func(operation string) string
 }
 
 type accessTokenClaims struct {
@@ -108,7 +110,7 @@ func newOAuth2Authorizer(ctx context.Context, httpTransport http.RoundTripper) (
 		jwt.WithAudience(audience),
 		jwt.WithExpirationRequired(),
 	)
-	return &OAuth2Authorizer{keys: keys, parser: parser}, nil
+	return &OAuth2Authorizer{keys: keys, parser: parser, requiredScope: requiredOAuth2Scope}, nil
 }
 
 var bearerToken = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
@@ -148,12 +150,12 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 		if !strings.EqualFold(tokenType, "at+jwt") && !strings.EqualFold(tokenType, "application/at+jwt") {
 			return nil, invalidToken()
 		}
-		// RFC 9068 requires sub; it is the customer the request runs for.
+		// RFC 9068 requires sub; it is the caller the request runs for.
 		if strings.TrimSpace(claims.Subject) == "" {
 			return nil, invalidToken()
 		}
-		scopes := strings.Split(claims.Scope, " ")
-		scope := requiredOAuth2Scope(operation)
+		scopes := strings.Fields(claims.Scope)
+		scope := a.requiredScope(operation)
 		if scope == "" || !slices.Contains(scopes, scope) {
 			challenge := `Bearer error="insufficient_scope"`
 			if scope != "" {
