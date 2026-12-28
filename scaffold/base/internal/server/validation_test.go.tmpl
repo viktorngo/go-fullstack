@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
@@ -46,5 +49,21 @@ func TestValidateMessage(t *testing.T) {
 	msg.Set(msg.Descriptor().Fields().ByName("name"), protoreflect.ValueOfString("widget"))
 	if err := validateMessage(t.Context(), msg); err != nil {
 		t.Errorf("with the required field: %v", err)
+	}
+}
+
+func TestWarnIfOpen(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	warnIfOpen("http", &OAuth2Authorizer{})
+	if logs.Len() != 0 {
+		t.Errorf("logged with OAuth2 on: %s", logs.String())
+	}
+	warnIfOpen("http", nil)
+	if got := logs.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, "api=http") {
+		t.Errorf("log with OAuth2 off = %q, want a warning that names the API", got)
 	}
 }

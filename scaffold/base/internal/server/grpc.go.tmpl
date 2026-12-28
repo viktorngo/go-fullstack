@@ -30,6 +30,7 @@ func NewGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *GRPCServer {
 }
 
 func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *GRPCServer {
+	warnIfOpen("grpc", auth)
 	traceMiddleware := tracing.Server()
 	recoverMiddleware := recovery.Recovery()
 	draining, drain := context.WithCancel(context.Background())

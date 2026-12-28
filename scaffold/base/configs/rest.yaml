@@ -1,5 +1,6 @@
 server:
   http:
     addr: ${HTTP_ADDR:0.0.0.0:8000}
-    timeout: 1s
+    # Time limit of one request, in seconds.
+    timeout: ${HTTP_TIMEOUT:1s}
     swagger_enabled: false

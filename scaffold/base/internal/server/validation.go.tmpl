@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/go-kratos/kratos/v3/middleware/validate"
 
@@ -23,4 +24,12 @@ var requireFields = validate.Validator(func(req any) error {
 func validateMessage(ctx context.Context, m any) error {
 	_, err := requireFields(func(context.Context, any) (any, error) { return nil, nil })(ctx, m)
 	return err
+}
+
+// warnIfOpen logs that an API accepts requests without a token, so that a
+// deployment that forgot to turn OAuth2 on shows it.
+func warnIfOpen(api string, auth *OAuth2Authorizer) {
+	if auth == nil {
+		slog.Warn("OAuth2 is off: anyone who reaches this API can call it", "api", api)
+	}
 }

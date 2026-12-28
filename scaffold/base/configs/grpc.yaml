@@ -1,4 +1,5 @@
 server:
   grpc:
     addr: ${GRPC_ADDR:0.0.0.0:9000}
-    timeout: 1s
+    # Time limit of one call, in seconds.
+    timeout: ${GRPC_TIMEOUT:1s}

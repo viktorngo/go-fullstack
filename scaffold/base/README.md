@@ -252,6 +252,7 @@ Select the `oauth2` component when creating a project or run
 OAuth2 is off by default after installation. Configure your authorization
 server to issue signed JWT access tokens for this API, then set these
 environment variables before starting REST, gRPC, or Docker Compose.
+While it is off, each API logs a warning at startup.
 
 | Variable | Value |
 | --- | --- |
@@ -286,10 +287,12 @@ branch to avoid duplicate runs.
 
 | Job | When it runs | Checks |
 | --- | --- | --- |
-| `go-check` | Every pipeline | `go test ./...` and `go build ./...` |
+| `go-check` | Every pipeline | `go vet`, tests with the race detector, and a build |
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
+| `vuln-check` | Every pipeline | Known vulnerabilities that the code calls (`govulncheck`). Only a warning on a merge request |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
 | `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations |
+| `image` | Default branch and tags, with a container registry in GitLab | Builds the images and pushes them, tagged with the Git tag or the commit. Docker in Docker needs a privileged runner |
 
 ## Agent Harness Kit
 
@@ -468,6 +471,9 @@ docker rm -f migration-test
 ### Configuration
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. `go test ./cmd/server` loads the files in `configs/`. Write durations in seconds (`86400s`); a value such as `24h` stops every process at startup. The readiness and liveness ports for REST, gRPC, consumer, worker and frontend are 8081, 8082, 8083, 8084 and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
+
+A REST request and a gRPC call may take 1 second. Set `KRATOS_HTTP_TIMEOUT` or
+`KRATOS_GRPC_TIMEOUT` (`5s`) when your API needs more.
 
 Swagger is off by default. Set `server.http.swagger_enabled: true` in
 `configs/rest.yaml` for local use. Keep it `false` in production. With Compose,

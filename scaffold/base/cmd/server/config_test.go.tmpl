@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
 )
@@ -87,6 +88,25 @@ func TestLoadConfigReadsKafkaAndTemporalSecurity(t *testing.T) {
 		c := bc.GetData().GetTemporal()
 		if c.GetTls().GetEnabled() != "true" || c.GetTls().GetCertFile() != "/tls/temporal.pem" || c.GetApiKey() != "67890" {
 			t.Error("data.temporal does not match the environment")
+		}
+	}
+}
+
+// TestLoadConfigReadsTimeouts checks that a slow API can get more time without a
+// new image.
+func TestLoadConfigReadsTimeouts(t *testing.T) {
+	t.Setenv("KRATOS_HTTP_TIMEOUT", "7s")
+	t.Setenv("KRATOS_GRPC_TIMEOUT", "8s")
+	bc, cleanup := loadConfig("../../configs")
+	defer cleanup()
+	if _, err := os.Stat("../../configs/rest.yaml"); err == nil {
+		if got := bc.GetServer().GetHttp().GetTimeout().AsDuration(); got != 7*time.Second {
+			t.Errorf("server.http.timeout = %v, want 7s", got)
+		}
+	}
+	if _, err := os.Stat("../../configs/grpc.yaml"); err == nil {
+		if got := bc.GetServer().GetGrpc().GetTimeout().AsDuration(); got != 8*time.Second {
+			t.Errorf("server.grpc.timeout = %v, want 8s", got)
 		}
 	}
 }

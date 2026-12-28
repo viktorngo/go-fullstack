@@ -33,6 +33,7 @@ func NewHTTPServer(c *conf.Server, orders *service.OrderService, inventory *serv
 }
 
 func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
+	warnIfOpen("http", auth)
 	streams := newWebSockets(maxHTTPPayloadBytes)
 	var opts = []http.ServerOption{
 		http.Filter(streams.track),
