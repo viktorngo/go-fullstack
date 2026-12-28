@@ -288,6 +288,11 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	if addsAPI || addsOAuth2 {
+		if err := requireAPIConfig(root, slices.Contains(added, "rest"), authSource); err != nil {
+			return nil, err
+		}
+	}
 	withOAuth2 := hasExistingOAuth2 || slices.Contains(names, oauth2Component)
 	if addsAPI && authSource == nil && !withOAuth2 && !slices.Contains(paths, oauth2DisabledSource) {
 		// A pre-OAuth2 project may never have received the shared API provider.
@@ -306,7 +311,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 
 	var updates []rewrite
 	if addsOAuth2 {
-		updates, err = installOAuth2(root, files, state.Components, authSource, hasExistingOAuth2)
+		updates, err = installOAuth2(root, mod.Module.Mod.Path, files, state.Components, authSource, hasExistingOAuth2)
 		if err != nil {
 			return nil, err
 		}

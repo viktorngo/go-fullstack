@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -33,17 +32,8 @@ const swaggerPage = `<!doctype html>
 </body>
 </html>`
 
-func swaggerEnabled(settings *conf.Server_HTTP) bool {
-	if value := os.Getenv("KRATOS_SWAGGER_ENABLED"); value != "" {
-		return value == "true"
-	}
-	// Adding REST to an older scaffold can leave its original config schema in place.
-	cfg, ok := any(settings).(interface{ GetSwaggerEnabled() bool })
-	return ok && cfg.GetSwaggerEnabled()
-}
-
 func withSwaggerUI(srv *HTTPServer, settings *conf.Server_HTTP) *HTTPServer {
-	if swaggerEnabled(settings) {
+	if settings.GetSwaggerEnabled() == "true" {
 		srv.registerSwaggerUI()
 	}
 	return srv

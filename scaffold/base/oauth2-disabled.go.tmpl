@@ -2,10 +2,9 @@ package server
 
 import (
 	"errors"
-	"os"
-	"strconv"
 
 	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 )
 
 // OAuth2Authorizer is the optional middleware provider for API modes.
@@ -14,17 +13,13 @@ type OAuth2Authorizer struct{}
 // NewOAuth2Authorizer returns no authorizer: the oauth2 component is not
 // installed. It fails when the deployment asks for one, because the API would
 // serve everyone.
-func NewOAuth2Authorizer() (*OAuth2Authorizer, func(), error) {
-	enabled := os.Getenv("KRATOS_OAUTH2_ENABLED")
-	if enabled == "" {
-		return nil, func() {}, nil
-	}
-	useOAuth2, err := strconv.ParseBool(enabled)
+func NewOAuth2Authorizer(c *conf.Server) (*OAuth2Authorizer, func(), error) {
+	enabled, err := oauth2Enabled(c)
 	if err != nil {
-		return nil, nil, errors.New("KRATOS_OAUTH2_ENABLED must be a boolean")
+		return nil, nil, err
 	}
-	if useOAuth2 {
-		return nil, nil, errors.New("KRATOS_OAUTH2_ENABLED is true but this project has no OAuth2: run go-fullstack add oauth2, or set it to false to serve without tokens")
+	if enabled {
+		return nil, nil, errors.New("server.oauth2.enabled (KRATOS_OAUTH2_ENABLED) is true but this project has no OAuth2: run go-fullstack add oauth2, or set it to false to serve without tokens")
 	}
 	return nil, func() {}, nil
 }

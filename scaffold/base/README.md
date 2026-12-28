@@ -549,31 +549,99 @@ docker rm -f migration-test
 A REST request and a gRPC call may take 1 second. Set `KRATOS_HTTP_TIMEOUT` or
 `KRATOS_GRPC_TIMEOUT` (`5s`) when your API needs more.
 
-Swagger is off by default. Set `server.http.swagger_enabled: true` in
-`configs/rest.yaml` for local use. Keep it `false` in production. With Compose,
-set `{{ENV_PREFIX}}_SWAGGER_ENABLED=true` to enable it or `{{ENV_PREFIX}}_SWAGGER_ENABLED=false` to
-disable it. For direct runs, `KRATOS_SWAGGER_ENABLED=true` or `false` overrides
-the YAML value. Restart REST to apply config changes.
+Swagger is off by default. Set `KRATOS_SWAGGER_ENABLED=true` to turn it on for a
+direct run, or `{{ENV_PREFIX}}_SWAGGER_ENABLED=true` with Compose. Keep it off in
+production. Restart REST to apply config changes.
 
-Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses.
-
-Production brokers and servers usually need encryption and a login. Set these
-variables; put passwords and keys in the secret store of your platform, never in
-a file of the project:
-
-| Variable | Value |
-|---|---|
-| `KRATOS_KAFKA_TLS_ENABLED`, `KRATOS_TEMPORAL_TLS_ENABLED` | `true` to connect with TLS. The server certificate is always verified |
-| `KRATOS_KAFKA_TLS_CA_FILE`, `KRATOS_TEMPORAL_TLS_CA_FILE` | PEM file of a private CA. Defaults to the CAs of the system |
-| `KRATOS_KAFKA_TLS_CERT_FILE` and `..._KEY_FILE`, the same for `KRATOS_TEMPORAL_TLS_` | PEM files of the client certificate, for mutual TLS |
-| `KRATOS_KAFKA_SASL_MECHANISM` | `SCRAM-SHA-512`, `SCRAM-SHA-256`, or `PLAIN` (only with TLS) |
-| `KRATOS_KAFKA_SASL_USERNAME`, `KRATOS_KAFKA_SASL_PASSWORD` | Kafka login |
-| `KRATOS_TEMPORAL_API_KEY` | API key of Temporal Cloud. It turns TLS on |
-
-A process with an invalid combination stops at startup.
+Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. [Every variable](#environment-variables) is listed below.
 
 Restart processes after adding a component so that they load the new wiring and config.
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.
 
 If `go-fullstack add` is interrupted, rerun it to recover the pending changes. The CLI keeps its lock and recovery files in `.boilerplate.lock/`. If the CLI reports backups from an older version, inspect and restore those files before removing the old lock directory.
+
+### Environment variables
+
+A file in `configs/` reads a variable as `${NAME:default}`, and the environment
+sets it as `KRATOS_NAME`. To change a default for everyone, edit the YAML; quote
+`true` and `false` there. To change it for one deployment, set the variable. An
+API project always has `configs/oauth2.yaml`, but tokens are verified only with
+the `oauth2` component; without it an API that is told to verify them refuses to
+start. Variables without the `KRATOS_` prefix are read by the code itself, not
+through `configs/`.
+
+A project uses the rows of the components it has. Production brokers and servers
+usually need encryption and a login. Put every value marked **Secret** and all
+private keys in the secret store of your platform, never in a file of the
+project. A process with an invalid combination stops at startup.
+
+APIs:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KRATOS_HTTP_ADDR` | `0.0.0.0:8000` | Listener of `rest` |
+| `KRATOS_HTTP_TIMEOUT` | `1s` | Time a REST request may take |
+| `KRATOS_GRPC_ADDR` | `0.0.0.0:9000` | Listener of `grpc` |
+| `KRATOS_GRPC_TIMEOUT` | `1s` | Time a gRPC call may take |
+| `KRATOS_SWAGGER_ENABLED` | `false` | `true` serves Swagger UI at `/api/docs`. Keep it off in production |
+| `KRATOS_DRAIN_DELAY` | `5s` | How long an API or the frontend keeps serving after a stop signal while `/readyz` already fails |
+| `KRATOS_OAUTH2_ENABLED` | `false` | `true` verifies access tokens; see [OAuth2](#oauth2-for-rest-and-grpc) |
+| `KRATOS_OAUTH2_JWKS_URL` | none | HTTPS URL of the issuer's public keys |
+| `KRATOS_OAUTH2_ISSUER` | none | Exact `iss` claim |
+| `KRATOS_OAUTH2_AUDIENCE` | none | Audience issued for this API |
+| `KRATOS_OAUTH2_SIGNING_ALG` | `RS256` | Expected RS, PS, ES or EdDSA signature algorithm |
+
+Database:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KRATOS_DATABASE_DRIVER` | none | `mysql` opens the database; empty opens none |
+| `KRATOS_DATABASE_SOURCE` | none | **Secret.** DSN with `parseTime=true&loc=UTC` |
+| `KRATOS_DATABASE_MAX_OPEN_CONNS` | `25` | Connections one process may open |
+| `KRATOS_DATABASE_CONN_MAX_LIFETIME` | `180s` | Age at which a connection is replaced |
+| `ATLAS_DATABASE_URL` | none | **Secret.** `mysql://...` URL of the migration account, read only by the `migrate` command |
+
+Kafka:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KRATOS_KAFKA_BROKERS` | `127.0.0.1:9092` | Address of one broker, which names the others. To give several, list them in the YAML file |
+| `KRATOS_KAFKA_GROUP` | `{{SERVICE_NAME}}-consumer` | Consumer group, the same on every replica |
+| `KRATOS_KAFKA_TLS_ENABLED` | `false` | `true` connects with TLS. The server certificate is always verified |
+| `KRATOS_KAFKA_TLS_CA_FILE` | none | PEM file of a private CA. Empty uses the CAs of the system |
+| `KRATOS_KAFKA_TLS_CERT_FILE` | none | PEM file of the client certificate, for mutual TLS |
+| `KRATOS_KAFKA_TLS_KEY_FILE` | none | PEM file of its key |
+| `KRATOS_KAFKA_SASL_MECHANISM` | none | `SCRAM-SHA-512`, `SCRAM-SHA-256`, or `PLAIN` (only with TLS) |
+| `KRATOS_KAFKA_SASL_USERNAME` | none | Kafka login |
+| `KRATOS_KAFKA_SASL_PASSWORD` | none | **Secret.** Kafka password |
+
+Temporal:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KRATOS_TEMPORAL_HOST_PORT` | `127.0.0.1:7233` | Address of the Temporal server |
+| `KRATOS_TEMPORAL_NAMESPACE` | `default` | Temporal namespace |
+| `KRATOS_TEMPORAL_TASK_QUEUE` | `{{SERVICE_NAME}}` | Task queue, the same for the worker and the processes that start workflows |
+| `KRATOS_TEMPORAL_TLS_ENABLED` | `false` | `true` connects with TLS. The server certificate is always verified |
+| `KRATOS_TEMPORAL_TLS_CA_FILE` | none | PEM file of a private CA. Empty uses the CAs of the system |
+| `KRATOS_TEMPORAL_TLS_CERT_FILE` | none | PEM file of the client certificate, for mutual TLS |
+| `KRATOS_TEMPORAL_TLS_KEY_FILE` | none | PEM file of its key |
+| `KRATOS_TEMPORAL_API_KEY` | none | **Secret.** API key of Temporal Cloud. It turns TLS on |
+
+Frontend:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FRONTEND_ADDR` | `127.0.0.1:3000` | Listener of `frontend` |
+| `FRONTEND_API` | `http://127.0.0.1:8000` | REST API that `/v1` is proxied to |
+| `FRONTEND_DIST` | `web/dist` | Directory of the SPA build |
+
+Logs and telemetry:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `LOG_FORMAT` | `json` | `json` or `text` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | OpenTelemetry Collector to export to; see [Observability](#observability) |
+| `OTEL_SERVICE_NAME` | `{{SERVICE_NAME}}` | Service name in the exported data |

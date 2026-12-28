@@ -106,7 +106,7 @@ func planRESTSwagger(pins Pins, root *os.Root) (updatePlan, error) {
 		return updatePlan{}, err
 	}
 	updates = append(updates, deps...)
-	config, err := updateSwaggerConfig(root)
+	config, err := updateSwaggerConfig(root, nextHTTP != nil)
 	if err != nil {
 		return updatePlan{}, err
 	}

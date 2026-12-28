@@ -2,9 +2,13 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"os"
+	"strconv"
 
 	"github.com/go-kratos/kratos/v3/middleware/validate"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 
 	"go.einride.tech/aip/fieldbehavior"
 	"google.golang.org/protobuf/proto"
@@ -24,6 +28,34 @@ var requireFields = validate.Validator(func(req any) error {
 func validateMessage(ctx context.Context, m any) error {
 	_, err := requireFields(func(context.Context, any) (any, error) { return nil, nil })(ctx, m)
 	return err
+}
+
+// oauth2Enabled reports whether the APIs must verify access tokens. It fails
+// when KRATOS_OAUTH2_ENABLED asks for that and the loaded config does not read
+// the variable, because the API would serve everyone unnoticed.
+func oauth2Enabled(c *conf.Server) (bool, error) {
+	parse := func(value string) (bool, error) {
+		if value == "" {
+			return false, nil
+		}
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return false, errors.New("server.oauth2.enabled (KRATOS_OAUTH2_ENABLED) must be true or false")
+		}
+		return enabled, nil
+	}
+	enabled, err := parse(c.GetOauth2().GetEnabled())
+	if err != nil || enabled {
+		return enabled, err
+	}
+	requested, err := parse(os.Getenv("KRATOS_OAUTH2_ENABLED"))
+	if err != nil {
+		return false, err
+	}
+	if requested {
+		return false, errors.New("KRATOS_OAUTH2_ENABLED is true but the config leaves server.oauth2.enabled off: set it to ${OAUTH2_ENABLED:false}, as configs/oauth2.yaml does")
+	}
+	return false, nil
 }
 
 // warnIfOpen logs that an API accepts requests without a token, so that a

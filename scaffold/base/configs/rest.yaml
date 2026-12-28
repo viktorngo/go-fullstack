@@ -3,4 +3,5 @@ server:
     addr: ${HTTP_ADDR:0.0.0.0:8000}
     # Time limit of one request, in seconds.
     timeout: ${HTTP_TIMEOUT:1s}
-    swagger_enabled: false
+    # "true" serves Swagger UI at /api/docs. Quote a value written here.
+    swagger_enabled: ${SWAGGER_ENABLED:false}

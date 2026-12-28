@@ -2,6 +2,7 @@ package project
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -97,7 +98,7 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 			}
 			for name, want := range map[string]string{
 				restHTTPFile:         strings.Replace(beforeHTTP, "return srv", "return withSwaggerUI(srv, cfg.GetHttp())", 1),
-				"configs/rest.yaml":  strings.Replace(settings, "  http:\n", "  http:\n    swagger_enabled: false\n", 1),
+				"configs/rest.yaml":  strings.Replace(settings, "  http:\n", "  http:\n    swagger_enabled: ${SWAGGER_ENABLED:false}\n", 1),
 				generatedComposeFile: strings.Replace(compose, "    environment:\n", "    environment:\n      "+swaggerEnv+": "+swaggerComposeVar+"\n", 1),
 				"README.md":          string(fixtures["README.md"]),
 				manifestName:         string(fixtures[manifestName]),
@@ -121,6 +122,61 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 			out.Reset()
 			if err := Update(testPins, &out, true); err != nil || out.String() != "Dry run. No files would change.\n" {
 				t.Fatalf("preview after update = %q, %v", &out, err)
+			}
+		})
+	}
+}
+
+// TestUpdateKeepsBooleanSwaggerSetting covers a project of v0.3.0 or earlier,
+// whose swagger_enabled is a bool that a placeholder cannot fill: update leaves
+// a working project alone, and refuses to add a hook that would not compile.
+func TestUpdateKeepsBooleanSwaggerSetting(t *testing.T) {
+	names := []string{"rest"}
+	files, err := render(sourcePaths(names, exampleNone), names, "example.com/service", exampleNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[manifestName], err = marshalManifest(names, exampleNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["go.mod"] = []byte("module example.com/service\n\ngo 1.27.4\n")
+	for name, pair := range map[string][2]string{
+		configProto:    {"string swagger_enabled = 4;", "bool swagger_enabled = 4;"},
+		configBindings: {swaggerGetter, "func (x *Server_HTTP) GetSwaggerEnabled() bool"},
+	} {
+		source, err := readBase(name)
+		if err != nil || !bytes.Contains(source, []byte(pair[0])) {
+			t.Fatalf("%s does not contain %q: %v", name, pair[0], err)
+		}
+		files[name] = bytes.Replace(source, []byte(pair[0]), []byte(pair[1]), 1)
+	}
+	files["configs/rest.yaml"] = []byte("server:\n  http:\n    addr: 0.0.0.0:8000\n")
+	for name, hooked := range map[string]bool{"hook installed": true, "hook missing": false} {
+		t.Run(name, func(t *testing.T) {
+			fixture := maps.Clone(files)
+			if !hooked {
+				fixture[restHTTPFile] = []byte("package server\n\nfunc newHTTPServer(cfg *conf.Server) *HTTPServer {\n\tsrv := newCustomServer(cfg)\n\treturn srv\n}\n")
+				delete(fixture, swaggerFile)
+				delete(fixture, openAPIEmbed)
+				fixture["openapi.yaml"] = []byte("openapi: 3.0.3\n")
+			}
+			dir := t.TempDir()
+			if err := writeStage(dir, fixture); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(dir)
+			err := Update(testPins, &bytes.Buffer{}, false)
+			if hooked && err != nil {
+				t.Fatalf("update = %v", err)
+			}
+			if !hooked && (err == nil || !strings.Contains(err.Error(), "bool swagger_enabled")) {
+				t.Fatalf("update = %v, want an error about the bool swagger_enabled", err)
+			}
+			for _, name := range []string{configProto, configBindings, "configs/rest.yaml", restHTTPFile} {
+				if got, err := os.ReadFile(name); err != nil || !bytes.Equal(got, fixture[name]) {
+					t.Errorf("update changed %s: %v", name, err)
+				}
 			}
 		})
 	}

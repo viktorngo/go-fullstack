@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 )
 
 const (
@@ -20,13 +21,10 @@ const (
 	oauth2TestAudience = "api"
 )
 
-func setTestOAuth2Config(t *testing.T, jwksURL string) {
-	t.Helper()
-	t.Setenv("KRATOS_OAUTH2_ENABLED", "true")
-	t.Setenv("KRATOS_OAUTH2_JWKS_URL", jwksURL)
-	t.Setenv("KRATOS_OAUTH2_ISSUER", oauth2TestIssuer)
-	t.Setenv("KRATOS_OAUTH2_AUDIENCE", oauth2TestAudience)
-	t.Setenv("KRATOS_OAUTH2_SIGNING_ALG", "")
+func testOAuth2Config(jwksURL string) *conf.Server {
+	return &conf.Server{Oauth2: &conf.Server_OAuth2{
+		Enabled: "true", JwksUrl: jwksURL, Issuer: oauth2TestIssuer, Audience: oauth2TestAudience,
+	}}
 }
 
 func testSigningKey(t *testing.T) *rsa.PrivateKey {
@@ -57,8 +55,7 @@ func newTestOAuth2Authorizer(t *testing.T) (*OAuth2Authorizer, *rsa.PrivateKey, 
 		writeTestJWKS(w, &key.PublicKey, "test-key", "sig")
 	}))
 	t.Cleanup(provider.Close)
-	setTestOAuth2Config(t, provider.URL)
-	auth, err := newOAuth2Authorizer(t.Context(), provider.Client().Transport)
+	auth, err := newOAuth2Authorizer(t.Context(), testOAuth2Config(provider.URL), provider.Client().Transport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,30 +86,17 @@ func signTestAccessToken(t *testing.T, key *rsa.PrivateKey, scope string, modify
 }
 
 func TestOAuth2RejectsInvalidStartupSettings(t *testing.T) {
-	ctx := t.Context()
-	setTestOAuth2Config(t, "https://idp.example.org/jwks")
-	t.Setenv("KRATOS_OAUTH2_ENABLED", "false")
-	if auth, err := newOAuth2Authorizer(ctx, nil); auth != nil || err != nil {
-		t.Fatalf("disabled OAuth2 returned %v", err)
-	}
-	t.Setenv("KRATOS_OAUTH2_ENABLED", "invalid")
-	if _, err := newOAuth2Authorizer(ctx, nil); err == nil {
-		t.Fatal("invalid enable flag was accepted")
-	}
-	t.Setenv("KRATOS_OAUTH2_ENABLED", "true")
-	t.Setenv("KRATOS_OAUTH2_JWKS_URL", "http://idp.example.org/jwks")
-	if _, err := newOAuth2Authorizer(ctx, nil); err == nil {
-		t.Fatal("unencrypted JWKS URL was accepted")
-	}
-	t.Setenv("KRATOS_OAUTH2_JWKS_URL", "https://idp.example.org/jwks")
-	t.Setenv("KRATOS_OAUTH2_SIGNING_ALG", "HS256")
-	if _, err := newOAuth2Authorizer(ctx, nil); err == nil {
-		t.Fatal("symmetric signing algorithm was accepted")
-	}
-	t.Setenv("KRATOS_OAUTH2_SIGNING_ALG", "")
-	t.Setenv("KRATOS_OAUTH2_ISSUER", "")
-	if _, err := newOAuth2Authorizer(ctx, nil); err == nil {
-		t.Fatal("missing issuer was accepted")
+	for name, change := range map[string]func(*conf.Server_OAuth2){
+		"unencrypted JWKS URL":        func(c *conf.Server_OAuth2) { c.JwksUrl = "http://idp.example.org/jwks" },
+		"symmetric signing algorithm": func(c *conf.Server_OAuth2) { c.SigningAlg = "HS256" },
+		"missing issuer":              func(c *conf.Server_OAuth2) { c.Issuer = "" },
+		"missing audience":            func(c *conf.Server_OAuth2) { c.Audience = " " },
+	} {
+		settings := testOAuth2Config("https://idp.example.org/jwks")
+		change(settings.Oauth2)
+		if _, err := newOAuth2Authorizer(t.Context(), settings, nil); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
 	}
 }
 
@@ -124,8 +108,7 @@ func TestOAuth2RejectsJWKSRedirect(t *testing.T) {
 		http.Redirect(w, r, "/redirected", http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(provider.Close)
-	setTestOAuth2Config(t, provider.URL)
-	if _, err := newOAuth2Authorizer(t.Context(), provider.Client().Transport); err == nil {
+	if _, err := newOAuth2Authorizer(t.Context(), testOAuth2Config(provider.URL), provider.Client().Transport); err == nil {
 		t.Fatal("unavailable JWKS was accepted at startup")
 	}
 }
@@ -141,8 +124,7 @@ func TestOAuth2RefreshesRotatedKey(t *testing.T) {
 		writeTestJWKS(w, &oldKey.PublicKey, "test-key", "sig")
 	}))
 	t.Cleanup(provider.Close)
-	setTestOAuth2Config(t, provider.URL)
-	auth, err := newOAuth2Authorizer(t.Context(), provider.Client().Transport)
+	auth, err := newOAuth2Authorizer(t.Context(), testOAuth2Config(provider.URL), provider.Client().Transport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,8 +154,7 @@ func TestOAuth2RejectsEncryptionKeyForSignatures(t *testing.T) {
 		writeTestJWKS(w, &key.PublicKey, "test-key", "enc")
 	}))
 	t.Cleanup(provider.Close)
-	setTestOAuth2Config(t, provider.URL)
-	auth, err := newOAuth2Authorizer(t.Context(), provider.Client().Transport)
+	auth, err := newOAuth2Authorizer(t.Context(), testOAuth2Config(provider.URL), provider.Client().Transport)
 	if err != nil {
 		t.Fatal(err)
 	}

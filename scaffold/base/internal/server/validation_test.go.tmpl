@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -72,19 +73,34 @@ func TestWarnIfOpen(t *testing.T) {
 // tokens and cannot, because its settings are missing or the oauth2 component is
 // not installed, does not start.
 func TestOAuth2EnabledNeverServesOpen(t *testing.T) {
-	for _, name := range []string{"JWKS_URL", "ISSUER", "AUDIENCE", "SIGNING_ALG"} {
-		t.Setenv("KRATOS_OAUTH2_"+name, "")
-	}
+	t.Setenv("KRATOS_OAUTH2_ENABLED", "")
 	for _, enabled := range []string{"true", "1", "yes"} {
-		t.Setenv("KRATOS_OAUTH2_ENABLED", enabled)
-		if _, _, err := NewOAuth2Authorizer(); err == nil {
-			t.Errorf("KRATOS_OAUTH2_ENABLED=%s without a working authorizer was accepted", enabled)
+		if _, _, err := NewOAuth2Authorizer(&conf.Server{Oauth2: &conf.Server_OAuth2{Enabled: enabled}}); err == nil {
+			t.Errorf("server.oauth2.enabled %s without a working authorizer was accepted", enabled)
 		}
 	}
 	for _, disabled := range []string{"", "false"} {
-		t.Setenv("KRATOS_OAUTH2_ENABLED", disabled)
-		if auth, _, err := NewOAuth2Authorizer(); err != nil || auth != nil {
-			t.Errorf("KRATOS_OAUTH2_ENABLED=%q = %v, %v, want no authorizer", disabled, auth, err)
+		if auth, _, err := NewOAuth2Authorizer(&conf.Server{Oauth2: &conf.Server_OAuth2{Enabled: disabled}}); err != nil || auth != nil {
+			t.Errorf("server.oauth2.enabled %q = %v, %v, want no authorizer", disabled, auth, err)
 		}
+	}
+}
+
+// TestOAuth2VariableMustReachConfig checks that KRATOS_OAUTH2_ENABLED never
+// goes unnoticed: with a config that does not read it, the API would serve
+// everyone although the deployment asks for tokens.
+func TestOAuth2VariableMustReachConfig(t *testing.T) {
+	off := &conf.Server{Oauth2: &conf.Server_OAuth2{Enabled: "false"}}
+	for _, enabled := range []string{"true", "1", "yes"} {
+		t.Setenv("KRATOS_OAUTH2_ENABLED", enabled)
+		for name, settings := range map[string]*conf.Server{"no server.oauth2": {}, "server.oauth2 off": off} {
+			if _, _, err := NewOAuth2Authorizer(settings); err == nil {
+				t.Errorf("%s: KRATOS_OAUTH2_ENABLED=%s was ignored", name, enabled)
+			}
+		}
+	}
+	t.Setenv("KRATOS_OAUTH2_ENABLED", "false")
+	if auth, _, err := NewOAuth2Authorizer(&conf.Server{}); err != nil || auth != nil {
+		t.Errorf("KRATOS_OAUTH2_ENABLED=false = %v, %v, want no authorizer", auth, err)
 	}
 }

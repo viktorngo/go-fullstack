@@ -38,7 +38,10 @@ message Server {
     string network = 1;
     string addr = 2;
     google.protobuf.Duration timeout = 3;
-    bool swagger_enabled = 4;
+    // "true" serves Swagger UI at /api/docs; any other value leaves it off. A
+    // string, because a placeholder filled from the environment cannot set a
+    // bool.
+    string swagger_enabled = 4;
   }
   message GRPC {
     string network = 1;
@@ -82,6 +85,22 @@ message Server {
     // well above the delay between placing an order and its reservation.
     google.protobuf.Duration order_pending_ttl = 1;
   }
+  // OAuth2 configures how the APIs verify access tokens. It takes effect in a
+  // project with the oauth2 component.
+  message OAuth2 {
+    // "true" or "false" (the default, which serves requests without a token). A
+    // string, because a placeholder filled from the environment cannot set a
+    // bool.
+    string enabled = 1;
+    // HTTPS URL of the issuer's public keys (jwks_uri).
+    string jwks_url = 2;
+    // Exact issuer identifier in the token's iss claim.
+    string issuer = 3;
+    // Audience issued for this API, never a client ID.
+    string audience = 4;
+    // RS, PS, ES or EdDSA signature algorithm. Defaults to RS256.
+    string signing_alg = 5;
+  }
   HTTP http = 1;
   GRPC grpc = 2;
   Kafka kafka = 3;
@@ -94,6 +113,7 @@ message Server {
   // already fails, so that load balancers stop routing to it first. It comes
   // before stop_timeout. Zero stops at once.
   google.protobuf.Duration drain_delay = 8;
+  OAuth2 oauth2 = 9;
   Cronjob cronjob = 7;
 }
 

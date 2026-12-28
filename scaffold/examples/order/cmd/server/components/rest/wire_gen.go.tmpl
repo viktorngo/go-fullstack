@@ -44,7 +44,7 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, paymentGateway, logger)
 	orderService := service.NewOrderService(orderUsecase, confServer)
 	inventoryService := service.NewInventoryService(inventoryUsecase)
-	oAuth2Authorizer, cleanup3, err := server.NewOAuth2Authorizer()
+	oAuth2Authorizer, cleanup3, err := server.NewOAuth2Authorizer(confServer)
 	if err != nil {
 		cleanup2()
 		cleanup()

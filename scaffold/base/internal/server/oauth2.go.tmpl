@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +17,7 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/service"
 	health "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -37,9 +36,9 @@ type accessTokenClaims struct {
 }
 
 // NewOAuth2Authorizer shares the JWKS cache between an app's API transports.
-func NewOAuth2Authorizer() (*OAuth2Authorizer, func(), error) {
+func NewOAuth2Authorizer(c *conf.Server) (*OAuth2Authorizer, func(), error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	auth, err := newOAuth2Authorizer(ctx, nil)
+	auth, err := newOAuth2Authorizer(ctx, c, nil)
 	if err != nil {
 		cancel()
 		return nil, nil, err
@@ -47,35 +46,29 @@ func NewOAuth2Authorizer() (*OAuth2Authorizer, func(), error) {
 	return auth, cancel, nil
 }
 
-func newOAuth2Authorizer(ctx context.Context, httpTransport http.RoundTripper) (*OAuth2Authorizer, error) {
-	enabled := os.Getenv("KRATOS_OAUTH2_ENABLED")
-	if enabled == "" {
-		return nil, nil
+func newOAuth2Authorizer(ctx context.Context, c *conf.Server, httpTransport http.RoundTripper) (*OAuth2Authorizer, error) {
+	enabled, err := oauth2Enabled(c)
+	if err != nil || !enabled {
+		return nil, err
 	}
-	useOAuth2, err := strconv.ParseBool(enabled)
-	if err != nil {
-		return nil, errors.New("KRATOS_OAUTH2_ENABLED must be a boolean")
-	}
-	if !useOAuth2 {
-		return nil, nil
-	}
-	endpoint, err := url.Parse(os.Getenv("KRATOS_OAUTH2_JWKS_URL"))
+	settings := c.GetOauth2()
+	endpoint, err := url.Parse(settings.GetJwksUrl())
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.Fragment != "" {
-		return nil, errors.New("KRATOS_OAUTH2_JWKS_URL must be an HTTPS URL without user info or a fragment")
+		return nil, errors.New("server.oauth2.jwks_url (KRATOS_OAUTH2_JWKS_URL) must be an HTTPS URL without user info or a fragment")
 	}
-	issuer := os.Getenv("KRATOS_OAUTH2_ISSUER")
-	audience := os.Getenv("KRATOS_OAUTH2_AUDIENCE")
+	issuer := settings.GetIssuer()
+	audience := settings.GetAudience()
 	if strings.TrimSpace(issuer) == "" || strings.TrimSpace(audience) == "" {
-		return nil, errors.New("KRATOS_OAUTH2_ISSUER and KRATOS_OAUTH2_AUDIENCE are required")
+		return nil, errors.New("server.oauth2.issuer (KRATOS_OAUTH2_ISSUER) and server.oauth2.audience (KRATOS_OAUTH2_AUDIENCE) are required")
 	}
-	algorithm := os.Getenv("KRATOS_OAUTH2_SIGNING_ALG")
+	algorithm := settings.GetSigningAlg()
 	if algorithm == "" {
 		algorithm = jwt.SigningMethodRS256.Alg()
 	}
 	switch algorithm {
 	case "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA":
 	default:
-		return nil, errors.New("KRATOS_OAUTH2_SIGNING_ALG must be a supported asymmetric JWT signing algorithm")
+		return nil, errors.New("server.oauth2.signing_alg (KRATOS_OAUTH2_SIGNING_ALG) must be a supported asymmetric JWT signing algorithm")
 	}
 	allowInitialFetchError := false
 	const jwksTimeout = 3 * time.Second

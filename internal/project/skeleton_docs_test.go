@@ -53,11 +53,11 @@ func pathLike(span string) bool {
 }
 
 // createdByUser are paths the guides tell the reader to create, so they are
-// absent from a fresh project on purpose.
+// absent from a fresh project on purpose. `make frontend` builds web/dist.
 var createdByUser = []string{
 	"buf.api.yaml", "buf.gen.yaml", "buf.lock", "openapi.yaml", "atlas.sum",
 	"error_reason.proto", "internal/data/ent/generate.go", "internal/data/ent/schema",
-	"web/src/api/generated/", "compose.override.yaml",
+	"web/src/api/generated/", "web/dist", "compose.override.yaml",
 	"docs/specs", "docs/plans",
 }
 
@@ -291,5 +291,77 @@ func TestDocsExplainFrontendDevelopment(t *testing.T) {
 				t.Errorf("%s does not mention %q", guide, want)
 			}
 		}
+	}
+}
+
+var (
+	envTableRow = regexp.MustCompile("(?m)^\\| `([A-Z0-9_]+)` \\| ([^|]*) \\|")
+	envRead     = regexp.MustCompile(`os\.Getenv\("([A-Z0-9_]+)"\)`)
+)
+
+// TestReadmeListsEveryVariable checks that the environment variable table of a
+// generated README names every variable that configs/ and the code read, with
+// the default configs/ gives it, and no other.
+func TestReadmeListsEveryVariable(t *testing.T) {
+	for _, example := range []string{exampleNone, exampleOrder} {
+		t.Run(example, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "documented")
+			names := append([]string{"frontend-react"}, skeletonComponents...)
+			if err := newProject(testPins, dir, "example.com/documented", names, example); err != nil {
+				t.Fatal(err)
+			}
+			want := make(map[string]string)
+			for name, content := range readTree(t, dir) {
+				switch {
+				case path.Dir(name) == "configs":
+					for _, match := range envPlaceholder.FindAllSubmatch(content, -1) {
+						fallback := "none"
+						if len(match[2]) > 0 {
+							fallback = "`" + string(match[2]) + "`"
+						}
+						variable := "KRATOS_" + string(match[1])
+						if other, ok := want[variable]; ok && other != "" && other != fallback {
+							t.Errorf("%s gives %s the default %s, another config file gives %s", name, variable, fallback, other)
+						}
+						want[variable] = fallback
+					}
+				case path.Ext(name) == ".go" && !strings.HasSuffix(name, "_test.go"):
+					for _, match := range envRead.FindAllSubmatch(content, -1) {
+						if variable := string(match[1]); want[variable] == "" {
+							want[variable] = "" // its default is in the code
+						}
+					}
+				}
+			}
+			readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, section, ok := strings.Cut(string(readme), "\n### Environment variables\n")
+			if !ok {
+				t.Fatal("README.md has no section Environment variables")
+			}
+			section, _, _ = strings.Cut(section, "\n#")
+			listed := make(map[string]string)
+			for _, row := range envTableRow.FindAllStringSubmatch(section, -1) {
+				if _, ok := listed[row[1]]; ok {
+					t.Errorf("README.md lists %s twice", row[1])
+				}
+				listed[row[1]] = row[2]
+			}
+			for variable, fallback := range want {
+				if got, ok := listed[variable]; !ok {
+					t.Errorf("README.md does not list %s", variable)
+				} else if fallback != "" && got != fallback {
+					t.Errorf("README.md gives %s the default %s, configs/ gives %s", variable, got, fallback)
+				}
+			}
+			for variable := range listed {
+				// The OpenTelemetry SDK reads its own variables.
+				if _, ok := want[variable]; !ok && !strings.HasPrefix(variable, "OTEL_") {
+					t.Errorf("README.md lists %s, which nothing reads", variable)
+				}
+			}
+		})
 	}
 }

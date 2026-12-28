@@ -110,3 +110,56 @@ func TestLoadConfigReadsTimeouts(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadConfigReadsOAuth2 checks that the environment configures token
+// verification of every API, and that it is off until then.
+func TestLoadConfigReadsOAuth2(t *testing.T) {
+	if _, err := os.Stat("../../configs/oauth2.yaml"); err != nil {
+		t.Skip("the project has no API")
+	}
+	settings := map[string]string{
+		"ENABLED": "true", "JWKS_URL": "https://idp.example.org/jwks", "ISSUER": "https://idp.example.org",
+		"AUDIENCE": "api", "SIGNING_ALG": "ES256",
+	}
+	for name := range settings {
+		t.Setenv("KRATOS_OAUTH2_"+name, "")
+		os.Unsetenv("KRATOS_OAUTH2_" + name)
+	}
+	bc, cleanup := loadConfig("../../configs")
+	cleanup()
+	if c := bc.GetServer().GetOauth2(); c.GetEnabled() != "false" || c.GetSigningAlg() != "RS256" {
+		t.Errorf("default server.oauth2 = %v, want off with RS256", c)
+	}
+	for name, value := range settings {
+		t.Setenv("KRATOS_OAUTH2_"+name, value)
+	}
+	bc, cleanup = loadConfig("../../configs")
+	defer cleanup()
+	c := bc.GetServer().GetOauth2()
+	if c.GetEnabled() != "true" || c.GetJwksUrl() != "https://idp.example.org/jwks" || c.GetIssuer() != "https://idp.example.org" ||
+		c.GetAudience() != "api" || c.GetSigningAlg() != "ES256" {
+		t.Errorf("server.oauth2 = %v does not match the environment", c)
+	}
+}
+
+// TestLoadConfigReadsSwagger checks that Swagger UI is off until the
+// environment turns it on. Compose passes an empty variable when it is not set.
+func TestLoadConfigReadsSwagger(t *testing.T) {
+	if _, err := os.Stat("../../configs/rest.yaml"); err != nil {
+		t.Skip("the project has no REST API")
+	}
+	for _, value := range []string{"true", ""} {
+		t.Setenv("KRATOS_SWAGGER_ENABLED", value)
+		bc, cleanup := loadConfig("../../configs")
+		cleanup()
+		if got := bc.GetServer().GetHttp().GetSwaggerEnabled(); got != value {
+			t.Errorf("KRATOS_SWAGGER_ENABLED=%q: server.http.swagger_enabled = %q", value, got)
+		}
+	}
+	os.Unsetenv("KRATOS_SWAGGER_ENABLED")
+	bc, cleanup := loadConfig("../../configs")
+	defer cleanup()
+	if got := bc.GetServer().GetHttp().GetSwaggerEnabled(); got != "false" {
+		t.Errorf("default server.http.swagger_enabled = %q, want false", got)
+	}
+}

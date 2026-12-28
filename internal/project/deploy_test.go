@@ -121,7 +121,6 @@ func renderDeploy(t *testing.T, module, example string) map[string][]byte {
 var (
 	imageUser       = regexp.MustCompile(`(?m)^USER (\d+:\d+)$`)
 	healthAddr      = regexp.MustCompile(`components\.Health\(c, ":(\d+)"`)
-	oauth2Variable  = regexp.MustCompile(`os\.Getenv\("(KRATOS_OAUTH2_[A-Z_]+)"\)`)
 	envPlaceholder  = regexp.MustCompile(`\$\{([A-Z0-9_]+):([^}]*)\}`)
 	kubernetesLabel = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?-?$`)
 	imageReference  = regexp.MustCompile(`^registry\.example\.com/[a-z0-9]+(-[a-z0-9]+)*(/(migration|frontend))?:latest$`)
@@ -257,7 +256,7 @@ func TestKubernetesManifests(t *testing.T) {
 
 // TestKubernetesAPIRequiresOAuth2 checks that an API deployed from its manifest
 // as rendered refuses to start instead of serving without tokens, and that
-// oauth2.yaml sets what the authorizer reads.
+// oauth2.yaml sets what configs/oauth2.yaml reads.
 func TestKubernetesAPIRequiresOAuth2(t *testing.T) {
 	const oauth2Manifest = "deploy/kubernetes/oauth2.yaml"
 	for _, example := range []string{exampleNone, exampleOrder} {
@@ -297,14 +296,14 @@ func TestKubernetesAPIRequiresOAuth2(t *testing.T) {
 					t.Fatalf("%s is not the ConfigMap shop-oauth2", oauth2Manifest)
 				}
 				var read []string
-				for _, match := range oauth2Variable.FindAllSubmatch(files[oauth2ServerFile], -1) {
-					if key := string(match[1]); key != "KRATOS_OAUTH2_ENABLED" {
+				for _, match := range envPlaceholder.FindAllSubmatch(files["configs/oauth2.yaml"], -1) {
+					if key := "KRATOS_" + string(match[1]); key != "KRATOS_OAUTH2_ENABLED" {
 						read = append(read, key)
 					}
 				}
 				slices.Sort(read)
 				if got := slices.Sorted(maps.Keys(settings[0].Data)); !slices.Equal(got, read) {
-					t.Errorf("%s sets %q, the authorizer reads %q", oauth2Manifest, got, read)
+					t.Errorf("%s sets %q, configs/oauth2.yaml reads %q", oauth2Manifest, got, read)
 				}
 			})
 		}

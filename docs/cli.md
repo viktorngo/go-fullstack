@@ -61,7 +61,9 @@ docker compose ps
 
 Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example order`, dùng **Try it out** và **Execute** để gọi `GET /v1/orders/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
 
-Swagger mặc định tắt. Khi chạy production, giữ `server.http.swagger_enabled: false` trong cấu hình REST và bỏ biến `<PREFIX>_SWAGGER_ENABLED` của Compose hoặc đặt biến này thành `false`.
+Swagger mặc định tắt. Khi chạy production, không đặt `KRATOS_SWAGGER_ENABLED`, hoặc đặt biến này thành `false`. Với Compose, biến tương ứng là `<PREFIX>_SWAGGER_ENABLED`.
+
+File trong `configs/` khai báo các giá trị thay đổi theo môi trường ở dạng `${TÊN:mặc định}`, và biến môi trường `KRATOS_TÊN` ghi đè giá trị mặc định. README của project liệt kê tất cả các biến mà project đọc. [Bảng biến môi trường](../scaffold/base/README.md#environment-variables)
 
 Xem log hoặc dừng stack bằng các lệnh sau.
 
@@ -126,7 +128,7 @@ Chọn `oauth2` cùng `rest` hoặc `grpc` khi tạo project, ví dụ
 `go-fullstack new my-service --module example.com/my-service --components rest,oauth2`.
 Với project đã có API, chạy `go-fullstack add oauth2`. Sau khi cài, đặt
 `KRATOS_OAUTH2_ENABLED=true` và cấu hình issuer, audience và JWKS URL để bật
-xác thực. Handler đọc `sub` và các scope của token bằng
+xác thực. Các giá trị này được khai báo trong `configs/oauth2.yaml`. Handler đọc `sub` và các scope của token bằng
 `service.CallerFromContext`. [Cấu hình OAuth2](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
 
 Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
