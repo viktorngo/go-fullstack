@@ -46,7 +46,9 @@ type orderAPI struct {
 // newOrderAPI stocks 10 SHIRT at 150000 and watches orders every 10ms.
 func newOrderAPI(t *testing.T) *orderAPI {
 	t.Helper()
-	dsn := "file:" + filepath.Join(t.TempDir(), "order.db") + "?_pragma=foreign_keys(1)"
+	// WatchOrder reads while other calls write; without busy_timeout SQLite
+	// fails the write at once instead of waiting for the read to end.
+	dsn := "file:" + filepath.Join(t.TempDir(), "order.db") + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 	d, cleanup, err := data.NewData(&conf.Data{Database: &conf.Data_Database{
 		Driver: dialect.SQLite, Source: dsn, AutoMigrate: true,
 	}}, slog.New(slog.DiscardHandler))
