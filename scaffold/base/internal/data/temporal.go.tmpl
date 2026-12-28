@@ -1,9 +1,11 @@
 package data
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/security"
 
 	"go.temporal.io/sdk/client"
 	temporalotel "go.temporal.io/sdk/contrib/opentelemetry"
@@ -25,12 +27,22 @@ func NewTemporalClient(c *conf.Data, logger *slog.Logger) (client.Client, func()
 		return nil, nil, err
 	}
 	tc := c.GetTemporal()
-	cl, err := client.NewLazyClient(client.Options{
+	tlsConfig, err := security.TLSConfig(tc.GetTls())
+	if err != nil {
+		return nil, nil, fmt.Errorf("temporal client: %w", err)
+	}
+	opts := client.Options{
 		HostPort:     tc.GetHostPort(),
 		Namespace:    tc.GetNamespace(),
 		Logger:       tlog.NewStructuredLogger(logger),
 		Interceptors: []interceptor.ClientInterceptor{tracing},
-	})
+	}
+	opts.ConnectionOptions.TLS = tlsConfig
+	if key := tc.GetApiKey(); key != "" {
+		// The SDK turns TLS on for an API key even when tlsConfig is nil.
+		opts.Credentials = client.NewAPIKeyStaticCredentials(key)
+	}
+	cl, err := client.NewLazyClient(opts)
 	if err != nil {
 		return nil, nil, err
 	}

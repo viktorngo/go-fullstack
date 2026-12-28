@@ -9,6 +9,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/data/ent"
+	"github.com/viktorngo/go-fullstack/internal/security"
 
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -78,13 +79,17 @@ func newProducer(c *conf.Data_Kafka) (*kgo.Client, error) {
 	if len(c.GetBrokers()) == 0 {
 		return nil, nil
 	}
+	secure, err := security.KafkaOpts(c.GetTls(), c.GetSasl())
+	if err != nil {
+		return nil, fmt.Errorf("kafka producer: %w", err)
+	}
 	tracer := kotel.NewTracer()
-	client, err := kgo.NewClient(
+	client, err := kgo.NewClient(append(secure,
 		kgo.SeedBrokers(c.GetBrokers()...),
 		kgo.ProducerBatchCompression(kgo.ZstdCompression(), kgo.NoCompression()),
 		kgo.RecordDeliveryTimeout(5*time.Second),
 		kgo.WithHooks(kotel.NewKotel(kotel.WithTracer(tracer)).Hooks()...),
-	)
+	)...)
 	if err != nil {
 		return nil, fmt.Errorf("kafka producer: %w", err)
 	}

@@ -1,0 +1,144 @@
+package security
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/pem"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+)
+
+// testServer returns a TLS server and the PEM file of its certificate.
+func testServer(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+	srv := httptest.NewTLSServer(nil)
+	t.Cleanup(srv.Close)
+	file := filepath.Join(t.TempDir(), "ca.pem")
+	content := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	if err := os.WriteFile(file, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return srv, file
+}
+
+func TestTLSConfigVerifiesServer(t *testing.T) {
+	srv, ca := testServer(t)
+	for _, tt := range []struct {
+		name    string
+		conf    *conf.TLS
+		trusted bool
+	}{
+		{"own CA", &conf.TLS{Enabled: "true", CaFile: ca}, true},
+		{"system CAs", &conf.TLS{Enabled: "true"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config, err := TLSConfig(tt.conf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn, err := tls.Dial("tcp", srv.Listener.Addr().String(), config)
+			if err == nil {
+				conn.Close()
+			}
+			if (err == nil) != tt.trusted {
+				t.Errorf("handshake error = %v, want trusted = %v", err, tt.trusted)
+			}
+		})
+	}
+}
+
+func TestTLSConfigOff(t *testing.T) {
+	for _, c := range []*conf.TLS{nil, {}, {Enabled: "false"}} {
+		if config, err := TLSConfig(c); config != nil || err != nil {
+			t.Errorf("TLSConfig(%v) = %v, %v, want none", c, config, err)
+		}
+	}
+}
+
+// TestInvalidSettingsFail checks that a mistake stops the process instead of
+// connecting without the protection that was asked for.
+func TestInvalidSettingsFail(t *testing.T) {
+	notPEM := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(notPEM, []byte("not a certificate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	on := &conf.TLS{Enabled: "true"}
+	for _, tt := range []struct {
+		name string
+		tls  *conf.TLS
+		sasl *conf.SASL
+		want string
+	}{
+		{"unknown switch", &conf.TLS{Enabled: "require"}, nil, "tls.enabled"},
+		{"files without TLS", &conf.TLS{CaFile: notPEM}, nil, "tls.enabled"},
+		{"missing CA file", &conf.TLS{Enabled: "true", CaFile: notPEM + ".missing"}, nil, "tls.ca_file"},
+		{"CA file without certificate", &conf.TLS{Enabled: "true", CaFile: notPEM}, nil, "tls.ca_file"},
+		{"certificate without key", &conf.TLS{Enabled: "true", CertFile: notPEM}, nil, "tls.cert_file"},
+		{"unknown mechanism", on, &conf.SASL{Mechanism: "GSSAPI", Username: "app", Password: "x"}, "sasl.mechanism"},
+		{"credentials without mechanism", on, &conf.SASL{Username: "app", Password: "x"}, "sasl.mechanism"},
+		{"no password", on, &conf.SASL{Mechanism: "PLAIN", Username: "app"}, "sasl.password"},
+		{"clear-text password", nil, &conf.SASL{Mechanism: "PLAIN", Username: "app", Password: "x"}, "needs TLS"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := KafkaOpts(tt.tls, tt.sasl)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %v, want one naming %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestKafkaOptsSelectMechanism(t *testing.T) {
+	for _, mechanism := range []string{"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"} {
+		opts, err := KafkaOpts(&conf.TLS{Enabled: "true"}, &conf.SASL{Mechanism: mechanism, Username: "app", Password: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := kgo.NewClient(opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mechanisms, _ := client.OptValue(kgo.SASL).([]sasl.Mechanism)
+		if len(mechanisms) != 1 || mechanisms[0].Name() != mechanism {
+			t.Errorf("mechanisms = %v, want %s", mechanisms, mechanism)
+		}
+		client.Close()
+	}
+}
+
+func TestKafkaOptsDialTLS(t *testing.T) {
+	srv, ca := testServer(t)
+	handshake := make(chan struct{}, 1)
+	srv.TLS.VerifyConnection = func(tls.ConnectionState) error {
+		select {
+		case handshake <- struct{}{}:
+		default:
+		}
+		return nil
+	}
+	opts, err := KafkaOpts(&conf.TLS{Enabled: "true", CaFile: ca}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := kgo.NewClient(append(opts, kgo.SeedBrokers(srv.Listener.Addr().String()))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	go client.Ping(ctx) // the server speaks no Kafka; only the handshake counts
+	select {
+	case <-handshake:
+	case <-ctx.Done():
+		t.Fatal("the client opened no TLS connection")
+	}
+}

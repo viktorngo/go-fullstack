@@ -2,6 +2,17 @@ server:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
+    # Secure a shared cluster through the environment (see README.md). Never
+    # write a password in this file.
+    tls: &kafka_tls
+      enabled: ${KAFKA_TLS_ENABLED:false}
+      ca_file: ${KAFKA_TLS_CA_FILE:}
+      cert_file: ${KAFKA_TLS_CERT_FILE:}
+      key_file: ${KAFKA_TLS_KEY_FILE:}
+    sasl: &kafka_sasl
+      mechanism: ${KAFKA_SASL_MECHANISM:}
+      username: ${KAFKA_SASL_USERNAME:}
+      password: ${KAFKA_SASL_PASSWORD:}
     group: ${KAFKA_GROUP:order-consumer}
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
     max_poll_records: 100
@@ -33,6 +44,8 @@ data:
   kafka:
     brokers:
       - ${KAFKA_BROKERS:127.0.0.1:9092}
+    tls: *kafka_tls
+    sasl: *kafka_sasl
     order_events_topic: ${KAFKA_ORDER_EVENTS_TOPIC:order.events}
   # The consumer starts the fulfillment workflow of each placed order on
   # this task queue; it must match the worker's server.temporal.task_queue.

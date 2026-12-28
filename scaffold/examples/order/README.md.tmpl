@@ -292,6 +292,21 @@ Every order state change writes an event to the `outbox` table in the same trans
 
 Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. `KRATOS_ORDER_PAYMENT_TIMEOUT` (default `900s`) sets how long the workflow waits for payment before it cancels the order; a zero or negative value falls back to the default.
 
+Production brokers and servers usually need encryption and a login. Set these
+variables; put passwords and keys in the secret store of your platform, never in
+a file of the project:
+
+| Variable | Value |
+|---|---|
+| `KRATOS_KAFKA_TLS_ENABLED`, `KRATOS_TEMPORAL_TLS_ENABLED` | `true` to connect with TLS. The server certificate is always verified |
+| `KRATOS_KAFKA_TLS_CA_FILE`, `KRATOS_TEMPORAL_TLS_CA_FILE` | PEM file of a private CA. Defaults to the CAs of the system |
+| `KRATOS_KAFKA_TLS_CERT_FILE` and `..._KEY_FILE`, the same for `KRATOS_TEMPORAL_TLS_` | PEM files of the client certificate, for mutual TLS |
+| `KRATOS_KAFKA_SASL_MECHANISM` | `SCRAM-SHA-512`, `SCRAM-SHA-256`, or `PLAIN` (only with TLS) |
+| `KRATOS_KAFKA_SASL_USERNAME`, `KRATOS_KAFKA_SASL_PASSWORD` | Kafka login |
+| `KRATOS_TEMPORAL_API_KEY` | API key of Temporal Cloud. It turns TLS on |
+
+A process with an invalid combination stops at startup.
+
 ## Build and serve the Order SPA
 
 A project has one frontend, served by the `frontend` mode. With Node.js 22.18 or

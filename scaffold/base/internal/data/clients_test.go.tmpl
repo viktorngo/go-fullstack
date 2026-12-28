@@ -1,0 +1,81 @@
+package data
+
+import (
+	"context"
+	"encoding/pem"
+	"log/slog"
+	"net"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"go.temporal.io/sdk/client"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+)
+
+func TestProducerRejectsInvalidSecurity(t *testing.T) {
+	_, err := newProducer(&conf.Data_Kafka{Brokers: []string{"127.0.0.1:9092"}, Tls: &conf.TLS{Enabled: "maybe"}})
+	if err == nil || !strings.Contains(err.Error(), "tls.enabled") {
+		t.Errorf("error = %v, want one naming tls.enabled", err)
+	}
+}
+
+// TestTemporalClientSendsAPIKeyOverTLS connects to a TLS server whose
+// certificate only the configured CA file vouches for.
+func TestTemporalClientSendsAPIKeyOverTLS(t *testing.T) {
+	// httptest only lends its certificate, which is valid for 127.0.0.1.
+	lender := httptest.NewTLSServer(nil)
+	defer lender.Close()
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: lender.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	authorization := make(chan string, 100)
+	srv := grpc.NewServer(
+		grpc.Creds(credentials.NewServerTLSFromCert(&lender.TLS.Certificates[0])),
+		grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+			md, _ := metadata.FromIncomingContext(stream.Context())
+			select {
+			case authorization <- strings.Join(md.Get("authorization"), ","):
+			default:
+			}
+			return status.Error(codes.PermissionDenied, "test server")
+		}),
+	)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(listener)
+	defer srv.Stop()
+
+	c, cleanup, err := NewTemporalClient(&conf.Data{Temporal: &conf.Data_Temporal{
+		HostPort: listener.Addr().String(),
+		Tls:      &conf.TLS{Enabled: "true", CaFile: ca},
+		ApiKey:   "test-key",
+	}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err = c.CheckHealth(ctx, &client.CheckHealthRequest{})
+	select {
+	case got := <-authorization:
+		if got != "Bearer test-key" {
+			t.Errorf("authorization = %q, want the API key", got)
+		}
+	default:
+		t.Fatalf("no call reached the TLS server: %v", err)
+	}
+}

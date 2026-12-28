@@ -1,0 +1,24 @@
+package consumer
+
+import (
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
+)
+
+// TestBuildRejectsInvalidKafkaSecurity checks that the consumer stops at
+// startup instead of connecting without the protection that was asked for.
+func TestBuildRejectsInvalidKafkaSecurity(t *testing.T) {
+	_, cleanup, err := Build(
+		&conf.Server{Kafka: &conf.Server_Kafka{Brokers: []string{"127.0.0.1:9092"}, Tls: &conf.TLS{Enabled: "maybe"}}},
+		&conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: "app@tcp(127.0.0.1:1)/app"}},
+		slog.New(slog.DiscardHandler), nil)
+	if err == nil {
+		cleanup()
+	}
+	if err == nil || !strings.Contains(err.Error(), "kafka consumer: tls.enabled") {
+		t.Errorf("error = %v, want one naming tls.enabled", err)
+	}
+}

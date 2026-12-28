@@ -10,6 +10,29 @@ message Bootstrap {
   Data data = 2;
 }
 
+// TLS encrypts the connection to a broker or server, whose certificate is always
+// verified.
+message TLS {
+  // "true" or "false" (the default). A string, because a placeholder filled from
+  // the environment cannot set a bool.
+  string enabled = 1;
+  // PEM file of the CA that signed the server certificate. Defaults to the CAs
+  // of the system.
+  string ca_file = 2;
+  // PEM files of the client certificate and its key, for mutual TLS.
+  string cert_file = 3;
+  string key_file = 4;
+}
+
+// SASL authenticates a Kafka client.
+message SASL {
+  // PLAIN (only over TLS), SCRAM-SHA-256 or SCRAM-SHA-512. Empty disables SASL.
+  string mechanism = 1;
+  string username = 2;
+  // Set it from the environment. Never write it in a file of the project.
+  string password = 3;
+}
+
 message Server {
   message HTTP {
     string network = 1;
@@ -37,6 +60,8 @@ message Server {
     google.protobuf.Duration retry_backoff = 6;
     // Suffix appended to a topic name to form its dead-letter topic.
     string dlq_suffix = 7;
+    TLS tls = 9;
+    SASL sasl = 10;
   }
   // Temporal configures the workflow worker hosted by the worker mode.
   message Temporal {
@@ -80,6 +105,8 @@ message Data {
   message Kafka {
     repeated string brokers = 1;
     reserved 2;
+    TLS tls = 4;
+    SASL sasl = 5;
   }
   // Temporal configures the client used to start workflows.
   message Temporal {
@@ -87,6 +114,9 @@ message Data {
     string namespace = 2;
     // Task queue workflows run on; must match server.temporal.
     string task_queue = 3;
+    TLS tls = 6;
+    // API key of Temporal Cloud, which turns TLS on. Set it from the environment.
+    string api_key = 7;
   }
   Database database = 1;
   reserved 2;

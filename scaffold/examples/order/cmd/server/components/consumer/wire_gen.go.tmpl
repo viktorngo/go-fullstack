@@ -32,7 +32,12 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	orderWorkflowStarter := data.NewOrderWorkflowStarter(confData, client)
 	orderEventUsecase := biz.NewOrderEventUsecase(orderWorkflowStarter, logger)
 	orderEventHandler := service.NewOrderEventHandler(orderEventUsecase)
-	kafkaServer := server.NewKafkaServer(confServer, logger, orderEventHandler)
+	kafkaServer, err := server.NewKafkaServer(confServer, logger, orderEventHandler)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	orderOutboxRelay, err := data.NewOrderOutboxRelay(dataData, logger)
 	if err != nil {
 		cleanup2()

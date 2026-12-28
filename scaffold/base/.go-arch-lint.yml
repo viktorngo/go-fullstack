@@ -37,6 +37,7 @@ components:
   server:        { in: internal/server/** }
   transport:     { in: internal/transport/** }
   observability: { in: internal/observability/** }
+  security:      { in: internal/security/** }
   conf:          { in: internal/conf/** }
   cmd:           { in: cmd/** }
 
@@ -59,18 +60,20 @@ deps:
     canUse: [kratos, wire, uuid, aip, otel]
   data:
     # api only for the event publisher, which builds the topic record.
-    mayDependOn: [biz, ent, api]
+    mayDependOn: [biz, ent, api, security]
     anyVendorDeps: true
   service:
     mayDependOn: [biz, api, transport]
     anyVendorDeps: true
   server:
-    mayDependOn: [root, api, biz, service, transport, observability]
+    mayDependOn: [root, api, biz, service, transport, observability, security]
     anyVendorDeps: true
   transport:
     mayDependOn: [observability]
     anyVendorDeps: true
   observability:
+    anyVendorDeps: true
+  security:
     anyVendorDeps: true
   cmd:
     anyProjectDeps: true

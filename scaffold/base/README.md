@@ -444,7 +444,24 @@ set `{{ENV_PREFIX}}_SWAGGER_ENABLED=true` to enable it or `{{ENV_PREFIX}}_SWAGGE
 disable it. For direct runs, `KRATOS_SWAGGER_ENABLED=true` or `false` overrides
 the YAML value. Restart REST to apply config changes.
 
-Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. Restart processes after adding a component so that they load the new wiring and config.
+Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses.
+
+Production brokers and servers usually need encryption and a login. Set these
+variables; put passwords and keys in the secret store of your platform, never in
+a file of the project:
+
+| Variable | Value |
+|---|---|
+| `KRATOS_KAFKA_TLS_ENABLED`, `KRATOS_TEMPORAL_TLS_ENABLED` | `true` to connect with TLS. The server certificate is always verified |
+| `KRATOS_KAFKA_TLS_CA_FILE`, `KRATOS_TEMPORAL_TLS_CA_FILE` | PEM file of a private CA. Defaults to the CAs of the system |
+| `KRATOS_KAFKA_TLS_CERT_FILE` and `..._KEY_FILE`, the same for `KRATOS_TEMPORAL_TLS_` | PEM files of the client certificate, for mutual TLS |
+| `KRATOS_KAFKA_SASL_MECHANISM` | `SCRAM-SHA-512`, `SCRAM-SHA-256`, or `PLAIN` (only with TLS) |
+| `KRATOS_KAFKA_SASL_USERNAME`, `KRATOS_KAFKA_SASL_PASSWORD` | Kafka login |
+| `KRATOS_TEMPORAL_API_KEY` | API key of Temporal Cloud. It turns TLS on |
+
+A process with an invalid combination stops at startup.
+
+Restart processes after adding a component so that they load the new wiring and config.
 
 Run `make all` after protobuf, Ent, or Wire changes. Commit `.boilerplate.json` with the generated project so team members can add components. An add operation can restore pinned dependencies removed by `go mod tidy`.
 

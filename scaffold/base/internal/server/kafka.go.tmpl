@@ -1,19 +1,26 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
+	"github.com/viktorngo/go-fullstack/internal/security"
 	"github.com/viktorngo/go-fullstack/internal/transport/kafka"
 )
 
 // NewKafkaServer creates the consumer server. It registers no handler yet.
-func NewKafkaServer(c *conf.Server, logger *slog.Logger) *kafka.Server {
+func NewKafkaServer(c *conf.Server, logger *slog.Logger) (*kafka.Server, error) {
 	kc := c.GetKafka()
+	secure, err := security.KafkaOpts(kc.GetTls(), kc.GetSasl())
+	if err != nil {
+		return nil, fmt.Errorf("kafka consumer: %w", err)
+	}
 	opts := []kafka.Option{
 		kafka.Brokers(kc.GetBrokers()...),
 		kafka.Group(kc.GetGroup()),
 		kafka.Logger(logger),
+		kafka.ClientOpts(secure...),
 	}
 	if n := kc.GetMaxPollRecords(); n > 0 {
 		opts = append(opts, kafka.MaxPollRecords(int(n)))
@@ -29,5 +36,5 @@ func NewKafkaServer(c *conf.Server, logger *slog.Logger) *kafka.Server {
 	}
 	srv := kafka.NewServer(opts...)
 	// Register topic handlers here: srv.Handle(topic, handler.Handle<Event>).
-	return srv
+	return srv, nil
 }

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
 )
 
 // TestLoadShippedConfig loads the real configs/ the way every process does at
@@ -50,6 +52,41 @@ data:
 		}
 		if got := bc.GetData().GetKafka().GetBrokers(); !slices.Equal(got, want) {
 			t.Errorf("KRATOS_KAFKA_BROKERS=%q: data brokers = %q, want %q", value, got, want)
+		}
+	}
+}
+
+// TestLoadConfigReadsKafkaAndTemporalSecurity checks that the shipped files let
+// the environment secure the connections, for the producer and the consumer
+// alike.
+func TestLoadConfigReadsKafkaAndTemporalSecurity(t *testing.T) {
+	for name, value := range map[string]string{
+		"KAFKA_TLS_ENABLED": "true", "KAFKA_TLS_CA_FILE": "/tls/kafka.pem",
+		"KAFKA_SASL_MECHANISM": "SCRAM-SHA-512", "KAFKA_SASL_USERNAME": "app", "KAFKA_SASL_PASSWORD": "12345",
+		"TEMPORAL_TLS_ENABLED": "true", "TEMPORAL_TLS_CERT_FILE": "/tls/temporal.pem", "TEMPORAL_API_KEY": "67890",
+	} {
+		t.Setenv("KRATOS_"+name, value)
+	}
+	bc, cleanup := loadConfig("../../configs")
+	defer cleanup()
+	type kafkaSecurity interface {
+		GetTls() *conf.TLS
+		GetSasl() *conf.SASL
+	}
+	if _, err := os.Stat("../../configs/consumer.yaml"); err == nil {
+		for side, c := range map[string]kafkaSecurity{"server": bc.GetServer().GetKafka(), "data": bc.GetData().GetKafka()} {
+			if tls := c.GetTls(); tls.GetEnabled() != "true" || tls.GetCaFile() != "/tls/kafka.pem" {
+				t.Errorf("%s.kafka.tls = %v", side, tls)
+			}
+			if sasl := c.GetSasl(); sasl.GetMechanism() != "SCRAM-SHA-512" || sasl.GetUsername() != "app" || sasl.GetPassword() != "12345" {
+				t.Errorf("%s.kafka.sasl does not match the environment", side)
+			}
+		}
+	}
+	if _, err := os.Stat("../../configs/worker.yaml"); err == nil {
+		c := bc.GetData().GetTemporal()
+		if c.GetTls().GetEnabled() != "true" || c.GetTls().GetCertFile() != "/tls/temporal.pem" || c.GetApiKey() != "67890" {
+			t.Error("data.temporal does not match the environment")
 		}
 	}
 }

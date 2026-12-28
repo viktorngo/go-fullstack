@@ -5,4 +5,10 @@ data:
   temporal:
     host_port: ${TEMPORAL_HOST_PORT:127.0.0.1:7233}
     namespace: ${TEMPORAL_NAMESPACE:default}
+    tls:
+      enabled: ${TEMPORAL_TLS_ENABLED:false}
+      ca_file: ${TEMPORAL_TLS_CA_FILE:}
+      cert_file: ${TEMPORAL_TLS_CERT_FILE:}
+      key_file: ${TEMPORAL_TLS_KEY_FILE:}
+    api_key: ${TEMPORAL_API_KEY:}
     task_queue: ${TEMPORAL_TASK_QUEUE:orders}

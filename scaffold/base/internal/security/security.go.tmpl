@@ -1,0 +1,92 @@
+// Package security turns the TLS and SASL settings of a broker or server into
+// client options, so that every client of one is protected the same way. A
+// setting it does not understand is an error: the process must not fall back to
+// a connection without the protection that was asked for.
+package security
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
+	"github.com/twmb/franz-go/pkg/sasl/scram"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+)
+
+// TLSConfig returns the client configuration for c, or nil when TLS is off.
+func TLSConfig(c *conf.TLS) (*tls.Config, error) {
+	enabled := false
+	if value := c.GetEnabled(); value != "" {
+		var err error
+		if enabled, err = strconv.ParseBool(value); err != nil {
+			return nil, fmt.Errorf("tls.enabled is %q, want true or false", value)
+		}
+	}
+	if !enabled {
+		if c.GetCaFile() != "" || c.GetCertFile() != "" || c.GetKeyFile() != "" {
+			return nil, errors.New("tls.enabled is false but a TLS file is configured")
+		}
+		return nil, nil
+	}
+	config := &tls.Config{MinVersion: tls.VersionTLS12}
+	if file := c.GetCaFile(); file != "" {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("tls.ca_file: %w", err)
+		}
+		config.RootCAs = x509.NewCertPool()
+		if !config.RootCAs.AppendCertsFromPEM(content) {
+			return nil, fmt.Errorf("tls.ca_file: %s holds no PEM certificate", file)
+		}
+	}
+	if c.GetCertFile() != "" || c.GetKeyFile() != "" {
+		certificate, err := tls.LoadX509KeyPair(c.GetCertFile(), c.GetKeyFile())
+		if err != nil {
+			return nil, fmt.Errorf("tls.cert_file and tls.key_file: %w", err)
+		}
+		config.Certificates = []tls.Certificate{certificate}
+	}
+	return config, nil
+}
+
+// KafkaOpts returns the options that secure a Kafka client. It returns none
+// when both settings are off.
+func KafkaOpts(t *conf.TLS, s *conf.SASL) ([]kgo.Opt, error) {
+	config, err := TLSConfig(t)
+	if err != nil {
+		return nil, err
+	}
+	var opts []kgo.Opt
+	if config != nil {
+		opts = append(opts, kgo.DialTLSConfig(config))
+	}
+	user, password := s.GetUsername(), s.GetPassword()
+	if s.GetMechanism() == "" {
+		if user != "" || password != "" {
+			return nil, errors.New("sasl.mechanism is empty but a username or password is configured")
+		}
+		return opts, nil
+	}
+	if user == "" || password == "" {
+		return nil, errors.New("sasl.username and sasl.password are required")
+	}
+	switch s.GetMechanism() {
+	case "PLAIN":
+		if config == nil {
+			return nil, errors.New("sasl.mechanism PLAIN sends the password as clear text and needs TLS")
+		}
+		opts = append(opts, kgo.SASL(plain.Auth{User: user, Pass: password}.AsMechanism()))
+	case "SCRAM-SHA-256":
+		opts = append(opts, kgo.SASL(scram.Auth{User: user, Pass: password}.AsSha256Mechanism()))
+	case "SCRAM-SHA-512":
+		opts = append(opts, kgo.SASL(scram.Auth{User: user, Pass: password}.AsSha512Mechanism()))
+	default:
+		return nil, fmt.Errorf("sasl.mechanism is %q, want PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512", s.GetMechanism())
+	}
+	return opts, nil
+}
