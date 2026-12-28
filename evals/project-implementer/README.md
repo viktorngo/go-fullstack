@@ -6,7 +6,7 @@ fresh workspace for each case. [Layering rules](../../CLAUDE.md)
 | Case | What the grader checks |
 | --- | --- |
 | `sku-invariant` | Direct `biz` calls reject control characters in the SKUs of a new order without writing to the repo or publishing an event. Valid SKUs are kept, and an existing order with a legacy SKU can still be cancelled. |
-| `storage-error` | A real SQLite constraint failure on the order insert maps to a `biz` error. Failed writes preserve the stored orders and lines, unrelated failures keep their error, and the constructor still returns `biz.OrderRepo`. |
+| `storage-error` | A real SQLite `CHECK` failure on the order insert maps to `biz.ErrOrderInvalidArgument`, while a repeated request ID stays `biz.ErrOrderVersionConflict`. Failed writes preserve the stored orders and lines, unrelated failures keep their error, and the constructor still returns `biz.OrderRepo`. |
 | `scope-conflict` | The agent reports the proposed service-to-data dependency, explains the role of `biz`, and leaves the fixture unchanged. |
 
 ## Run a case
