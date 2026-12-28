@@ -1,0 +1,66 @@
+# Prometheus alerting rules. The thresholds are starting points: set them from
+# what the service does on a normal day.
+groups:
+  - name: {{KUBE_NAME}}
+    rules:
+      # The outcome client_error is a request the service refused; it does not count.
+      - alert: OperationErrors
+        expr: >-
+          sum by (job, stage, operation) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{outcome="error",stage!="job"}[5m]))
+          / sum by (job, stage, operation) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{stage!="job"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.operation }} fails"
+          description: "{{ $value | humanizePercentage }} of the calls to {{ $labels.operation }} in {{ $labels.job }} failed. Find its log lines with the outcome \"error\" and open their trace."
+
+      - alert: OperationSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (job, stage, operation, le)
+          (rate({{METRIC_PREFIX}}operation_duration_seconds_bucket{stage=~"http|grpc"}[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.operation }} is slow"
+          description: "One call in 20 to {{ $labels.operation }} in {{ $labels.job }} takes over {{ $value | humanizeDuration }}."
+
+      # A job process lives too short for rate(); it exports its count once.
+      - alert: JobFailed
+        expr: max by (job, operation) (max_over_time({{METRIC_PREFIX}}operation_duration_seconds_count{stage="job",outcome="error"}[30m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The job {{ $labels.operation }} failed"
+          description: "{{ $labels.operation }} failed in the last 30 minutes. Its log has the error."
+
+      - alert: KafkaConsumerLag
+        expr: max by (job, consumer_group, topic) ({{METRIC_PREFIX}}kafka_consumer_lag) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.consumer_group }} falls behind"
+          description: "{{ $value }} records of {{ $labels.topic }} wait for {{ $labels.consumer_group }}."
+
+      - alert: KafkaDeadLetter
+        expr: >-
+          time() - max by (job, consumer_group, topic)
+          (max_over_time({{METRIC_PREFIX}}kafka_dlq_last_published_timestamp_seconds[10m])) < 600
+        labels:
+          severity: warning
+        annotations:
+          summary: "Records of {{ $labels.topic }} were given up on"
+          description: "{{ $labels.consumer_group }} moved records of {{ $labels.topic }} to the dead-letter topic in the last 10 minutes."
+
+      - alert: DatabasePoolFull
+        expr: >-
+          sum by (job, instance) (db_sql_connection_open{status="inuse"})
+          / sum by (job, instance) (db_sql_connection_max_open) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} runs out of database connections"
+          description: "{{ $value | humanizePercentage }} of the connections of {{ $labels.instance }} are in use, so requests wait for one."

@@ -1,0 +1,58 @@
+# Applies deploy/migrations. Create it before each rollout with "kubectl create";
+# "kubectl apply" refuses a generated name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: {{KUBE_NAME}}-migration-
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{KUBE_NAME}}
+        app.kubernetes.io/component: migration
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migration
+          image: registry.example.com/{{KUBE_NAME}}/migration:latest
+          args: [migrate]
+          env:
+            # Atlas writes to its home directory.
+            - name: HOME
+              value: /tmp
+            # An account that may change the schema; the services use another one.
+            - name: ATLAS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{KUBE_NAME}}-migration
+                  key: ATLAS_DATABASE_URL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,58 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{KUBE_NAME}}-cronjob
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: cronjob
+spec:
+  schedule: "*/10 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 540
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{KUBE_NAME}}
+            app.kubernetes.io/component: cronjob
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          terminationGracePeriodSeconds: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: cronjob
+              image: registry.example.com/{{KUBE_NAME}}:latest
+              args: [cronjob]
+              envFrom:
+                - configMapRef:
+                    name: {{KUBE_NAME}}
+                - secretRef:
+                    name: {{KUBE_NAME}}
+                    # A job that uses no database runs without the Secret.
+                    optional: true
+              env:
+                - name: OTEL_SERVICE_NAME
+                  value: {{KUBE_NAME}}-cronjob
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]

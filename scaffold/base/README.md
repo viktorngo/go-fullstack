@@ -443,6 +443,18 @@ terminal. When `/readyz` fails, the log says which dependency caused it.
 `make build` and `docker build --build-arg VERSION=v1.2.3 .` put the version in
 every span, metric and log line as `service.version`.
 
+`deploy/observability/alerts.yaml` holds Prometheus alerting rules and
+`deploy/observability/dashboard.json` a Grafana dashboard. Both use the names that
+the metrics get in Prometheus (`operation_duration_seconds_count`, for example).
+Load the rules into Prometheus or Mimir, import the dashboard, and set the
+thresholds from what the service does on a normal day.
+
+## Kubernetes
+
+`deploy/kubernetes` has a manifest for each component and a Job that applies the
+migrations. [Its guide](deploy/kubernetes/README.md) says which settings and
+Secrets they need and how to release a version.
+
 ## Run components directly
 
 `configs/database.yaml` leaves the database driver empty, so a process started

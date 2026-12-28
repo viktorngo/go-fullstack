@@ -1,0 +1,368 @@
+{
+  "uid": "{{KUBE_NAME}}",
+  "title": "{{KUBE_NAME}}",
+  "schemaVersion": 39,
+  "tags": [
+    "opentelemetry"
+  ],
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "prometheus"
+      },
+      {
+        "name": "job",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values({{METRIC_PREFIX}}operation_duration_seconds_count, job)",
+          "refId": "job"
+        },
+        "definition": "label_values({{METRIC_PREFIX}}operation_duration_seconds_count, job)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Operations per second",
+      "description": "Requests, Kafka records, Temporal activities and job runs that finished.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (stage, operation) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{job=~\"$job\"}[$__rate_interval]))",
+          "interval": "1m",
+          "legendFormat": "{{stage}} {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Share of operations that failed",
+      "description": "Requests that the service refused (client_error) do not count.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 0.1
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (stage, operation) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{job=~\"$job\",outcome=\"error\"}[$__rate_interval])) / sum by (stage, operation) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{job=~\"$job\"}[$__rate_interval]))",
+          "interval": "1m",
+          "legendFormat": "{{stage}} {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Duration, 95th percentile",
+      "description": "One operation in 20 takes longer.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (stage, operation, le) (rate({{METRIC_PREFIX}}operation_duration_seconds_bucket{job=~\"$job\"}[$__rate_interval])))",
+          "interval": "1m",
+          "legendFormat": "{{stage}} {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Refused requests by code",
+      "description": "A sudden rise often means a broken client.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (operation, code) (rate({{METRIC_PREFIX}}operation_duration_seconds_count{job=~\"$job\",outcome=\"client_error\"}[$__rate_interval]))",
+          "interval": "1m",
+          "legendFormat": "{{operation}} {{code}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Kafka records that wait",
+      "description": "Consumer lag by topic.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (consumer_group, topic) ({{METRIC_PREFIX}}kafka_consumer_lag{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{consumer_group}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Kafka records given up on",
+      "description": "Records sent to a dead-letter topic since the process started.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (consumer_group, topic) ({{METRIC_PREFIX}}kafka_dlq_messages_total{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{consumer_group}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Database connections",
+      "description": "Connections of all replicas, and the limit.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (job, status) (db_sql_connection_open{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{job}} {{status}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (job) (db_sql_connection_max_open{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{job}} limit"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Memory and goroutines",
+      "description": "A line that only rises points to a leak.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* bytes"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (job) (go_memory_used_bytes{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{job}} bytes"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (job) (go_goroutine_count{job=~\"$job\"})",
+          "interval": "1m",
+          "legendFormat": "{{job}} goroutines"
+        }
+      ]
+    }
+  ]
+}

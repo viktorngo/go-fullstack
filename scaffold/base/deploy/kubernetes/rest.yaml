@@ -1,0 +1,122 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{KUBE_NAME}}-rest
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: rest
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{KUBE_NAME}}
+      app.kubernetes.io/component: rest
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{KUBE_NAME}}
+        app.kubernetes.io/component: rest
+    spec:
+      automountServiceAccountToken: false
+      # Longer than drain_delay + stop_timeout in configs/config.yaml, plus 5
+      # seconds to flush telemetry.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{KUBE_NAME}}
+              app.kubernetes.io/component: rest
+      containers:
+        - name: rest
+          image: registry.example.com/{{KUBE_NAME}}:latest
+          args: [rest]
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: health
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: {{KUBE_NAME}}
+            - secretRef:
+                name: {{KUBE_NAME}}
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: {{KUBE_NAME}}-rest
+          # The first start may wait for its dependencies for one minute.
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 2
+            failureThreshold: 30
+          # periodSeconds * failureThreshold must stay below drain_delay, so that
+          # the pod leaves the Service before it stops. The check itself gives up
+          # after one second and logs the dependency that failed.
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{KUBE_NAME}}-rest
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: rest
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{KUBE_NAME}}
+      app.kubernetes.io/component: rest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{KUBE_NAME}}-rest
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: rest
+spec:
+  selector:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+    app.kubernetes.io/component: rest
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

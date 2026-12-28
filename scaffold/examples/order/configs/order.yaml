@@ -1,6 +1,6 @@
 data:
   database:
-    driver: mysql
+    driver: ${DATABASE_DRIVER:mysql}
     # Set KRATOS_DATABASE_SOURCE to a DSN with parseTime=true&loc=UTC (see
     # README.md); a process without it fails at startup. Never write a DSN
     # with a password in this file.

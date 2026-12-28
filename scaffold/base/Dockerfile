@@ -30,7 +30,7 @@ COPY --from=frontend-build /src/web/dist/ ./web/dist/
 CMD ["frontend"]
 
 FROM runtime AS migration
-COPY --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas
+COPY --chmod=0755 --from=arigaio/atlas:1.4.0-community /atlas /usr/local/bin/atlas
 COPY atlas.hcl ./atlas.hcl
 COPY deploy/migrations ./deploy/migrations
 CMD ["migrate"]

@@ -233,7 +233,7 @@ func TestOverlayHasNoScaffoldTokens(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, token := range []string{"{{SERVICE_NAME}}", "{{ENV_PREFIX}}"} {
+		for _, token := range []string{"{{SERVICE_NAME}}", "{{ENV_PREFIX}}", "{{KUBE_NAME}}", "{{METRIC_PREFIX}}"} {
 			if bytes.Contains(data, []byte(token)) {
 				t.Errorf("%s contains %s: render replaces this token in every generated file, so the order overlay must not use it; write the order name instead", name, token)
 			}

@@ -1,0 +1,15 @@
+# Settings every process reads. Replace the addresses with yours. Passwords and
+# keys belong in the Secret {{KUBE_NAME}}, never in this file.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{KUBE_NAME}}
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+data:
+  KRATOS_DATABASE_DRIVER: mysql
+  # One address, such as the bootstrap Service; the client learns the others.
+  KRATOS_KAFKA_BROKERS: kafka:9092
+  KRATOS_TEMPORAL_HOST_PORT: temporal-frontend:7233
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production

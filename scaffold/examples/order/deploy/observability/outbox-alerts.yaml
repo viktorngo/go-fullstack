@@ -1,0 +1,12 @@
+# Prometheus alerting rule of the order outbox.
+groups:
+  - name: order-outbox
+    rules:
+      - alert: OrderOutboxDelayed
+        expr: max by (job) (order_outbox_oldest_pending_age_seconds) > 300
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Order events are not published
+          description: "The oldest order event has waited {{ $value | humanizeDuration }}. Check that the consumer runs and reaches Kafka."

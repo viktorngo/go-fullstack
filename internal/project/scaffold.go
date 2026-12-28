@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,28 +59,28 @@ type component struct {
 
 var catalog = []component{
 	{"rest", "REST API", []string{
-		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
+		"configs/rest.yaml", "deploy/kubernetes/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
 		"internal/server/http_error_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
 		swaggerFile, openAPIEmbedSource,
 	}},
 	{"grpc", "gRPC API", []string{
-		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
+		"configs/grpc.yaml", "deploy/kubernetes/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
 	}},
 	{oauth2Component, "OAuth2 JWT authentication for REST or gRPC", []string{
 		oauth2ServerFile, "internal/server/oauth2_test.go",
 	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
-		"configs/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",
+		"configs/consumer.yaml", "deploy/kubernetes/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",
 		"internal/data/order_outbox_mysql_test.go", "internal/service/order_event.go",
 		"internal/service/order_event_test.go", "internal/server/kafka.go", "internal/transport/kafka",
 	}},
 	{"worker", "Temporal worker", []string{
-		"configs/worker.yaml", "internal/service/order_workflow.go",
+		"configs/worker.yaml", "deploy/kubernetes/worker.yaml", "internal/service/order_workflow.go",
 		"internal/service/order_workflow_test.go", "internal/server/temporal.go", "internal/transport/temporal",
 	}},
 	{"cronjob", "One-shot scheduled job", []string{
 		"internal/biz/maintenance.go", "internal/service/order_cronjob.go", "internal/service/order_cronjob_test.go",
-		"configs/order_cronjob.yaml",
+		"configs/order_cronjob.yaml", "deploy/kubernetes/cronjob.yaml",
 	}},
 	{"frontend-react", "React SPA", nil},
 	{"frontend-vue", "Vue SPA", nil},
@@ -117,7 +118,7 @@ var oauth2Modules = []string{
 }
 
 // frontendServer is the Go side of every SPA: the server that serves its build.
-var frontendServer = []string{"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go"}
+var frontendServer = []string{"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "deploy/kubernetes/frontend.yaml"}
 
 // frontendLayers returns the directories the SPA in web/ is read from, in
 // increasing priority. The first holds what every framework shares.
@@ -203,11 +204,12 @@ var base = []string{
 	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
 	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/config_test.go", "cmd/server/telemetry.go", "cmd/server/telemetry_test.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
+	"deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml", "deploy/observability/alerts.yaml", "deploy/observability/dashboard.json",
 }
 
 // migrationFiles are the Atlas config, the migrate command and the migration
 // test of every project with a database mode; each example adds its own SQL.
-var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go"}
+var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "deploy/kubernetes/migration/job.yaml"}
 
 var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations", "internal/data/migrations_schema_test.go")
 
@@ -219,7 +221,7 @@ var exampleFiles = append([]string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
 	"api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto",
 	"api/order/v1/order_event.proto",
-	"configs/order.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
+	"configs/order.yaml", "deploy/observability/outbox-alerts.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
 	"internal/biz/order_event.go",
 	"internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
@@ -503,6 +505,8 @@ func render(files []string, names []string, module, example string) (map[string]
 			content = bytes.ReplaceAll(content, []byte(`"{{SERVICE_NAME}}"`), []byte(strconv.Quote(path.Base(module))))
 			content = bytes.ReplaceAll(content, []byte("{{SERVICE_NAME}}"), []byte(path.Base(module)))
 			content = bytes.ReplaceAll(content, []byte("{{ENV_PREFIX}}"), []byte(envPrefix(module)))
+			content = bytes.ReplaceAll(content, []byte("{{KUBE_NAME}}"), []byte(kubeName(module)))
+			content = bytes.ReplaceAll(content, []byte("{{METRIC_PREFIX}}"), []byte(metricPrefix(example)))
 			switch {
 			// Keep the OpenAPI files at the generated project's root for compatibility.
 			case name == openAPIEmbedSource:
@@ -664,6 +668,28 @@ func envPrefix(module string) string {
 		name = "_" + name
 	}
 	return name
+}
+
+var notKubeName = regexp.MustCompile("[^a-z0-9]+")
+
+// kubeName names the Kubernetes objects and images of a project after its
+// module: lower case letters, digits and single dashes, starting with a letter,
+// and short enough for a component and a generated suffix.
+func kubeName(module string) string {
+	name := strings.Trim(notKubeName.ReplaceAllString(strings.ToLower(path.Base(module)), "-"), "-")
+	if name == "" || name[0] <= '9' {
+		name = strings.TrimSuffix("app-"+name, "-")
+	}
+	return strings.TrimRight(name[:min(len(name), 40)], "-")
+}
+
+// metricPrefix starts the Prometheus names of the metrics the project declares:
+// the instruments of the order example are named order.*.
+func metricPrefix(example string) string {
+	if example == exampleNone {
+		return ""
+	}
+	return example + "_"
 }
 
 func writeStage(dir string, files map[string][]byte) error {
