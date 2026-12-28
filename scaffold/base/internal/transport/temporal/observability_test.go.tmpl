@@ -5,16 +5,58 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/interceptor"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 )
 
+// TestActivityOutcome checks that a refusal of the business layer, which the
+// workflow handles, does not count as a failure of the service.
+func TestActivityOutcome(t *testing.T) {
+	refused := kratoserrors.New(http.StatusPreconditionFailed, "OUT_OF_STOCK", "not enough stock")
+	for name, tc := range map[string]struct {
+		run  func(context.Context) error
+		want string
+	}{
+		"success": {func(context.Context) error { return nil }, "ok"},
+		"pending": {func(context.Context) error { return activity.ErrResultPending }, "ok"},
+		"refusal": {func(context.Context) error { return refused }, "client_error"},
+		"wrapped refusal": {func(context.Context) error {
+			return temporal.NewNonRetryableApplicationError("refused", "OutOfStock", refused)
+		}, "client_error"},
+		"service failure":   {func(context.Context) error { return kratoserrors.ServiceUnavailable("DOWN", "down") }, "error"},
+		"unknown failure":   {func(context.Context) error { return errors.New("connection refused") }, "error"},
+		"application error": {func(context.Context) error { return temporal.NewNonRetryableApplicationError("broken", "Broken", nil) }, "error"},
+		"panic":             {func(context.Context) error { panic("boom") }, "error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if logs := runActivity(t, tc.run); !strings.Contains(logs, "outcome="+tc.want+" ") {
+				t.Errorf("log lacks outcome=%s: %s", tc.want, logs)
+			}
+		})
+	}
+}
+
 func TestActivityIsNamedInLog(t *testing.T) {
+	logs := runActivity(t, func(context.Context) error { return errors.New("no stock") })
+	for _, field := range []string{"stage=temporal", "operation=Reserve", "outcome=error"} {
+		if !strings.Contains(logs, field) {
+			t.Errorf("log lacks %q: %s", field, logs)
+		}
+	}
+}
+
+// runActivity runs one attempt of an activity named Reserve and returns what
+// the service logged.
+func runActivity(t *testing.T, run func(context.Context) error) string {
+	t.Helper()
 	var logs bytes.Buffer
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
@@ -23,14 +65,7 @@ func TestActivityIsNamedInLog(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&activityObservability{}}})
-	reserve := func(context.Context) error { return errors.New("no stock") }
-	env.RegisterActivityWithOptions(reserve, activity.RegisterOptions{Name: "Reserve"})
-	if _, err := env.ExecuteActivity("Reserve"); err == nil {
-		t.Fatal("the activity error was lost")
-	}
-	for _, field := range []string{"stage=temporal", "operation=Reserve", "outcome=error"} {
-		if !strings.Contains(logs.String(), field) {
-			t.Errorf("log lacks %q: %s", field, &logs)
-		}
-	}
+	env.RegisterActivityWithOptions(run, activity.RegisterOptions{Name: "Reserve"})
+	_, _ = env.ExecuteActivity("Reserve")
+	return logs.String()
 }

@@ -2,12 +2,16 @@ package temporal
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/viktorngo/go-fullstack/internal/observability"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/interceptor"
 )
+
+// errActivityPanicked is the outcome of an activity that never returned.
+var errActivityPanicked = errors.New("activity panicked")
 
 type activityObservability struct {
 	interceptor.WorkerInterceptorBase
@@ -22,10 +26,13 @@ type activityObservabilityInbound struct {
 }
 
 func (i *activityObservabilityInbound) ExecuteActivity(ctx context.Context, in *interceptor.ExecuteActivityInput) (any, error) {
-	finish := observability.StartOperation(ctx, slog.Default(), "temporal", activity.GetInfo(ctx).ActivityType.Name)
-	success := false
-	defer func() { finish(success) }()
+	finish := observability.StartActivity(ctx, slog.Default(), activity.GetInfo(ctx).ActivityType.Name)
+	outcome := errActivityPanicked
+	defer func() { finish(outcome) }()
 	result, err := i.Next.ExecuteActivity(ctx, in)
-	success = err == nil || err == activity.ErrResultPending
+	outcome = err
+	if errors.Is(err, activity.ErrResultPending) {
+		outcome = nil
+	}
 	return result, err
 }

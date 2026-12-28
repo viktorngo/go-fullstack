@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -40,6 +41,25 @@ func StartOperation(ctx context.Context, logger *slog.Logger, stage, operation s
 		if success {
 			finish(outcomeOK)
 		} else {
+			finish(outcomeError)
+		}
+	}
+}
+
+// StartActivity measures one attempt of a Temporal activity, which the returned
+// function ends with the attempt's error. As for a request, a Kratos error that
+// does not blame the service, wrapped or not, is a refusal and not a failure:
+// the workflow decides what follows from it.
+func StartActivity(ctx context.Context, logger *slog.Logger, activity string) func(error) {
+	finish := startOperation(ctx, logger, "temporal", activity)
+	return func(err error) {
+		refusal, ok := errors.AsType[*kratoserrors.Error](err)
+		switch {
+		case err == nil:
+			finish(outcomeOK)
+		case ok && !isServerFailure(int(refusal.Code)):
+			finish(outcomeClientError)
+		default:
 			finish(outcomeError)
 		}
 	}

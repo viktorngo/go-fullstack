@@ -260,8 +260,8 @@ deployment the data comes from.
 | `db.sql.connection.*` | Open connections of the pool, and the time spent waiting for one |
 | `go.*` | Goroutines, heap and garbage collection |
 
-The outcome `client_error` is a request that the service refused; alert on
-`error` only.
+The outcome `client_error` is a request or an activity that the business rules
+refused, for example an order without stock; alert on `error` only.
 
 A SQL statement is a span of the request that runs it. The span holds the text of
 the statement but not its arguments, so pass values as arguments and never
