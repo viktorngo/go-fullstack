@@ -296,5 +296,8 @@ func (s *webSocketStream) RecvMsg(m any) error {
 	if err := kratoshttp.DefaultRequestQuery(s.req, m); err != nil {
 		return err
 	}
-	return kratoshttp.DefaultRequestVars(s.req, m)
+	if err := kratoshttp.DefaultRequestVars(s.req, m); err != nil {
+		return err
+	}
+	return validateMessage(s.ctx, m)
 }

@@ -1,0 +1,50 @@
+package server
+
+import (
+	"testing"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
+)
+
+// newRequiredMessage returns an empty message whose field "name" is REQUIRED.
+func newRequiredMessage(t *testing.T) *dynamicpb.Message {
+	t.Helper()
+	options := &descriptorpb.FieldOptions{}
+	proto.SetExtension(options, annotations.E_FieldBehavior, []annotations.FieldBehavior{annotations.FieldBehavior_REQUIRED})
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name:    proto.String("required.proto"),
+		Package: proto.String("fixtures"),
+		Syntax:  proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name: proto.String("Request"),
+			Field: []*descriptorpb.FieldDescriptorProto{{
+				Name:    proto.String("name"),
+				Number:  proto.Int32(1),
+				Type:    descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+				Label:   descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+				Options: options,
+			}},
+		}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dynamicpb.NewMessage(file.Messages().Get(0))
+}
+
+func TestValidateMessage(t *testing.T) {
+	msg := newRequiredMessage(t)
+	if err := validateMessage(t.Context(), msg); !kratoserrors.IsBadRequest(err) {
+		t.Errorf("without the required field: %v, want a bad request", err)
+	}
+	msg.Set(msg.Descriptor().Fields().ByName("name"), protoreflect.ValueOfString("widget"))
+	if err := validateMessage(t.Context(), msg); err != nil {
+		t.Errorf("with the required field: %v", err)
+	}
+}

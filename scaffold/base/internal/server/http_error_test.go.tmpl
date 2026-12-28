@@ -81,3 +81,24 @@ func TestWebSocketHidesInternalErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestWebSocketRequiresFields(t *testing.T) {
+	srv := newHTTPServer(&conf.Server{}, nil)
+	msg := newRequiredMessage(t)
+	srv.Route("/").GET("/exchange", srv.streams.handler("/fixtures.Echo/Exchange", nil, func(stream grpc.ServerStream) error {
+		return stream.RecvMsg(msg)
+	}))
+	endpoint := httptest.NewServer(srv)
+	defer endpoint.Close()
+	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(endpoint.URL, "http")+"/exchange", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, data, err := conn.ReadMessage(); err != nil || !strings.HasPrefix(string(data), webSocketError) || !strings.Contains(string(data), "VALIDATOR") {
+		t.Errorf("received %q, %v, want a validation error", data, err)
+	}
+}

@@ -1,0 +1,26 @@
+package server
+
+import (
+	"context"
+
+	"github.com/go-kratos/kratos/v3/middleware/validate"
+
+	"go.einride.tech/aip/fieldbehavior"
+	"google.golang.org/protobuf/proto"
+)
+
+// requireFields rejects a request that lacks a field marked REQUIRED (AIP-203),
+// the same way over HTTP and gRPC. A stream has no request yet when its
+// middleware runs, so its messages go through validateMessage.
+var requireFields = validate.Validator(func(req any) error {
+	if msg, ok := req.(proto.Message); ok {
+		return fieldbehavior.ValidateRequiredFields(msg)
+	}
+	return nil
+})
+
+// validateMessage applies requireFields to a message received on a stream.
+func validateMessage(ctx context.Context, m any) error {
+	_, err := requireFields(func(context.Context, any) (any, error) { return nil, nil })(ctx, m)
+	return err
+}

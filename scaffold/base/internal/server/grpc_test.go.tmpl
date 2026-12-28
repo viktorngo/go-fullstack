@@ -38,6 +38,65 @@ func TestGRPCStreamInterceptorForwardsMiddlewareContextForAnyService(t *testing.
 	}
 }
 
+// TestGRPCRequiresFields checks that gRPC enforces the REQUIRED fields that the
+// HTTP server enforces, for a call and for a message on a stream.
+func TestGRPCRequiresFields(t *testing.T) {
+	empty := newRequiredMessage(t)
+	reached := func() { t.Error("the handler ran without the required field") }
+	srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, nil)
+	srv.RegisterService(&grpc.ServiceDesc{
+		ServiceName: "fixtures.Requiring",
+		HandlerType: (*any)(nil),
+		Methods: []grpc.MethodDesc{{
+			MethodName: "Get",
+			Handler: func(_ any, ctx context.Context, decode func(any) error, intercept grpc.UnaryServerInterceptor) (any, error) {
+				req := empty.New().Interface()
+				if err := decode(req); err != nil {
+					return nil, err
+				}
+				return intercept(ctx, req, &grpc.UnaryServerInfo{FullMethod: "/fixtures.Requiring/Get"},
+					func(context.Context, any) (any, error) { reached(); return &emptypb.Empty{}, nil })
+			},
+		}},
+		Streams: []grpc.StreamDesc{{
+			StreamName: "Watch",
+			Handler: func(_ any, stream grpc.ServerStream) error {
+				if err := stream.RecvMsg(empty.New().Interface()); err != nil {
+					return err
+				}
+				reached()
+				return nil
+			},
+			ServerStreams: true,
+		}},
+	}, nil)
+	endpoint, err := srv.Endpoint() // starts listening
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Start(context.Background()) }()
+	t.Cleanup(srv.Server.Server.Stop)
+	conn, err := grpc.NewClient(endpoint.Host, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	if err := conn.Invoke(t.Context(), "/fixtures.Requiring/Get", empty, &emptypb.Empty{}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("unary returned %v, want InvalidArgument", err)
+	}
+	stream, err := conn.NewStream(t.Context(), &grpc.StreamDesc{ServerStreams: true}, "/fixtures.Requiring/Watch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(stream.SendMsg(empty), stream.CloseSend()); err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.RecvMsg(&emptypb.Empty{}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("stream returned %v, want InvalidArgument", err)
+	}
+}
+
 func TestGRPCHidesInternalErrors(t *testing.T) {
 	failure := errors.New("dial tcp db.internal:3306: refused")
 	srv := newGRPCServer(&conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}, nil)

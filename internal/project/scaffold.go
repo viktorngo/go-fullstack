@@ -59,11 +59,11 @@ type component struct {
 var catalog = []component{
 	{"rest", "REST API", []string{
 		"configs/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go",
-		"internal/server/http_error_test.go",
+		"internal/server/http_error_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
 		swaggerFile, openAPIEmbedSource,
 	}},
 	{"grpc", "gRPC API", []string{
-		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go",
+		"configs/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
 	}},
 	{oauth2Component, "OAuth2 JWT authentication for REST or gRPC", []string{
 		oauth2ServerFile, "internal/server/oauth2_test.go",

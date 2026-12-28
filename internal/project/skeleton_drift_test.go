@@ -128,7 +128,7 @@ var skeletonDrift = map[string]driftRule{
 				"NewGRPCServer(c *conf.Server, orders *service.OrderService, inventory *service.InventoryService, auth *OAuth2Authorizer)",
 			},
 			// The example gives requests without OAuth2 its local caller.
-			{"recoverMiddleware, auth.middleware)", "recoverMiddleware, auth.middleware, localCaller(auth))"},
+			{"recoverMiddleware, auth.middleware, requireFields)", "recoverMiddleware, auth.middleware, localCaller(auth), requireFields)"},
 			{"recoverMiddleware, auth.middleware,\n", "recoverMiddleware, auth.middleware, localCaller(auth),\n"},
 		},
 		realOnly: []hunk{

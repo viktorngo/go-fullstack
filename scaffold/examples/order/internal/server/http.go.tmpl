@@ -10,15 +10,11 @@ import (
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	"github.com/go-kratos/kratos/v3/middleware/validate"
 	"github.com/go-kratos/kratos/v3/transport/http"
 	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/observability"
 	"github.com/viktorngo/go-fullstack/internal/service"
-
-	"go.einride.tech/aip/fieldbehavior"
-	"google.golang.org/protobuf/proto"
 )
 
 const maxHTTPPayloadBytes = 1 << 20
@@ -49,14 +45,7 @@ func newHTTPServer(c *conf.Server, auth *OAuth2Authorizer) *HTTPServer {
 			recovery.Recovery(),
 			auth.middleware,
 			localCaller(auth),
-			validate.Validator(func(req any) error {
-				if msg, ok := req.(proto.Message); ok {
-					if err := fieldbehavior.ValidateRequiredFields(msg); err != nil {
-						return err
-					}
-				}
-				return nil
-			}),
+			requireFields,
 		),
 	}
 	settings := c.GetHttp()

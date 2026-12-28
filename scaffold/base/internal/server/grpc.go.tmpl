@@ -34,7 +34,7 @@ func newGRPCServer(c *conf.Server, auth *OAuth2Authorizer) *GRPCServer {
 	recoverMiddleware := recovery.Recovery()
 	draining, drain := context.WithCancel(context.Background())
 	opts := []grpc.ServerOption{
-		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware),
+		grpc.Middleware(traceMiddleware, observability.Server("grpc"), recoverMiddleware, auth.middleware, requireFields),
 		grpc.StreamInterceptor(endStreamsOn(draining), grpcStreamInterceptor(middleware.Chain(
 			traceMiddleware, observability.Server("grpc_stream"), recoverMiddleware, auth.middleware,
 		))),
@@ -80,7 +80,7 @@ func grpcStreamInterceptor(m middleware.Middleware) ggrpc.StreamServerIntercepto
 	return func(srv any, stream ggrpc.ServerStream, _ *ggrpc.StreamServerInfo, handler ggrpc.StreamHandler) error {
 		// Kratos stream middleware runs around messages. This measures the whole RPC.
 		_, err := m(func(ctx context.Context, _ any) (any, error) {
-			return nil, handler(srv, grpcStream{ServerStream: stream, ctx: ctx})
+			return nil, handler(srv, validatedStream{grpcStream{ServerStream: stream, ctx: ctx}})
 		})(stream.Context(), nil)
 		return err
 	}
@@ -92,3 +92,14 @@ type grpcStream struct {
 }
 
 func (s grpcStream) Context() context.Context { return s.ctx }
+
+// validatedStream checks every message it receives, as requireFields checks the
+// request of a unary call.
+type validatedStream struct{ grpcStream }
+
+func (s validatedStream) RecvMsg(m any) error {
+	if err := s.grpcStream.RecvMsg(m); err != nil {
+		return err
+	}
+	return validateMessage(s.ctx, m)
+}
