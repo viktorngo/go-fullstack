@@ -3,10 +3,17 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/go-kratos/kratos/v3"
 	kratosgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/viktorngo/go-fullstack/internal/conf"
 	"github.com/viktorngo/go-fullstack/internal/server"
 	"google.golang.org/grpc"
@@ -54,4 +61,111 @@ func TestAppBoundsTransportShutdown(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("application did not stop with a gRPC stream open")
 	}
+}
+
+// drainApp runs an application with an HTTP API and returns the URLs of the
+// API and of the readiness probe once both answer.
+func drainApp(t *testing.T, delay time.Duration) (app *kratos.App, api, ready string, exited chan error) {
+	t.Helper()
+	srv := kratoshttp.NewServer(kratoshttp.Address("127.0.0.1:0"))
+	srv.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	health := server.NewHealthServer("127.0.0.1:0")
+	urlOf := func(s interface{ Endpoint() (*url.URL, error) }, path string) string {
+		endpoint, err := s.Endpoint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "http://" + endpoint.Host + path
+	}
+	api, ready = urlOf(srv, "/ping"), urlOf(health, "/readyz")
+	app = newApp(&conf.Server{DrainDelay: durationpb.New(delay)}, slog.New(slog.DiscardHandler), health, srv)
+	exited = make(chan error, 1)
+	go func() { exited <- app.Run() }()
+	waitStatus(t, api, http.StatusOK)
+	waitStatus(t, ready, http.StatusOK)
+	return app, api, ready, exited
+}
+
+// waitStatus polls url on new connections until it answers with status want.
+func waitStatus(t *testing.T, url string, want int) {
+	t.Helper()
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: time.Second}
+	var got int
+	var err error
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		var res *http.Response
+		if res, err = client.Get(url); err == nil {
+			got = res.StatusCode
+			res.Body.Close()
+			if got == want {
+				return
+			}
+		}
+	}
+	t.Fatalf("GET %s: status %d, error %v; want status %d", url, got, err, want)
+}
+
+func waitExit(t *testing.T, exited <-chan error) {
+	t.Helper()
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("application did not stop")
+	}
+}
+
+// TestAppServesWhileDraining checks that the API keeps accepting connections
+// while /readyz already fails, so a load balancer can stop routing first.
+func TestAppServesWhileDraining(t *testing.T) {
+	const delay = time.Second
+	app, api, ready, exited := drainApp(t, delay)
+	begin := time.Now()
+	go app.Stop()
+	waitStatus(t, ready, http.StatusServiceUnavailable)
+	waitStatus(t, api, http.StatusOK)
+	waitExit(t, exited)
+	if elapsed := time.Since(begin); elapsed < delay {
+		t.Errorf("application stopped after %v, before the drain delay of %v", elapsed, delay)
+	}
+}
+
+// TestSecondSignalEndsDrain checks that pressing Ctrl+C twice stops at once.
+func TestSecondSignalEndsDrain(t *testing.T) {
+	// Keep a signal that arrives outside the application from ending the test.
+	guard := make(chan os.Signal, 2)
+	signal.Notify(guard, syscall.SIGTERM)
+	defer signal.Stop(guard)
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, ready, exited := drainApp(t, time.Minute)
+	if err := self.Signal(syscall.SIGTERM); err != nil {
+		t.Skipf("cannot signal this process: %v", err)
+	}
+	waitStatus(t, ready, http.StatusServiceUnavailable)
+	if err := self.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	waitExit(t, exited)
+}
+
+// pollingServer pulls its work, like the Kafka and Temporal servers: nothing
+// routes requests to it.
+type pollingServer struct{ stop chan struct{} }
+
+func (s *pollingServer) Start(context.Context) error { <-s.stop; return nil }
+func (s *pollingServer) Stop(context.Context) error  { close(s.stop); return nil }
+
+func TestAppWithoutListenerSkipsDrainDelay(t *testing.T) {
+	app := newApp(&conf.Server{DrainDelay: durationpb.New(time.Minute)}, slog.New(slog.DiscardHandler),
+		server.NewHealthServer("127.0.0.1:0"), &pollingServer{stop: make(chan struct{})})
+	exited := make(chan error, 1)
+	go func() { exited <- app.Run() }()
+	time.Sleep(100 * time.Millisecond)
+	go app.Stop()
+	waitExit(t, exited)
 }

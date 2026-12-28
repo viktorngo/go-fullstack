@@ -1,2 +1,8 @@
 server:
+  # On SIGTERM an API or frontend fails /readyz and keeps serving for
+  # drain_delay, then stops within stop_timeout. Keep the delay longer than your
+  # load balancer needs to notice (in Kubernetes, periodSeconds *
+  # failureThreshold of the readiness probe), and terminationGracePeriodSeconds
+  # above the sum of both plus 5 seconds to flush telemetry.
+  drain_delay: ${DRAIN_DELAY:5s}
   stop_timeout: 15s

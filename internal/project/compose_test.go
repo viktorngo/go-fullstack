@@ -303,3 +303,15 @@ func TestComposeImagesUseLatest(t *testing.T) {
 		}
 	}
 }
+
+// TestComposeSkipsDrainDelay checks the services that wait for a load balancer
+// on SIGTERM do not slow down "docker compose down", which has none.
+func TestComposeSkipsDrainDelay(t *testing.T) {
+	model := readComposeModel(t, []string{"rest", "grpc", "consumer", "worker", "frontend-react"})
+	for _, service := range []string{"rest", "grpc", "frontend"} {
+		env, _ := model.Services[service]["environment"].(map[string]any)
+		if env["KRATOS_DRAIN_DELAY"] != "0s" {
+			t.Errorf("%s environment = %v, want KRATOS_DRAIN_DELAY=0s", service, env)
+		}
+	}
+}

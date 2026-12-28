@@ -50,6 +50,10 @@ message Server {
   string health_addr = 5;
   // Transport drain budget. Allow extra time for cleanup and telemetry in the pod.
   google.protobuf.Duration stop_timeout = 6;
+  // How long an API or frontend keeps serving after a stop signal while /readyz
+  // already fails, so that load balancers stop routing to it first. It comes
+  // before stop_timeout. Zero stops at once.
+  google.protobuf.Duration drain_delay = 8;
 }
 
 message Data {

@@ -569,11 +569,15 @@ Use the health port for Kubernetes HTTP probes. `/livez` checks that the
 process responds. `/readyz` checks the order and outbox schemas in MySQL. The
 consumer also checks Kafka, and the worker checks Temporal.
 
-On SIGTERM, readiness changes to unavailable and the transports drain within
-`server.stop_timeout` (15 seconds by default). HTTP WebSockets are closed
-and their handler contexts canceled. Allow at least 25 seconds for pod
-termination with the default configuration, including teardown and telemetry
-flush. Compose uses the same grace period.
+On SIGTERM, readiness changes to unavailable while REST, gRPC and the frontend
+keep serving for `server.drain_delay` (5 seconds by default,
+`KRATOS_DRAIN_DELAY`), so that load balancers stop routing to the pod first.
+The transports then drain within `server.stop_timeout` (15 seconds by default).
+HTTP WebSockets are closed and their handler contexts canceled. Allow at least
+30 seconds for pod termination with the default configuration, including
+teardown and telemetry flush. A second signal ends the drain delay. Compose has
+no load balancer, so it sets the delay to zero and keeps a grace period of 25
+seconds.
 
 Apply the Atlas migration history in `deploy/migrations/`
 ([template source](scaffold/examples/order/deploy/migrations)) before deploying a new

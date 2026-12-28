@@ -134,6 +134,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		build := map[string]string{"context": "."}
 		service := map[string]any{"build": build, "command": []string{processName(name)}, "stop_grace_period": "25s"}
 		env := make(map[string]string)
+		if isAPIComponent(name) || isFrontendComponent(name) {
+			// Compose has no load balancer to wait for, so stop at once.
+			env["KRATOS_DRAIN_DELAY"] = "0s"
+		}
 		if hasOAuth2 && isAPIComponent(name) {
 			maps.Copy(env, template.OAuth2Env)
 		}

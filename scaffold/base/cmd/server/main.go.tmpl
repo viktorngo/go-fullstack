@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
@@ -151,10 +153,35 @@ func newApp(c *conf.Server, logger *slog.Logger, health *server.HealthServer, se
 		kratos.Metadata(map[string]string{}),
 		kratos.Logger(logger),
 		kratos.StopTimeout(stopTimeout),
-		kratos.BeforeStop(func(context.Context) error {
-			health.BeginDrain()
+		kratos.BeforeStop(func(ctx context.Context) error {
+			drain(ctx, logger, health, c.GetDrainDelay().AsDuration(), servers)
 			return nil
 		}),
 		kratos.Server(append(servers, health)...),
 	)
+}
+
+// drain fails the readiness probe and then keeps serving for delay, so that a
+// load balancer that still routes here has time to notice. Only a server with
+// an endpoint receives routed traffic; a Kafka or Temporal worker pulls its work
+// and stops at once. A second signal ends the wait.
+func drain(ctx context.Context, logger *slog.Logger, health *server.HealthServer, delay time.Duration, servers []transport.Server) {
+	routed := slices.ContainsFunc(servers, func(srv transport.Server) bool {
+		_, ok := srv.(transport.Endpointer)
+		return ok
+	})
+	// Listen before the probe fails: whoever sees it fail may signal again.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
+	defer stop()
+	health.BeginDrain()
+	if !routed || delay <= 0 {
+		return
+	}
+	logger.Info("draining before shutdown", "delay", delay)
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
