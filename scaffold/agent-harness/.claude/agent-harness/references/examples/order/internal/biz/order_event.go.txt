@@ -71,7 +71,9 @@ type OrderEventPublisher interface {
 // Implementations use the order ID as the workflow ID, so starting the same
 // order twice (a re-delivered event) is a no-op.
 type OrderWorkflowStarter interface {
-	StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error
+	// StartOrderFulfillment reports whether the order's workflow runs after
+	// the call: false means that it has already ended.
+	StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) (running bool, err error)
 }
 
 // OrderWorkflowSignaler signals the fulfillment workflow of an order.
@@ -102,7 +104,8 @@ func (uc *OrderEventUsecase) HandleOrderEvent(ctx context.Context, event *OrderE
 	}
 	switch event.Type {
 	case OrderEventPlaced:
-		return uc.starter.StartOrderFulfillment(ctx, event.OrderID)
+		_, err := uc.starter.StartOrderFulfillment(ctx, event.OrderID)
+		return err
 	case OrderEventReserved, OrderEventPaid, OrderEventFulfilled, OrderEventCancelled:
 		return nil
 	default:

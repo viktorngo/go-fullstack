@@ -177,12 +177,19 @@ func (r *orderRepo) list(ctx context.Context, where predicate.Order, opts []biz.
 	return ordersToBiz(pos), nil
 }
 
-func (r *orderRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*biz.Order, error) {
+func (r *orderRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, after *biz.Order, limit int) ([]*biz.Order, error) {
 	if limit <= 0 {
 		return nil, biz.ErrOrderInvalidArgument
 	}
-	pos, err := r.data.client(ctx).Order.Query().
-		Where(order.Status(int32(biz.OrderStatusPending)), order.CreatedAtLT(before)).
+	query := r.data.client(ctx).Order.Query().
+		Where(order.Status(int32(biz.OrderStatusPending)), order.CreatedAtLT(before))
+	if after != nil {
+		query.Where(order.Or(
+			order.CreatedAtGT(after.CreatedAt),
+			order.And(order.CreatedAt(after.CreatedAt), order.IDGT(after.ID)),
+		))
+	}
+	pos, err := query.
 		Order(order.ByCreatedAt(), order.ByID()).
 		Limit(limit).
 		WithLines(withLines).

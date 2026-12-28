@@ -172,8 +172,9 @@ type OrderRepo interface {
 	// ListAllOrders lists the orders of every customer.
 	ListAllOrders(context.Context, ...ListOption) ([]*Order, error)
 	// ListPendingOrdersBefore returns up to limit PENDING orders created
-	// before the given time, oldest first.
-	ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*Order, error)
+	// before the given time, oldest first. after is the last order of the
+	// previous page, nil for the first one.
+	ListPendingOrdersBefore(ctx context.Context, before time.Time, after *Order, limit int) ([]*Order, error)
 	// CreateOrder inserts the order and its lines, assigning ID, CreatedAt,
 	// UpdatedAt and Version. It returns ErrOrderVersionConflict when the
 	// customer already has an order with the same RequestID.
@@ -224,9 +225,6 @@ func ListLimit(limit int) ListOption {
 	}
 }
 
-// orderExpireBatch is the page size of ExpireStale.
-const orderExpireBatch = 100
-
 // OrderUsecase is an Order usecase. It is the only place that changes an
 // order's status: each change runs in one transaction with the matching
 // OrderEvent, so the outbox never misses or invents one.
@@ -236,13 +234,14 @@ type OrderUsecase struct {
 	tx       Transaction
 	events   OrderEventPublisher
 	signaler OrderWorkflowSignaler
+	payments PaymentGateway
 	log      *slog.Logger
 	now      func() time.Time
 }
 
 // NewOrderUsecase creates an OrderUsecase.
-func NewOrderUsecase(repo OrderRepo, stock *InventoryUsecase, tx Transaction, events OrderEventPublisher, signaler OrderWorkflowSignaler, logger *slog.Logger) *OrderUsecase {
-	return &OrderUsecase{repo: repo, stock: stock, tx: tx, events: events, signaler: signaler, log: logger, now: time.Now}
+func NewOrderUsecase(repo OrderRepo, stock *InventoryUsecase, tx Transaction, events OrderEventPublisher, signaler OrderWorkflowSignaler, payments PaymentGateway, logger *slog.Logger) *OrderUsecase {
+	return &OrderUsecase{repo: repo, stock: stock, tx: tx, events: events, signaler: signaler, payments: payments, log: logger, now: time.Now}
 }
 
 // Get returns an order by ID.
@@ -369,16 +368,39 @@ func (uc *OrderUsecase) Reserve(ctx context.Context, id uuid.UUID) (*Order, erro
 	})
 }
 
-// Pay moves the order from RESERVED to PAID, then signals payment-received
-// to its fulfillment workflow. Paying a PAID order again only re-sends the
-// signal.
+// Pay asks the payment gateway to confirm the payment with that reference,
+// moves the order from RESERVED to PAID, then signals payment-received to its
+// fulfillment workflow. Paying a PAID order again only re-sends the signal.
+// The gateway is asked before the transaction, which therefore never waits for
+// it.
+//
+// A payment confirmed for an order that was cancelled in the meantime (its
+// payment timeout fired first) leaves the customer without order and money.
+// Pay logs that as an error; refund it from there.
 //
 // The signal is best effort (see signalled): the order is PAID once the
 // change commits, so a failed signal is logged and Pay still returns the
 // paid order.
-func (uc *OrderUsecase) Pay(ctx context.Context, id uuid.UUID) (*Order, error) {
-	order, err := uc.change(ctx, id, OrderStatusPaid, func(_ context.Context, order *Order) error {
-		return order.Pay()
+func (uc *OrderUsecase) Pay(ctx context.Context, id uuid.UUID, reference string) (*Order, error) {
+	if !validPaymentReference(reference) {
+		return nil, ErrOrderInvalidArgument
+	}
+	order, err := uc.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if order.Status != OrderStatusPaid {
+		if err := uc.confirmPayment(ctx, order, reference); err != nil {
+			return nil, err
+		}
+	}
+	order, err = uc.change(ctx, id, OrderStatusPaid, func(ctx context.Context, order *Order) error {
+		err := order.Pay()
+		if err != nil && order.Status == OrderStatusCancelled {
+			uc.log.ErrorContext(ctx, "captured payment of a cancelled order needs a refund",
+				"order_id", order.ID, "payment_reference", reference, "amount", order.Total)
+		}
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -436,60 +458,6 @@ func (uc *OrderUsecase) signalled(ctx context.Context, signal string, orderID uu
 		uc.log.WarnContext(ctx, "signal order fulfillment workflow",
 			"signal", signal, "order_id", orderID, "error", err)
 	}
-}
-
-// ExpireStale cancels, with CancelReasonExpired, every PENDING order created
-// more than ttl ago: its PLACED event was lost, so no workflow ever ran. It
-// returns how many it cancelled. An order that moved on meanwhile (reserved
-// by a late workflow, cancelled by its customer) is skipped and not
-// counted, so running it twice gives the same result.
-func (uc *OrderUsecase) ExpireStale(ctx context.Context, ttl time.Duration) (int, error) {
-	if ttl <= 0 {
-		return 0, ErrOrderInvalidArgument
-	}
-	before := uc.now().Add(-ttl)
-	expired := 0
-	for {
-		orders, err := uc.repo.ListPendingOrdersBefore(ctx, before, orderExpireBatch)
-		if err != nil {
-			return expired, err
-		}
-		progress := false
-		for _, order := range orders {
-			cancelled, err := uc.expire(ctx, order.ID)
-			switch {
-			case err == nil:
-				if cancelled {
-					expired++
-				}
-				progress = true
-			case errors.Is(err, ErrOrderInvalidTransition), errors.Is(err, ErrOrderVersionConflict), errors.Is(err, ErrOrderNotFound):
-				// The order moved on since the query; leave it.
-			default:
-				return expired, err
-			}
-		}
-		if len(orders) < orderExpireBatch || !progress {
-			return expired, nil
-		}
-	}
-}
-
-// expire cancels one order with CancelReasonExpired if it is still PENDING
-// when read inside the transaction, and reports whether it did. Unlike
-// Cancel, it refuses a RESERVED order: the order was listed as PENDING, so a
-// RESERVED one has a workflow that owns its stock and its payment timer. The
-// version check of the update catches a change after the read.
-func (uc *OrderUsecase) expire(ctx context.Context, id uuid.UUID) (bool, error) {
-	cancelled := false
-	_, err := uc.change(ctx, id, OrderStatusCancelled, func(_ context.Context, order *Order) error {
-		if order.Status != OrderStatusPending {
-			return ErrOrderInvalidTransition
-		}
-		cancelled = true
-		return order.Cancel(CancelReasonExpired)
-	})
-	return cancelled && err == nil, err
 }
 
 // change loads the order and, unless it is already in target, applies apply

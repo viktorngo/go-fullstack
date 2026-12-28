@@ -58,7 +58,8 @@ func OrderFulfillmentWorkflow(ctx workflow.Context, orderID string, paymentTimeo
 		case isActivityError(err, orderOutOfStockError), isActivityError(err, orderUnknownSKUError):
 			// An unknown SKU has no stock either. Any other business
 			// error (an invalid line) fails the workflow without retries
-			// and leaves the order PENDING for the expiry cronjob.
+			// and leaves the order PENDING until the
+			// recovery cronjob expires it.
 			return f.cancel(ctx, biz.CancelReasonOutOfStock)
 		case isActivityError(err, orderInvalidTransitionError):
 			// The order moved on meanwhile (the customer cancelled it).

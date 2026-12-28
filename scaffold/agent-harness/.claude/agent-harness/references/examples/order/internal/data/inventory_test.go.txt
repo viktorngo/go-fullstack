@@ -175,7 +175,7 @@ func TestFulfillConsumesOnlyTheOrdersReservation(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.orders.Pay(ctx, fulfilled.ID); err != nil {
+		if _, err := s.orders.Pay(ctx, fulfilled.ID, sandboxReference(fulfilled)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.orders.Fulfill(ctx, fulfilled.ID); err != nil {

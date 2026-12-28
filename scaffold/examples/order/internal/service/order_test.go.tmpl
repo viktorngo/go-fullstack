@@ -44,7 +44,7 @@ func newOrderFixture(t *testing.T) *orderFixture {
 	repo := &fakeOrderRepo{orders: map[uuid.UUID]*biz.Order{}}
 	stock := biz.NewInventoryUsecase(&fakeInventoryRepo{items: map[string]*biz.InventoryItem{}}, fakeTx{})
 	signals := &fakeSignaler{}
-	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals, slog.New(slog.DiscardHandler))
+	orders := biz.NewOrderUsecase(repo, stock, fakeTx{}, fakePublisher{}, signals, fakePayments{repo}, slog.New(slog.DiscardHandler))
 	c := &conf.Server{Grpc: &conf.Server_GRPC{OrderWatchInterval: durationpb.New(time.Millisecond)}}
 	f := &orderFixture{svc: NewOrderService(orders, c), inventory: NewInventoryService(stock), orders: orders, stock: stock, repo: repo, signals: signals}
 	if _, err := f.inventory.AdjustStock(staff, &v1.AdjustStockRequest{Sku: "SHIRT", OnHand: proto.Int32(10), UnitPrice: proto.Int64(150000)}); err != nil {
@@ -187,7 +187,11 @@ func TestOrderServiceOwnerAndAdmin(t *testing.T) {
 	f := newOrderFixture(t)
 	paid := f.place(t, customerA)
 	f.reserve(t, paid.GetId())
-	got, err := f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: paid.GetId()})
+	_, err := f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: paid.GetId()})
+	assertReason(t, err, http.StatusBadRequest, biz.ReasonInvalidArgument)
+	_, err = f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: paid.GetId(), PaymentReference: "unknown"})
+	assertReason(t, err, http.StatusPreconditionFailed, v1.ErrorReason_ORDER_PAYMENT_NOT_CONFIRMED.String())
+	got, err := f.svc.PayOrder(customerA, &v1.PayOrderRequest{Id: paid.GetId(), PaymentReference: paid.GetId()})
 	if err != nil || got.GetStatus() != v1.OrderStatus_ORDER_STATUS_PAID {
 		t.Fatalf("owner pay = %v, %v", got, err)
 	}
@@ -210,7 +214,7 @@ func TestOrderServiceOwnerAndAdmin(t *testing.T) {
 		t.Fatalf("signals = %q, want %q", got, want)
 	}
 	// A cancelled order cannot be cancelled into another state or paid.
-	_, err = f.svc.PayOrder(customerB, &v1.PayOrderRequest{Id: cancelled.GetId()})
+	_, err = f.svc.PayOrder(customerB, &v1.PayOrderRequest{Id: cancelled.GetId(), PaymentReference: cancelled.GetId()})
 	assertReason(t, err, http.StatusPreconditionFailed, v1.ErrorReason_ORDER_INVALID_TRANSITION.String())
 }
 
@@ -432,12 +436,13 @@ func (r *fakeOrderRepo) list(customerID string, opts []biz.ListOption) ([]*biz.O
 	return out, nil
 }
 
-func (r *fakeOrderRepo) ListPendingOrdersBefore(_ context.Context, before time.Time, limit int) ([]*biz.Order, error) {
+// ListPendingOrdersBefore returns the orders in creation order, one page only.
+func (r *fakeOrderRepo) ListPendingOrdersBefore(_ context.Context, before time.Time, after *biz.Order, limit int) ([]*biz.Order, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []*biz.Order
 	for _, id := range r.created {
-		if order := r.orders[id]; order.Status == biz.OrderStatusPending && order.CreatedAt.Before(before) && len(out) < limit {
+		if order := r.orders[id]; after == nil && order.Status == biz.OrderStatusPending && order.CreatedAt.Before(before) && len(out) < limit {
 			clone := *order
 			out = append(out, &clone)
 		}
@@ -596,6 +601,22 @@ func (fakeTx) InTx(ctx context.Context, fn func(context.Context) error) error { 
 type fakePublisher struct{}
 
 func (fakePublisher) PublishOrderEvent(context.Context, *biz.OrderEvent) error { return nil }
+
+// fakePayments holds a captured payment of every order, whose reference is the
+// order id.
+type fakePayments struct{ repo *fakeOrderRepo }
+
+func (p fakePayments) FindPayment(ctx context.Context, reference string) (*biz.Payment, error) {
+	id, err := uuid.Parse(reference)
+	if err != nil {
+		return nil, biz.ErrOrderPaymentNotConfirmed
+	}
+	order, err := p.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &biz.Payment{Reference: reference, OrderID: id, Amount: order.Total, Captured: true}, nil
+}
 
 // fakeSignaler records each signal as "<name> <order id>".
 type fakeSignaler struct {

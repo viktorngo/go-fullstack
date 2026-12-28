@@ -13,35 +13,35 @@ import (
 // stale when server.cronjob.order_pending_ttl is unset.
 const defaultOrderPendingTTL = time.Hour
 
-// OrderExpiryJob is the cronjob task that cancels stale PENDING orders. It
-// is the safety net for a lost PLACED event: the fulfillment workflow moves
-// an order out of PENDING moments after the event, so an order still PENDING
-// after the TTL never had a workflow. The mode runs the task once per start;
-// how often it starts is up to the scheduler that runs it.
-type OrderExpiryJob struct {
-	uc  *biz.OrderUsecase
+// OrderRecoveryJob is the cronjob task that looks after stale PENDING orders.
+// The fulfillment workflow moves an order out of PENDING moments after its
+// PLACED event, so one that stays there lost the event, or the event met an
+// unreachable Temporal and was dead-lettered. The job starts the missing
+// workflow, and expires an order no workflow can move any more. The mode runs
+// the task once per start; how often it starts is up to the scheduler that
+// runs it.
+type OrderRecoveryJob struct {
+	uc  *biz.OrderRecoveryUsecase
 	ttl time.Duration
 	log *slog.Logger
 }
 
-// NewOrderExpiryJob creates an OrderExpiryJob with the TTL from
+// NewOrderRecoveryJob creates an OrderRecoveryJob with the TTL from
 // server.cronjob.order_pending_ttl.
-func NewOrderExpiryJob(uc *biz.OrderUsecase, c *conf.Server, logger *slog.Logger) *OrderExpiryJob {
+func NewOrderRecoveryJob(uc *biz.OrderRecoveryUsecase, c *conf.Server, logger *slog.Logger) *OrderRecoveryJob {
 	ttl := defaultOrderPendingTTL
 	if d := c.GetCronjob().GetOrderPendingTtl(); d != nil && d.AsDuration() > 0 {
 		ttl = d.AsDuration()
 	}
-	return &OrderExpiryJob{uc: uc, ttl: ttl, log: logger}
+	return &OrderRecoveryJob{uc: uc, ttl: ttl, log: logger}
 }
 
-// ExpireStaleOrders cancels, with the EXPIRED reason, every PENDING order
-// older than the TTL. Orders that moved on are left alone, so running it
-// again changes nothing.
-func (j *OrderExpiryJob) ExpireStaleOrders(ctx context.Context) error {
-	expired, err := j.uc.ExpireStale(ctx, j.ttl)
-	if err != nil {
-		return err
-	}
-	j.log.InfoContext(ctx, "expired stale orders", "count", expired, "ttl", j.ttl)
-	return nil
+// RecoverStaleOrders starts the workflow of each stale PENDING order and
+// cancels, with the EXPIRED reason, those older than the TTL whose workflow has
+// ended. It fails, and expires nothing, while Temporal is unreachable. Running
+// it again is safe.
+func (j *OrderRecoveryJob) RecoverStaleOrders(ctx context.Context) error {
+	resumed, expired, err := j.uc.RecoverStale(ctx, j.ttl)
+	j.log.InfoContext(ctx, "recovered stale orders", "resumed", resumed, "expired", expired, "ttl", j.ttl)
+	return err
 }

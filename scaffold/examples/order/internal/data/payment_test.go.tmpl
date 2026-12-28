@@ -1,0 +1,54 @@
+package data
+
+import (
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"github.com/google/uuid"
+)
+
+// TestPaymentGatewayIsOffByDefault: a deployment that configures nothing must
+// refuse payments, not accept references anyone can write.
+func TestPaymentGatewayIsOffByDefault(t *testing.T) {
+	for _, c := range []*conf.Data{nil, {}, {Payment: &conf.Data_Payment{}}, {Payment: &conf.Data_Payment{Sandbox: "false"}}} {
+		gateway, err := NewPaymentGateway(c, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payment, err := gateway.FindPayment(t.Context(), "sandbox:"+uuid.NewString()+":100"); payment != nil || !errors.Is(err, biz.ErrOrderPaymentUnavailable) {
+			t.Fatalf("FindPayment(%v) = %+v, %v; want ErrOrderPaymentUnavailable", c, payment, err)
+		}
+	}
+}
+
+// TestPaymentGatewayRejectsUnknownSwitch: a typo must stop the process at
+// startup instead of being read as either value.
+func TestPaymentGatewayRejectsUnknownSwitch(t *testing.T) {
+	gateway, err := NewPaymentGateway(&conf.Data{Payment: &conf.Data_Payment{Sandbox: "maybe"}}, slog.New(slog.DiscardHandler))
+	if gateway != nil || err == nil || !strings.Contains(err.Error(), "data.payment.sandbox") {
+		t.Fatalf("NewPaymentGateway = %v, %v; want an error naming data.payment.sandbox", gateway, err)
+	}
+}
+
+func TestSandboxPaymentGateway(t *testing.T) {
+	gateway, err := NewPaymentGateway(&conf.Data{Payment: &conf.Data_Payment{Sandbox: "true"}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	reference := "sandbox:" + id.String() + ":300000"
+	payment, err := gateway.FindPayment(t.Context(), reference)
+	if want := (biz.Payment{Reference: reference, OrderID: id, Amount: 300000, Captured: true}); err != nil || *payment != want {
+		t.Fatalf("FindPayment = %+v, %v; want %+v", payment, err, want)
+	}
+	for _, reference := range []string{"", "pay_123", "sandbox:", "sandbox:not-an-id:100", "sandbox:" + id.String(), "sandbox:" + id.String() + ":x", "live:" + id.String() + ":100"} {
+		if payment, err := gateway.FindPayment(t.Context(), reference); payment != nil || !errors.Is(err, biz.ErrOrderPaymentNotConfirmed) {
+			t.Errorf("FindPayment(%q) = %+v, %v; want ErrOrderPaymentNotConfirmed", reference, payment, err)
+		}
+	}
+}

@@ -1,0 +1,60 @@
+package data
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+
+	"example.com/your-module/internal/biz"
+	"example.com/your-module/internal/conf"
+
+	"github.com/google/uuid"
+)
+
+// NewPaymentGateway returns the gateway PayOrder confirms payments with. The
+// template ships a sandbox only: replace this with a client of your gateway
+// that looks the reference up over its API. Without data.payment.sandbox every
+// payment is refused, so a deployment never marks an order PAID by accident.
+func NewPaymentGateway(c *conf.Data, logger *slog.Logger) (biz.PaymentGateway, error) {
+	enabled := false
+	if value := c.GetPayment().GetSandbox(); value != "" {
+		var err error
+		if enabled, err = strconv.ParseBool(value); err != nil {
+			return nil, fmt.Errorf("data.payment.sandbox is %q, want true or false", value)
+		}
+	}
+	if !enabled {
+		return noPaymentGateway{}, nil
+	}
+	logger.Warn("payment sandbox is on: any caller can pay an order without money")
+	return sandboxPaymentGateway{}, nil
+}
+
+// noPaymentGateway stands for a gateway nobody configured.
+type noPaymentGateway struct{}
+
+func (noPaymentGateway) FindPayment(context.Context, string) (*biz.Payment, error) {
+	return nil, biz.ErrOrderPaymentUnavailable
+}
+
+// sandboxPaymentGateway believes what the reference says:
+// "sandbox:<order id>:<amount>" is a captured payment of that amount.
+type sandboxPaymentGateway struct{}
+
+func (sandboxPaymentGateway) FindPayment(_ context.Context, reference string) (*biz.Payment, error) {
+	parts := strings.Split(reference, ":")
+	if len(parts) != 3 || parts[0] != "sandbox" {
+		return nil, biz.ErrOrderPaymentNotConfirmed
+	}
+	orderID, err := uuid.Parse(parts[1])
+	if err != nil {
+		return nil, biz.ErrOrderPaymentNotConfirmed
+	}
+	amount, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return nil, biz.ErrOrderPaymentNotConfirmed
+	}
+	return &biz.Payment{Reference: reference, OrderID: orderID, Amount: amount, Captured: true}, nil
+}

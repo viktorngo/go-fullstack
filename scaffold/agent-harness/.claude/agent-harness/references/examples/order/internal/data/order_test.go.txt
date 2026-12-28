@@ -4,6 +4,7 @@ import (
 	"context"
 	stdsql "database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"slices"
@@ -35,7 +36,7 @@ const mysqlTestDSNEnv = "ORDER_OUTBOX_TEST_MYSQL_DSN"
 // driver registers itself as "sqlite", so the ent dialect is set explicitly.
 func newTestData(t *testing.T) *Data {
 	t.Helper()
-	db, err := stdsql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
+	db, err := stdsql.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)&_time_format=sqlite")
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
@@ -125,7 +126,7 @@ func newOrderStack(d *Data) *orderStack {
 	signals := &recordingSignaler{}
 	return &orderStack{
 		data:    d,
-		orders:  biz.NewOrderUsecase(NewOrderRepo(d), stock, tx, NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler)),
+		orders:  biz.NewOrderUsecase(NewOrderRepo(d), stock, tx, NewOrderEventPublisher(), signals, sandboxPayments(), slog.New(slog.DiscardHandler)),
 		stock:   stock,
 		signals: signals,
 	}
@@ -463,10 +464,10 @@ func TestOrderRepoListPendingOrdersBefore(t *testing.T) {
 				pending = append(pending, o.ID)
 			}
 		}
-		if orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(-time.Hour), 100); err != nil || slices.ContainsFunc(orders, func(o *biz.Order) bool { return slices.Contains(pending, o.ID) }) {
+		if orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(-time.Hour), nil, 100); err != nil || slices.ContainsFunc(orders, func(o *biz.Order) bool { return slices.Contains(pending, o.ID) }) {
 			t.Fatalf("ListPendingOrdersBefore(an hour ago) = %v, want none of %v", err, pending)
 		}
-		orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), 1000)
+		orders, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), nil, 1000)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,8 +483,24 @@ func TestOrderRepoListPendingOrdersBefore(t *testing.T) {
 		if !slices.Equal(mine, pending) {
 			t.Fatalf("pending orders = %v, want %v oldest first", mine, pending)
 		}
-		if limited, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), 1); err != nil || len(limited) != 1 {
-			t.Fatalf("ListPendingOrdersBefore(limit 1) = %d orders, %v", len(limited), err)
+		// Page by page, the orders come once each and in the same order.
+		var paged []uuid.UUID
+		var last *biz.Order
+		for range len(orders) + 1 {
+			page, err := repo.ListPendingOrdersBefore(ctx, time.Now().Add(time.Second), last, 1)
+			if err != nil || len(page) > 1 {
+				t.Fatalf("ListPendingOrdersBefore(limit 1) = %d orders, %v", len(page), err)
+			}
+			if len(page) == 0 {
+				break
+			}
+			last = page[0]
+			if last.CustomerID == customer {
+				paged = append(paged, last.ID)
+			}
+		}
+		if !slices.Equal(paged, pending) {
+			t.Fatalf("paged orders = %v, want %v", paged, pending)
 		}
 	})
 }
@@ -532,7 +549,7 @@ func TestOrderStatusChangesWriteOneEventEach(t *testing.T) {
 		steps := []func() (*biz.Order, error){
 			func() (*biz.Order, error) { return s.orders.Reserve(ctx, order.ID) },
 			func() (*biz.Order, error) { return s.orders.Reserve(ctx, order.ID) }, // retried: no event
-			func() (*biz.Order, error) { return s.orders.Pay(ctx, order.ID) },
+			func() (*biz.Order, error) { return s.orders.Pay(ctx, order.ID, sandboxReference(order)) },
 			func() (*biz.Order, error) { return s.orders.Fulfill(ctx, order.ID) },
 			func() (*biz.Order, error) { return s.orders.Fulfill(ctx, order.ID) }, // retried: no event
 		}
@@ -651,4 +668,13 @@ func TestOrderStatusChangeRollsBackWhenOutboxFails(t *testing.T) {
 	if rows, _ := outboxEvents(t, d, order.ID); len(rows) != 1 {
 		t.Fatalf("outbox has %d events, want only PLACED", len(rows))
 	}
+}
+
+func sandboxPayments() biz.PaymentGateway {
+	return sandboxPaymentGateway{}
+}
+
+// sandboxReference is the reference of a captured payment of the order.
+func sandboxReference(order *biz.Order) string {
+	return fmt.Sprintf("sandbox:%s:%d", order.ID, order.Total)
 }

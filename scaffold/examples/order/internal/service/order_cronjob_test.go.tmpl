@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,27 +17,43 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-func TestExpireStaleOrdersCancelsOnlyStalePendingOrders(t *testing.T) {
-	f := newOrderFixture(t)
-	c := &conf.Server{Cronjob: &conf.Server_Cronjob{OrderPendingTtl: durationpb.New(time.Minute)}}
-	job := NewOrderExpiryJob(f.orders, c, slog.New(slog.DiscardHandler))
+// recoveryStarter runs the workflow of every order but those in ended.
+type recoveryStarter struct {
+	ended   map[uuid.UUID]bool
+	started []uuid.UUID
+	err     error
+}
 
-	stale := uuid.MustParse(f.place(t, customerA).GetId())
+func (s *recoveryStarter) StartOrderFulfillment(_ context.Context, id uuid.UUID) (bool, error) {
+	s.started = append(s.started, id)
+	return !s.ended[id] && s.err == nil, s.err
+}
+
+func newRecoveryJob(orders *biz.OrderUsecase, starter biz.OrderWorkflowStarter, ttl time.Duration) *OrderRecoveryJob {
+	c := &conf.Server{Cronjob: &conf.Server_Cronjob{OrderPendingTtl: durationpb.New(ttl)}}
+	return NewOrderRecoveryJob(biz.NewOrderRecoveryUsecase(orders, starter), c, slog.New(slog.DiscardHandler))
+}
+
+func TestRecoverStaleOrders(t *testing.T) {
+	f := newOrderFixture(t)
+	resumed := uuid.MustParse(f.place(t, customerA).GetId())
+	ended := uuid.MustParse(f.place(t, customerA).GetId())
 	fresh := uuid.MustParse(f.place(t, customerA).GetId())
-	reserved := uuid.MustParse(f.place(t, customerA).GetId())
-	f.reserve(t, reserved.String())
-	f.repo.age(stale, time.Hour)
-	f.repo.age(reserved, time.Hour)
+	for _, id := range []uuid.UUID{resumed, ended} {
+		f.repo.age(id, 2*time.Hour)
+	}
+	starter := &recoveryStarter{ended: map[uuid.UUID]bool{ended: true}}
+	job := newRecoveryJob(f.orders, starter, time.Hour)
 
 	want := map[uuid.UUID]biz.OrderStatus{
-		stale:    biz.OrderStatusCancelled,
-		fresh:    biz.OrderStatusPending,  // newer than the TTL
-		reserved: biz.OrderStatusReserved, // its workflow runs
+		resumed: biz.OrderStatusPending, // its workflow takes it from here
+		ended:   biz.OrderStatusCancelled,
+		fresh:   biz.OrderStatusPending,
 	}
-	// A second run finds nothing left to do and changes nothing.
+	// A second run cancels nothing twice.
 	for run := 1; run <= 2; run++ {
-		if err := job.ExpireStaleOrders(context.Background()); err != nil {
-			t.Fatalf("run %d: ExpireStaleOrders() = %v", run, err)
+		if err := job.RecoverStaleOrders(context.Background()); err != nil {
+			t.Fatalf("run %d: RecoverStaleOrders() = %v", run, err)
 		}
 		for id, status := range want {
 			order, err := f.orders.Get(context.Background(), id)
@@ -43,43 +61,56 @@ func TestExpireStaleOrdersCancelsOnlyStalePendingOrders(t *testing.T) {
 				t.Fatalf("run %d: order %s = %+v, %v; want %v", run, id, order, err, status)
 			}
 		}
-		order, _ := f.orders.Get(context.Background(), stale)
+		order, _ := f.orders.Get(context.Background(), ended)
 		if order.CancelReason != biz.CancelReasonExpired || order.Version != 2 {
-			t.Fatalf("run %d: stale order reason %v version %d; want EXPIRED, cancelled once", run, v1.CancelReason(order.CancelReason), order.Version)
+			t.Fatalf("run %d: expired order reason %v version %d; want EXPIRED, cancelled once", run, v1.CancelReason(order.CancelReason), order.Version)
 		}
+	}
+	if slices.Contains(starter.started, fresh) {
+		t.Fatal("RecoverStaleOrders started the workflow of an order placed a moment ago")
 	}
 	// An expired order was never reserved, so nobody signals a workflow.
 	if sent := f.signals.calls(); len(sent) != 0 {
-		t.Fatalf("expiry sent workflow signals %v, want none", sent)
+		t.Fatalf("recovery sent workflow signals %v, want none", sent)
 	}
 }
 
-func TestNewOrderExpiryJobTTL(t *testing.T) {
+// TestRecoverStaleOrdersFailsWithoutTemporal: the run must fail, so that the
+// scheduler and the alerts see the outage.
+func TestRecoverStaleOrdersFailsWithoutTemporal(t *testing.T) {
+	f := newOrderFixture(t)
+	f.repo.age(uuid.MustParse(f.place(t, customerA).GetId()), 2*time.Hour)
+	starter := &recoveryStarter{err: errors.New("unavailable")}
+	if err := newRecoveryJob(f.orders, starter, time.Hour).RecoverStaleOrders(context.Background()); !errors.Is(err, starter.err) {
+		t.Fatalf("RecoverStaleOrders() = %v, want the start error", err)
+	}
+}
+
+func TestNewOrderRecoveryJobTTL(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
-	if got := NewOrderExpiryJob(nil, &conf.Server{}, logger).ttl; got != defaultOrderPendingTTL {
+	if got := NewOrderRecoveryJob(nil, &conf.Server{}, logger).ttl; got != defaultOrderPendingTTL {
 		t.Fatalf("default TTL = %v, want %v", got, defaultOrderPendingTTL)
 	}
-	c := &conf.Server{Cronjob: &conf.Server_Cronjob{OrderPendingTtl: durationpb.New(30 * time.Minute)}}
-	if got := NewOrderExpiryJob(nil, c, logger).ttl; got != 30*time.Minute {
+	if got := newRecoveryJob(nil, nil, 30*time.Minute).ttl; got != 30*time.Minute {
 		t.Fatalf("configured TTL = %v, want 30m", got)
 	}
 }
 
-func TestExpireStaleOrdersPropagatesTrace(t *testing.T) {
+func TestRecoverStaleOrdersPropagatesTrace(t *testing.T) {
 	f := newOrderFixture(t)
 	stale := uuid.MustParse(f.place(t, customerA).GetId())
 	f.repo.age(stale, 2*time.Hour)
 	repo := &traceRecordingRepo{fakeOrderRepo: f.repo}
-	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, slog.New(slog.DiscardHandler))
-	job := NewOrderExpiryJob(orders, &conf.Server{}, slog.New(slog.DiscardHandler))
+	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, nil, slog.New(slog.DiscardHandler))
+	job := newRecoveryJob(orders, &recoveryStarter{ended: map[uuid.UUID]bool{stale: true}}, time.Hour)
 	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: trace.TraceID{9}, SpanID: trace.SpanID{10}, TraceFlags: trace.FlagsSampled,
 	})
-	if err := job.ExpireStaleOrders(trace.ContextWithSpanContext(context.Background(), spanContext)); err != nil {
+	if err := job.RecoverStaleOrders(trace.ContextWithSpanContext(context.Background(), spanContext)); err != nil {
 		t.Fatal(err)
 	}
 	if len(repo.ctxs) == 0 {
-		t.Fatal("expiry never loaded the stale order")
+		t.Fatal("recovery never loaded the stale order")
 	}
 	for i, got := range repo.ctxs {
 		if !trace.SpanContextFromContext(got).Equal(spanContext) {

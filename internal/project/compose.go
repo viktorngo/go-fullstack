@@ -43,7 +43,7 @@ func usesDatabase(name string) bool {
 
 // exampleUsesDatabase reports whether a mode reads the database in a project
 // of example: besides the long-running modes, the order example's cronjob
-// expires stale orders. A skeleton with only a cronjob has no data layer.
+// recovers stale orders. A skeleton with only a cronjob has no data layer.
 func exampleUsesDatabase(name, example string) bool {
 	return usesDatabase(name) || (example != exampleNone && name == "cronjob")
 }
@@ -140,6 +140,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		}
 		if hasOAuth2 && isAPIComponent(name) {
 			maps.Copy(env, template.OAuth2Env)
+		}
+		if !skeleton && isAPIComponent(name) {
+			// The local stack has no payment gateway to confirm a payment.
+			env["KRATOS_PAYMENT_SANDBOX"] = "${KRATOS_PAYMENT_SANDBOX:-true}"
 		}
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]

@@ -1,0 +1,150 @@
+package biz
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func newOrderRecovery(store *memStore, now time.Time) (*OrderRecoveryUsecase, *fakeStarter) {
+	orders, _ := newOrderUsecase(store)
+	orders.now = func() time.Time { return now }
+	starter := &fakeStarter{finished: map[uuid.UUID]bool{}}
+	return NewOrderRecoveryUsecase(orders, starter), starter
+}
+
+// TestOrderRecoverResumesPendingOrders: an order whose PLACED event was lost
+// gets its workflow however old it is, and is not cancelled.
+func TestOrderRecoverResumesPendingOrders(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, starter := newOrderRecovery(store, now)
+	old := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	recent := store.putOrder(OrderStatusPending, now.Add(-10*time.Minute))
+	store.putOrder(OrderStatusPending, now.Add(-10*time.Second)) // its event may still be on its way
+	store.putOrder(OrderStatusReserved, now.Add(-3*time.Hour))
+
+	resumed, expired, err := uc.RecoverStale(t.Context(), time.Hour)
+	if err != nil || resumed != 2 || expired != 0 {
+		t.Fatalf("RecoverStale = %d, %d, %v; want 2 resumed", resumed, expired, err)
+	}
+	if len(starter.started) != 2 || starter.started[0] != old || starter.started[1] != recent {
+		t.Fatalf("started %v, want %v, %v", starter.started, old, recent)
+	}
+	if len(store.events) != 0 {
+		t.Fatalf("RecoverStale changed an order: %v", eventTypes(store))
+	}
+}
+
+// TestOrderRecoverExpiresOrdersWithoutWorkflow: a workflow that ended without
+// moving its order never will, so the order expires after the TTL.
+func TestOrderRecoverExpiresOrdersWithoutWorkflow(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, starter := newOrderRecovery(store, now)
+	stale := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	young := store.putOrder(OrderStatusPending, now.Add(-10*time.Minute))
+	starter.finished[stale], starter.finished[young] = true, true
+
+	for run, want := range []int{1, 0} {
+		if _, expired, err := uc.RecoverStale(t.Context(), time.Hour); err != nil || expired != want {
+			t.Fatalf("run %d: RecoverStale expired %d, %v; want %d", run, expired, err, want)
+		}
+	}
+	if o := store.orders[stale]; o.Status != OrderStatusCancelled || o.CancelReason != CancelReasonExpired {
+		t.Fatalf("stale order = %+v", o)
+	}
+	if store.orders[young].Status != OrderStatusPending {
+		t.Fatal("RecoverStale expired an order younger than the TTL")
+	}
+}
+
+// TestOrderRecoverExpiresNothingWithoutTemporal: while no workflow can start,
+// a pending order is one the outage holds up, not one to cancel.
+func TestOrderRecoverExpiresNothingWithoutTemporal(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, starter := newOrderRecovery(store, now)
+	id := store.putOrder(OrderStatusPending, now.Add(-48*time.Hour))
+	starter.err = errors.New("unavailable")
+
+	if _, _, err := uc.RecoverStale(t.Context(), time.Hour); !errors.Is(err, starter.err) {
+		t.Fatalf("RecoverStale = %v, want the start error", err)
+	}
+	if store.orders[id].Status != OrderStatusPending {
+		t.Fatal("RecoverStale expired an order while Temporal was down")
+	}
+}
+
+// TestOrderRecoverReachesEveryPage: resumed orders stay PENDING until their
+// workflow runs, so they must not hide the orders after them.
+func TestOrderRecoverReachesEveryPage(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, starter := newOrderRecovery(store, now)
+	const orders = 2*orderRecoveryBatch + 1
+	for range orders {
+		store.putOrder(OrderStatusPending, now.Add(-2*time.Hour)) // the same instant: the id breaks the tie
+	}
+	resumed, _, err := uc.RecoverStale(t.Context(), time.Hour)
+	if err != nil || resumed != orders || len(starter.started) != orders {
+		t.Fatalf("RecoverStale resumed %d of %d orders with %d starts, %v", resumed, orders, len(starter.started), err)
+	}
+}
+
+func TestOrderRecoverRejectsTTL(t *testing.T) {
+	uc, _ := newOrderRecovery(newMemStore(), time.Now())
+	if _, _, err := uc.RecoverStale(t.Context(), 0); !errors.Is(err, ErrOrderInvalidArgument) {
+		t.Fatalf("RecoverStale(0) = %v", err)
+	}
+}
+
+// TestOrderRecoverSkipsOrdersThatMovedOn covers the race between the query and
+// the cancel: a workflow reserves one listed order and its customer cancels
+// another before RecoverStale reaches them.
+func TestOrderRecoverSkipsOrdersThatMovedOn(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	store := newMemStore()
+	uc, starter := newOrderRecovery(store, now)
+	reserved := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	cancelled := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
+	starter.finished[reserved], starter.finished[cancelled] = true, true
+	uc.orders.repo = movingRepo{store, func() {
+		o := store.orders[reserved]
+		o.Status, o.Version = OrderStatusReserved, o.Version+1
+		store.orders[reserved] = o
+		o = store.orders[cancelled]
+		o.Status, o.CancelReason, o.Version = OrderStatusCancelled, CancelReasonCustomer, o.Version+1
+		store.orders[cancelled] = o
+	}}
+
+	_, expired, err := uc.RecoverStale(t.Context(), time.Hour)
+	if err != nil || expired != 0 {
+		t.Fatalf("RecoverStale expired %d, %v; want 0, nil", expired, err)
+	}
+	if o := store.orders[reserved]; o.Status != OrderStatusReserved {
+		t.Fatalf("reserved order = %v, want RESERVED", o.Status)
+	}
+	if o := store.orders[cancelled]; o.CancelReason != CancelReasonCustomer {
+		t.Fatalf("cancelled order = %v (%v), want CANCELLED by the customer", o.Status, o.CancelReason)
+	}
+	if len(store.events) != 0 {
+		t.Fatalf("events %v", eventTypes(store))
+	}
+}
+
+// movingRepo runs move right after listing the pending orders, as if other
+// writers changed them before the cron cancels.
+type movingRepo struct {
+	*memStore
+	move func()
+}
+
+func (r movingRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, after *Order, limit int) ([]*Order, error) {
+	orders, err := r.memStore.ListPendingOrdersBefore(ctx, before, after, limit)
+	r.move()
+	return orders, err
+}

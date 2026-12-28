@@ -408,7 +408,7 @@ func TestOrderFulfillmentWorkflowUnexplainedCancelRefusalFails(t *testing.T) {
 
 // TestOrderFulfillmentWorkflowInvalidLineFails covers a reservation refused
 // for an invalid line: the error is not retried, the workflow fails and the
-// order stays PENDING for the expiry cronjob.
+// order stays PENDING until the recovery cronjob expires it.
 func TestOrderFulfillmentWorkflowInvalidLineFails(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)))
@@ -468,7 +468,7 @@ func TestOrderActivitiesCallUsecases(t *testing.T) {
 		t.Fatalf("ReserveStock() again = %v", err)
 	}
 	assertStatus(t, a, order.GetId(), biz.OrderStatusReserved)
-	if _, err := f.orders.Pay(ctx, uuid.MustParse(order.GetId())); err != nil {
+	if _, err := f.orders.Pay(ctx, uuid.MustParse(order.GetId()), order.GetId()); err != nil {
 		t.Fatal(err)
 	}
 	// The payment timer lost the race: cancelling a PAID order is refused
@@ -543,7 +543,7 @@ func TestOrderActivitiesPropagateTrace(t *testing.T) {
 	f := newOrderFixture(t)
 	order := f.place(t, customerA)
 	repo := &traceRecordingRepo{fakeOrderRepo: f.repo}
-	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, slog.New(slog.DiscardHandler))
+	orders := biz.NewOrderUsecase(repo, f.stock, fakeTx{}, fakePublisher{}, f.signals, nil, slog.New(slog.DiscardHandler))
 	a := NewOrderActivities(orders, f.stock)
 	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: trace.TraceID{7}, SpanID: trace.SpanID{8}, TraceFlags: trace.FlagsSampled, Remote: true,

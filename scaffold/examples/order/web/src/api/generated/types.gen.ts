@@ -178,6 +178,11 @@ export type OrderV1PayOrderRequest = {
      * Unique identifier of the order to pay.
      */
     id: string;
+    /**
+     * Reference the payment gateway gave the customer's payment, at most 255
+     * bytes.
+     */
+    paymentReference: string;
 };
 
 /**

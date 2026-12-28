@@ -15,7 +15,8 @@ a generated project before render moves or renames it.
 - This directory holds only what the example changes: files that replace a
   base file (for example `internal/data/data.go.tmpl`, which adds the Ent
   client) and example-only files (`api/order/`, `internal/biz/order.go.tmpl`,
-  `configs/order.yaml`, `configs/order_cronjob.yaml`, Ent code, migrations,
+  `configs/order.yaml`, `configs/order_cronjob.yaml`, the payment sandbox in
+  `internal/data/payment.go.tmpl`, Ent code, migrations,
   the Order SPA pages).
 
 Convention:

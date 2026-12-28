@@ -129,14 +129,15 @@ func (s *OrderService) CancelOrder(ctx context.Context, req *v1.CancelOrderReque
 	return convertOrderReply(cancelled), nil
 }
 
-// PayOrder confirms the payment of an order of the caller. Paying is the
-// customer's act: orders.admin does not pay another customer's order.
+// PayOrder marks an order of the caller paid once the payment gateway confirms
+// the payment they reference. Paying is the customer's act: orders.admin does
+// not pay another customer's order.
 func (s *OrderService) PayOrder(ctx context.Context, req *v1.PayOrderRequest) (*v1.Order, error) {
 	order, err := s.visibleOrder(ctx, req.GetId(), false)
 	if err != nil {
 		return nil, err
 	}
-	paid, err := s.uc.Pay(ctx, order.ID)
+	paid, err := s.uc.Pay(ctx, order.ID, req.GetPaymentReference())
 	if err != nil {
 		return nil, err
 	}

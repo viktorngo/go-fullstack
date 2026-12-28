@@ -10,7 +10,7 @@ vi.mock('./api/orders.js', () => ({
 }));
 
 const order: Order = {
-  id: 'order-1', status: 'ORDER_STATUS_RESERVED', lines: [{ sku: '<b>SKU-1</b>', quantity: 2 }],
+  id: 'order-1', status: 'ORDER_STATUS_RESERVED', lines: [{ sku: '<b>SKU-1</b>', quantity: 2 }], total: '500000',
 };
 
 const assign = vi.fn();
@@ -84,7 +84,7 @@ test('pays an order and shows its new status', async () => {
   expect(document.querySelector('td')?.textContent).toBe('<b>SKU-1</b>');
   button('Pay')!.click();
   await vi.waitFor(() => expect(document.querySelector('strong')?.textContent).toBe('Paid'));
-  expect(payOrder).toHaveBeenCalledWith('order-1');
+  expect(payOrder).toHaveBeenCalledWith('order-1', 'sandbox:order-1:500000');
 });
 
 test('places an order with every line and opens it', async () => {

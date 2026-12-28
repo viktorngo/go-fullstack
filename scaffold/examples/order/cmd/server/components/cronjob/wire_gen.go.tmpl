@@ -34,9 +34,17 @@ func Build(server *conf.Server, confData *conf.Data, logger *slog.Logger, appFac
 		return nil, nil, err
 	}
 	orderWorkflowSignaler := data.NewOrderWorkflowSignaler(client)
-	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, logger)
-	orderExpiryJob := service.NewOrderExpiryJob(orderUsecase, server, logger)
-	app, cleanup3, err := newCronjobApp(logger, orderExpiryJob)
+	paymentGateway, err := data.NewPaymentGateway(confData, logger)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, paymentGateway, logger)
+	orderWorkflowStarter := data.NewOrderWorkflowStarter(confData, client)
+	orderRecoveryUsecase := biz.NewOrderRecoveryUsecase(orderUsecase, orderWorkflowStarter)
+	orderRecoveryJob := service.NewOrderRecoveryJob(orderRecoveryUsecase, server, logger)
+	app, cleanup3, err := newCronjobApp(logger, orderRecoveryJob)
 	if err != nil {
 		cleanup2()
 		cleanup()

@@ -59,8 +59,10 @@ function newRequestId(): string {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
-export async function payOrder(id: string): Promise<OrderV1Order> {
-  const { data } = await orderServicePayOrder({ path: { id }, body: { id }, throwOnError: true });
+// The API marks the order PAID only when the payment gateway confirms the
+// payment that paymentReference names.
+export async function payOrder(id: string, paymentReference: string): Promise<OrderV1Order> {
+  const { data } = await orderServicePayOrder({ path: { id }, body: { id, paymentReference }, throwOnError: true });
   return data;
 }
 

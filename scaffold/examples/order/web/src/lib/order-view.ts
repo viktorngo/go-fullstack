@@ -96,6 +96,15 @@ export function canPay(status: OrderStatus | undefined): boolean {
   return status === 'ORDER_STATUS_RESERVED';
 }
 
+/**
+ * sandboxReference names a captured payment of the order for the payment
+ * sandbox of the API (data.payment.sandbox). Replace it with the reference
+ * your gateway's checkout returns once the customer has paid.
+ */
+export function sandboxReference(order: Order): string {
+  return `sandbox:${order.id ?? ''}:${order.total ?? '0'}`;
+}
+
 /** canCancel mirrors the server: a customer cancels only PENDING or RESERVED orders. */
 export function canCancel(status: OrderStatus | undefined): boolean {
   return status === 'ORDER_STATUS_PENDING' || status === 'ORDER_STATUS_RESERVED';
@@ -113,6 +122,8 @@ export function lifecycle(status: OrderStatus | undefined): Step[] {
 const reasons: Record<string, string> = {
   ORDER_NOT_FOUND: 'This order does not exist or belongs to another customer.',
   ORDER_INVALID_TRANSITION: 'The order’s status no longer allows this action.',
+  ORDER_PAYMENT_NOT_CONFIRMED: 'The payment of this order is not confirmed. If you have paid, try again in a moment.',
+  ORDER_PAYMENT_UNAVAILABLE: 'Payments are not available right now. Try again later.',
   ORDER_OUT_OF_STOCK: 'There is not enough stock for one of the lines.',
   ORDER_VERSION_CONFLICT: 'The order changed at the same time. Try again.',
   INVENTORY_NOT_FOUND: 'One of the SKUs is not in the catalog.',

@@ -112,10 +112,15 @@ export const orderServiceCancelOrder = <ThrowOnError extends boolean = false>(op
 
 /**
  * PayOrder confirms the payment of an order in ORDER_STATUS_RESERVED and
- * moves it to ORDER_STATUS_PAID. It simulates a payment confirmation; there
- * is no payment gateway.
+ * moves it to ORDER_STATUS_PAID. The server looks payment_reference up at the
+ * payment gateway: the payment must be captured, for this order and for its
+ * exact total. Paying a paid order again returns it unchanged.
  * Returns NOT_FOUND if the order does not exist or belongs to another
- * customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+ * customer, INVALID_ARGUMENT if payment_reference is empty or too long,
+ * FAILED_PRECONDITION (ORDER_PAYMENT_NOT_CONFIRMED) if the gateway does not
+ * confirm the payment, FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) if the
+ * order's status does not allow it, or UNAVAILABLE
+ * (ORDER_PAYMENT_UNAVAILABLE) if no gateway can be asked.
  */
 export const orderServicePayOrder = <ThrowOnError extends boolean = false>(options: Options<OrderServicePayOrderData, ThrowOnError>): RequestResult<OrderServicePayOrderResponses, unknown, ThrowOnError> => (options.client ?? client).post<OrderServicePayOrderResponses, unknown, ThrowOnError>({
     url: '/v1/orders/{id}/pay',

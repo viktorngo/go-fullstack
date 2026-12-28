@@ -16,7 +16,7 @@ func TestRenderComposeServiceSelection(t *testing.T) {
 		modes []string
 		want  []string
 	}{
-		// The order example's cronjob expires stale orders in the database.
+		// The order example's cronjob recovers stale orders in the database.
 		{"cronjob", []string{"cronjob"}, []string{"cronjob", "migrate", "mysql", "temporal"}},
 		{"frontend only", []string{"frontend-vue"}, []string{"frontend"}},
 		{"vanilla frontend", []string{"frontend-vanilla"}, []string{"frontend"}},
@@ -135,6 +135,33 @@ func TestComposePassesOAuth2ConfigToAPIs(t *testing.T) {
 				if _, ok := env[key]; ok != (enabled && isAPIComponent(name)) {
 					t.Errorf("oauth2 selected = %v: %s %s is present = %v", enabled, name, key, ok)
 				}
+			}
+		}
+	}
+}
+
+// TestComposePaymentSandbox: the local stack of the order example has no
+// payment gateway, so its APIs run with the sandbox. No other mode takes the
+// variable, and neither does the skeleton.
+func TestComposePaymentSandbox(t *testing.T) {
+	names := []string{"rest", "grpc", "consumer", "worker", "cronjob"}
+	for _, example := range []string{exampleOrder, exampleNone} {
+		data, err := renderComposeFor(names, true, example, "example.com/service")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var model composeModel
+		if err := yaml.Unmarshal(data, &model); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			env, _ := model.Services[name]["environment"].(map[string]any)
+			var want any
+			if example == exampleOrder && isAPIComponent(name) {
+				want = "${KRATOS_PAYMENT_SANDBOX:-true}"
+			}
+			if got := env["KRATOS_PAYMENT_SANDBOX"]; got != want {
+				t.Errorf("example %s: %s KRATOS_PAYMENT_SANDBOX = %v, want %v", example, name, got, want)
 			}
 		}
 	}

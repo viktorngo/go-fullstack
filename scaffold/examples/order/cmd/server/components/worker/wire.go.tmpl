@@ -24,6 +24,7 @@ func Build(*conf.Server, *conf.Data, *slog.Logger, components.AppFactory) (*krat
 		data.NewTransaction,
 		data.NewOrderEventPublisher,
 		data.NewOrderWorkflowSignaler,
+		data.NewPaymentGateway,
 		biz.NewOrderUsecase,
 		biz.NewInventoryUsecase,
 		service.NewOrderActivities,

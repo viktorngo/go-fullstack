@@ -111,6 +111,8 @@ describe('API errors', () => {
     expect(message('INVENTORY_NOT_FOUND', 404)).toMatch(/not in the catalog/);
     expect(message('INVALID_ARGUMENT')).toMatch(/quantity of at least 1/);
     expect(message('ORDER_NOT_FOUND', 404)).toMatch(/does not exist/);
+    expect(message('ORDER_PAYMENT_NOT_CONFIRMED', 412)).toMatch(/not confirmed/);
+    expect(message('ORDER_PAYMENT_UNAVAILABLE', 503)).toMatch(/not available right now/);
     expect(message('ORDER_VERSION_CONFLICT', 409)).toMatch(/Try again/);
     expect(message('TOKEN_REQUIRED', 401)).toMatch(/requires sign-in/);
     expect(message('INSUFFICIENT_SCOPE', 403)).toMatch(/does not allow/);

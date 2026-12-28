@@ -1,0 +1,101 @@
+package biz
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const (
+	// orderRecoveryBatch is the page size of RecoverStale.
+	orderRecoveryBatch = 100
+	// orderResumeAfter is how long an order may stay PENDING before
+	// RecoverStale starts its workflow. The PLACED event normally does that
+	// within a second; an early start is harmless, since starting is
+	// idempotent per order.
+	orderResumeAfter = time.Minute
+)
+
+// OrderRecoveryUsecase puts orders back on track that stayed PENDING because
+// their PLACED event started no workflow: it was dead-lettered while Temporal
+// was unreachable, or lost.
+type OrderRecoveryUsecase struct {
+	orders  *OrderUsecase
+	starter OrderWorkflowStarter
+}
+
+// NewOrderRecoveryUsecase creates an OrderRecoveryUsecase.
+func NewOrderRecoveryUsecase(orders *OrderUsecase, starter OrderWorkflowStarter) *OrderRecoveryUsecase {
+	return &OrderRecoveryUsecase{orders: orders, starter: starter}
+}
+
+// RecoverStale starts the fulfillment workflow of every order that is PENDING
+// for longer than orderResumeAfter, and returns how many orders now have one
+// running. An order whose workflow has already ended without moving it never
+// moves again: it is cancelled with CancelReasonExpired once it is older than
+// ttl, and counted in expired.
+//
+// The first start that fails ends the run, so an unreachable Temporal expires
+// nothing; the next run begins again with the oldest order. An order that
+// moved on since the query is skipped and not counted.
+func (uc *OrderRecoveryUsecase) RecoverStale(ctx context.Context, ttl time.Duration) (resumed, expired int, err error) {
+	if ttl <= 0 {
+		return 0, 0, ErrOrderInvalidArgument
+	}
+	now := uc.orders.now()
+	before, expireBefore := now.Add(-min(orderResumeAfter, ttl)), now.Add(-ttl)
+	var last *Order
+	for {
+		orders, err := uc.orders.repo.ListPendingOrdersBefore(ctx, before, last, orderRecoveryBatch)
+		if err != nil {
+			return resumed, expired, err
+		}
+		for _, order := range orders {
+			running, err := uc.starter.StartOrderFulfillment(ctx, order.ID)
+			if err != nil {
+				return resumed, expired, err
+			}
+			if running {
+				resumed++
+				continue
+			}
+			if !order.CreatedAt.Before(expireBefore) {
+				continue
+			}
+			cancelled, err := uc.expire(ctx, order.ID)
+			if err != nil {
+				return resumed, expired, err
+			}
+			if cancelled {
+				expired++
+			}
+		}
+		if len(orders) < orderRecoveryBatch {
+			return resumed, expired, nil
+		}
+		last = orders[len(orders)-1]
+	}
+}
+
+// expire cancels one order with CancelReasonExpired if it is still PENDING
+// when read inside the transaction, and reports whether it did. Unlike
+// Cancel, it refuses a RESERVED order: the order was listed as PENDING, so a
+// RESERVED one has a workflow that owns its stock and its payment timer. The
+// version check of the update catches a change after the read.
+func (uc *OrderRecoveryUsecase) expire(ctx context.Context, id uuid.UUID) (bool, error) {
+	cancelled := false
+	_, err := uc.orders.change(ctx, id, OrderStatusCancelled, func(_ context.Context, order *Order) error {
+		if order.Status != OrderStatusPending {
+			return ErrOrderInvalidTransition
+		}
+		cancelled = true
+		return order.Cancel(CancelReasonExpired)
+	})
+	if errors.Is(err, ErrOrderInvalidTransition) || errors.Is(err, ErrOrderVersionConflict) || errors.Is(err, ErrOrderNotFound) {
+		// The order moved on since the query; leave it.
+		return false, nil
+	}
+	return cancelled && err == nil, err
+}

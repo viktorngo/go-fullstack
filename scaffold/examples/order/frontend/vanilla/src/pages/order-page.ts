@@ -1,7 +1,7 @@
 import { cancelOrder, getOrder, payOrder, type Order } from '../api/orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  keepWatching, orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, sandboxReference, shortId, watchOrder,
 } from '../lib/order-view.js';
 import { cell } from './cell.js';
 
@@ -83,7 +83,10 @@ export function renderOrder(app: HTMLElement, id: string): () => void {
     }
   }
 
-  pay.addEventListener('click', () => void act(payOrder));
+  pay.addEventListener('click', () => {
+    const reference = order && sandboxReference(order);
+    if (reference) void act((id) => payOrder(id, reference));
+  });
   cancel.addEventListener('click', () => void act(cancelOrder));
 
   return keepWatching(window, () => watchOrder(() => getOrder(id), show, (error) => {

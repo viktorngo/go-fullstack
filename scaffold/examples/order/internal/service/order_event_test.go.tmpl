@@ -28,13 +28,13 @@ type fakeStarter struct {
 	err     error
 }
 
-func (s *fakeStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error {
+func (s *fakeStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.starts++
 	s.ctxs = append(s.ctxs, ctx)
 	if s.err != nil {
-		return s.err
+		return false, s.err
 	}
 	if s.started == nil {
 		s.started = map[uuid.UUID]int{}
@@ -42,7 +42,7 @@ func (s *fakeStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UU
 	if _, ok := s.started[orderID]; !ok {
 		s.started[orderID] = len(s.started) + 1
 	}
-	return nil
+	return true, nil
 }
 
 func orderEventHandlerFor(starter *fakeStarter) *OrderEventHandler {

@@ -1,0 +1,65 @@
+package biz
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
+
+	"github.com/go-kratos/kratos/v3/errors"
+	"github.com/google/uuid"
+)
+
+// maxPaymentReference bounds, in bytes, what a caller can send to the gateway.
+const maxPaymentReference = 255
+
+var (
+	// ErrOrderPaymentNotConfirmed is returned when the gateway has no captured
+	// payment for the order and its total (FAILED_PRECONDITION).
+	ErrOrderPaymentNotConfirmed = errors.New(http.StatusPreconditionFailed, orderv1.ErrorReason_ORDER_PAYMENT_NOT_CONFIRMED.String(), "payment is not confirmed")
+	// ErrOrderPaymentUnavailable is returned when no gateway is configured or
+	// it cannot be reached. The caller may retry.
+	ErrOrderPaymentUnavailable = errors.ServiceUnavailable(orderv1.ErrorReason_ORDER_PAYMENT_UNAVAILABLE.String(), "payment gateway is unavailable")
+)
+
+// Payment is what the payment gateway knows about one payment. Amount is int64
+// VNĐ minor units, like Order.Total.
+type Payment struct {
+	Reference string
+	OrderID   uuid.UUID
+	Amount    int64
+	// Captured is true once the money is the merchant's: not merely
+	// authorized, pending, refunded or failed.
+	Captured bool
+}
+
+// PaymentGateway looks payments up at the payment gateway.
+type PaymentGateway interface {
+	// FindPayment returns the payment with a reference. It returns
+	// ErrOrderPaymentNotConfirmed if there is none and
+	// ErrOrderPaymentUnavailable if the gateway cannot answer. The reference
+	// comes from the client, so what it says about the payment is not to be
+	// trusted: ask the gateway.
+	FindPayment(ctx context.Context, reference string) (*Payment, error)
+}
+
+// confirmPayment returns nil only if the gateway captured the order's exact
+// total for this order. A payment reused from another order is refused.
+func (uc *OrderUsecase) confirmPayment(ctx context.Context, order *Order, reference string) error {
+	payment, err := uc.payments.FindPayment(ctx, reference)
+	if err != nil {
+		return err
+	}
+	if !payment.Captured || payment.OrderID != order.ID || payment.Amount != order.Total {
+		uc.log.WarnContext(ctx, "payment does not match the order",
+			"order_id", order.ID, "payment_reference", reference, "captured", payment.Captured,
+			"payment_order_id", payment.OrderID, "amount", payment.Amount, "total", order.Total)
+		return ErrOrderPaymentNotConfirmed
+	}
+	return nil
+}
+
+func validPaymentReference(reference string) bool {
+	return strings.TrimSpace(reference) != "" && len(reference) <= maxPaymentReference
+}

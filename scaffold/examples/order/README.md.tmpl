@@ -91,7 +91,7 @@ modified and check for conflicts without writing to the project.
 | `grpc` | gRPC on port 9000, contracts in `api/order/v1/` | MySQL |
 | `consumer` | Order outbox relay and Kafka order events | MySQL, Kafka and topics `order.events` and `order.events.dlq` |
 | `worker` | Temporal `OrderFulfillment` workflow and its activities | MySQL, Temporal |
-| `cronjob` | Expires stale `PENDING` orders once and exits | MySQL; schedule externally when needed |
+| `cronjob` | Starts the workflow of orders left `PENDING`, expires those that cannot move, and exits | MySQL, Temporal; schedule it, see [Recover from a Temporal outage](#recover-from-a-temporal-outage) |
 | `frontend` | React, Vue or vanilla TypeScript Order SPA at http://127.0.0.1:3000 | Order REST backend |
 
 ## OAuth2 for REST and gRPC
@@ -344,6 +344,47 @@ the YAML value. Restart REST to apply config changes.
 Every order state change writes an event to the `outbox` table in the same transaction, whichever components are installed. Only the consumer relays the events to Kafka and deletes the delivered rows, so run it wherever orders are placed: without it the table keeps growing and no order is fulfilled. The consumer also invokes the event handler. When Temporal is also configured, the handler starts the `OrderFulfillment` workflow for an `order.placed` event; the workflow ID is the order ID, so a redelivered event does not start a second workflow. Start Temporal locally with `temporal server start-dev` and run the worker mode to process workflows on the configured task queue. Restart processes after adding a component so that they load the new wiring and config.
 
 Set `KRATOS_KAFKA_BROKERS` and `KRATOS_TEMPORAL_HOST_PORT` when the services listen on different addresses. `KRATOS_ORDER_PAYMENT_TIMEOUT` (default `900s`) sets how long the workflow waits for payment before it cancels the order; a zero or negative value falls back to the default.
+
+### Recover from a Temporal outage
+
+The consumer retries a `PLACED` event for about 15 seconds. When Temporal is
+down for longer, the event goes to `order.events.dlq` and its order stays
+`PENDING`. The `cronjob` mode repairs this, so run it on a schedule wherever
+orders are placed; `deploy/kubernetes/cronjob.yaml` runs it every 10 minutes.
+Each run:
+
+- starts the workflow of every order that is `PENDING` for more than a minute.
+  The workflow ID is the order ID, so an order never gets two workflows;
+- cancels an order as `EXPIRED` when its workflow has already ended without
+  moving it and the order is older than `KRATOS_ORDER_PENDING_TTL` (`3600s`);
+- stops with an error, and expires nothing, while Temporal is unreachable.
+
+You do not have to replay the DLQ for these orders. Compose starts the job once;
+run it again with `docker compose run --rm cronjob`.
+
+### Confirm payments
+
+`PayOrder` takes a `payment_reference` and marks an order `PAID` only when the
+payment gateway says that it captured the exact total for that order. The
+project ships a sandbox instead of a real gateway:
+
+- With `KRATOS_PAYMENT_SANDBOX=true`, the reference
+  `sandbox:<order id>:<total>` counts as a captured payment. **Any caller can
+  write one, so never turn the sandbox on where orders are real.** Compose turns
+  it on for local use; for direct runs, set the variable for `rest` and `grpc`.
+- Without it, which is the default and the case in `deploy/kubernetes/`,
+  `PayOrder` answers 503 `ORDER_PAYMENT_UNAVAILABLE`.
+
+Before production, replace `NewPaymentGateway` in `internal/data/payment.go` with
+a client of your gateway. `FindPayment` must ask the gateway about the reference
+and must not trust what the reference says. A webhook handler of the gateway can
+call the same `OrderUsecase.Pay` after it verified the signature.
+
+The project does not refund money. When a payment was captured for an order that
+is already cancelled, `rest` or `grpc` logs `captured payment of a cancelled order
+needs a refund`; alert on that message and refund it at the gateway.
+
+### Connect to secured brokers and servers
 
 Production brokers and servers usually need encryption and a login. Set these
 variables; put passwords and keys in the secret store of your platform, never in

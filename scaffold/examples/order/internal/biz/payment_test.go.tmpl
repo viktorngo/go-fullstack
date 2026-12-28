@@ -1,0 +1,134 @@
+package biz
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// TestOrderPayNeedsAConfirmedPayment: only a captured payment of this order
+// and its exact total moves the order to PAID.
+func TestOrderPayNeedsAConfirmedPayment(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*Payment)
+		want error
+	}{
+		{"captured", func(*Payment) {}, nil},
+		{"not captured", func(p *Payment) { p.Captured = false }, ErrOrderPaymentNotConfirmed},
+		{"of another order", func(p *Payment) { p.OrderID = uuid.New() }, ErrOrderPaymentNotConfirmed},
+		{"too small", func(p *Payment) { p.Amount-- }, ErrOrderPaymentNotConfirmed},
+		{"too large", func(p *Payment) { p.Amount++ }, ErrOrderPaymentNotConfirmed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newMemStore()
+			uc, signaler := newOrderUsecase(store)
+			id := putPricedOrder(store, OrderStatusReserved)
+			reference := store.capture(id)
+			payment := store.payments[reference]
+			tc.edit(&payment)
+			store.payments[reference] = payment
+
+			_, err := uc.Pay(t.Context(), id, reference)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Pay = %v, want %v", err, tc.want)
+			}
+			paid := tc.want == nil
+			if (store.orders[id].Status == OrderStatusPaid) != paid || (len(store.events) == 1) != paid || (len(signaler.paid) == 1) != paid {
+				t.Fatalf("status %v, %d events, %d signals after Pay = %v", store.orders[id].Status, len(store.events), len(signaler.paid), err)
+			}
+		})
+	}
+}
+
+func TestOrderPayRejectsReferences(t *testing.T) {
+	store := newMemStore()
+	uc, _ := newOrderUsecase(store)
+	id := putPricedOrder(store, OrderStatusReserved)
+	for reference, want := range map[string]error{
+		"":                       ErrOrderInvalidArgument,
+		"  ":                     ErrOrderInvalidArgument,
+		strings.Repeat("r", 256): ErrOrderInvalidArgument,
+		strings.Repeat("r", 255): ErrOrderPaymentNotConfirmed,
+		"unknown":                ErrOrderPaymentNotConfirmed,
+	} {
+		if _, err := uc.Pay(t.Context(), id, reference); !errors.Is(err, want) {
+			t.Errorf("Pay(%.10q) = %v, want %v", reference, err, want)
+		}
+	}
+	if _, err := uc.Pay(t.Context(), uuid.New(), "unknown"); !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("Pay(unknown order) = %v, want ErrOrderNotFound", err)
+	}
+}
+
+// txGateway fails the test when it is asked inside a transaction.
+type txGateway struct {
+	*memStore
+	t     *testing.T
+	inTx  bool
+	calls int
+}
+
+func (g *txGateway) InTx(ctx context.Context, fn func(context.Context) error) error {
+	g.inTx = true
+	defer func() { g.inTx = false }()
+	return g.memStore.InTx(ctx, fn)
+}
+
+func (g *txGateway) FindPayment(ctx context.Context, reference string) (*Payment, error) {
+	if g.calls++; g.inTx {
+		g.t.Error("the gateway was asked inside a database transaction")
+	}
+	return g.memStore.FindPayment(ctx, reference)
+}
+
+// TestOrderPayAsksTheGatewayOnce: outside the transaction, and not again for
+// an order that is already PAID.
+func TestOrderPayAsksTheGatewayOnce(t *testing.T) {
+	store := newMemStore()
+	gateway := &txGateway{memStore: store, t: t}
+	uc := NewOrderUsecase(store, NewInventoryUsecase(store, store), gateway, store, &fakeSignaler{}, gateway, slog.New(slog.DiscardHandler))
+	id := putPricedOrder(store, OrderStatusReserved)
+	reference := store.capture(id)
+	for range 2 {
+		if order, err := uc.Pay(t.Context(), id, reference); err != nil || order.Status != OrderStatusPaid {
+			t.Fatalf("Pay = %+v, %v", order, err)
+		}
+	}
+	if gateway.calls != 1 {
+		t.Fatalf("gateway calls = %d, want 1", gateway.calls)
+	}
+}
+
+// TestOrderPayReportsMoneyOfACancelledOrder: the customer paid, but the order
+// was cancelled first, so somebody has to refund the payment.
+func TestOrderPayReportsMoneyOfACancelledOrder(t *testing.T) {
+	for status, refund := range map[OrderStatus]bool{OrderStatusCancelled: true, OrderStatusFulfilled: false} {
+		store := newMemStore()
+		var logs bytes.Buffer
+		uc := NewOrderUsecase(store, NewInventoryUsecase(store, store), store, store, &fakeSignaler{}, store, slog.New(slog.NewTextHandler(&logs, nil)))
+		id := putPricedOrder(store, status)
+		reference := store.capture(id)
+		if _, err := uc.Pay(t.Context(), id, reference); !errors.Is(err, ErrOrderInvalidTransition) {
+			t.Fatalf("Pay(%v) = %v, want ErrOrderInvalidTransition", status, err)
+		}
+		line := logs.String()
+		if got := strings.Contains(line, "level=ERROR") && strings.Contains(line, id.String()) && strings.Contains(line, reference); got != refund {
+			t.Fatalf("Pay(%v) logged %q, want a refund error: %t", status, line, refund)
+		}
+	}
+}
+
+func putPricedOrder(s *memStore, status OrderStatus) uuid.UUID {
+	id := s.putOrder(status, time.Now(), OrderLine{SKU: "shirt", Quantity: 2, UnitPrice: 150000})
+	order := s.orders[id]
+	order.Total = 300000
+	s.orders[id] = order
+	return id
+}

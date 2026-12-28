@@ -22,4 +22,9 @@ enum ErrorReason {
   // A stock adjustment would make on_hand negative or below the reserved
   // quantity, or the unit_price negative, or its sku is not a valid one.
   INVENTORY_INVALID_ADJUSTMENT = 6;
+  // The payment gateway has no captured payment with that reference for this
+  // order and its total.
+  ORDER_PAYMENT_NOT_CONFIRMED = 7;
+  // No payment gateway is configured, or it cannot be reached.
+  ORDER_PAYMENT_UNAVAILABLE = 8;
 }

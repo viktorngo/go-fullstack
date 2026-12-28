@@ -53,11 +53,11 @@ func NewOrderWorkflowStarter(c *conf.Data, tc client.Client) biz.OrderWorkflowSt
 // StartOrderFulfillment starts the fulfillment workflow of the order with
 // the order id as workflow id and the arguments (order id, payment timeout).
 // A re-delivered event finds the running or finished workflow of that id
-// instead of starting a second one.
+// instead of starting a second one; a finished one is reported as not running.
 //
 // Each call gives up after orderStartTimeout, so an unreachable Temporal
 // fails fast and the consumer retries.
-func (s *orderWorkflowStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error {
+func (s *orderWorkflowStarter) StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, orderStartTimeout)
 	defer cancel()
 	_, err := s.client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
@@ -68,9 +68,9 @@ func (s *orderWorkflowStarter) StartOrderFulfillment(ctx context.Context, orderI
 	}, biz.OrderFulfillmentWorkflowName, orderID.String(), s.paymentTimeout)
 	var started *serviceerror.WorkflowExecutionAlreadyStarted
 	if errors.As(err, &started) {
-		return nil
+		return false, nil
 	}
-	return err
+	return err == nil, err
 }
 
 type orderWorkflowSignaler struct {

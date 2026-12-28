@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { cancelOrder, getOrder, payOrder, type Order } from '../api/orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  keepWatching, orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, sandboxReference, shortId, watchOrder,
 } from '../lib/order-view.js';
 
 export function OrderPage({ id }: { id: string }) {
@@ -65,7 +65,7 @@ export function OrderPage({ id }: { id: string }) {
             <tfoot><tr><th scope="row" colSpan={3}>Total</th><td className="num">{formatMoney(order.total)}</td></tr></tfoot>
           </table>
           <div className="actions">
-            <button type="button" disabled={busy || !canPay(order.status)} onClick={() => void act(payOrder)}>Pay</button>
+            <button type="button" disabled={busy || !canPay(order.status)} onClick={() => void act((id) => payOrder(id, sandboxReference(order)))}>Pay</button>
             <button type="button" className="secondary" disabled={busy || !canCancel(order.status)} onClick={() => void act(cancelOrder)}>Cancel order</button>
           </div>
         </>

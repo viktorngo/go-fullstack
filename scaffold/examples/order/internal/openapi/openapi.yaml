@@ -270,10 +270,15 @@ paths:
                 - OrderService
             description: |-
                 PayOrder confirms the payment of an order in ORDER_STATUS_RESERVED and
-                 moves it to ORDER_STATUS_PAID. It simulates a payment confirmation; there
-                 is no payment gateway.
+                 moves it to ORDER_STATUS_PAID. The server looks payment_reference up at the
+                 payment gateway: the payment must be captured, for this order and for its
+                 exact total. Paying a paid order again returns it unchanged.
                  Returns NOT_FOUND if the order does not exist or belongs to another
-                 customer, or FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) otherwise.
+                 customer, INVALID_ARGUMENT if payment_reference is empty or too long,
+                 FAILED_PRECONDITION (ORDER_PAYMENT_NOT_CONFIRMED) if the gateway does not
+                 confirm the payment, FAILED_PRECONDITION (ORDER_INVALID_TRANSITION) if the
+                 order's status does not allow it, or UNAVAILABLE
+                 (ORDER_PAYMENT_UNAVAILABLE) if no gateway can be asked.
             operationId: OrderService_PayOrder
             parameters:
                 - name: id
@@ -487,11 +492,17 @@ components:
         order.v1.PayOrderRequest:
             required:
                 - id
+                - paymentReference
             type: object
             properties:
                 id:
                     type: string
                     description: Unique identifier of the order to pay.
+                paymentReference:
+                    type: string
+                    description: |-
+                        Reference the payment gateway gave the customer's payment, at most 255
+                         bytes.
             description: PayOrderRequest is the input for OrderService.PayOrder.
 tags:
     - name: InventoryService

@@ -35,7 +35,13 @@ func Build(confServer *conf.Server, confData *conf.Data, logger *slog.Logger, ap
 	inventoryUsecase := biz.NewInventoryUsecase(inventoryRepo, transaction)
 	orderEventPublisher := data.NewOrderEventPublisher()
 	orderWorkflowSignaler := data.NewOrderWorkflowSignaler(client)
-	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, logger)
+	paymentGateway, err := data.NewPaymentGateway(confData, logger)
+	if err != nil {
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	orderUsecase := biz.NewOrderUsecase(orderRepo, inventoryUsecase, transaction, orderEventPublisher, orderWorkflowSignaler, paymentGateway, logger)
 	orderActivities := service.NewOrderActivities(orderUsecase, inventoryUsecase)
 	temporalServer := server.NewTemporalServer(confServer, client, orderActivities)
 	app := newWorkerApp(confServer, logger, appFactory, dataData, temporalServer)

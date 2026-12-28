@@ -60,7 +60,7 @@ func TestCreateOrderPropagatesTraceToOutbox(t *testing.T) {
 	if _, err := stock.Adjust(t.Context(), &biz.InventoryItem{SKU: "SHIRT", OnHand: 1, UnitPrice: 150000}); err != nil {
 		t.Fatal(err)
 	}
-	orders := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), nil, slog.New(slog.DiscardHandler))
+	orders := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), nil, nil, slog.New(slog.DiscardHandler))
 	c := &conf.Server{Grpc: &conf.Server_GRPC{Addr: "127.0.0.1:0"}}
 	srv := server.NewGRPCServer(c, service.NewOrderService(orders, c), service.NewInventoryService(stock), nil)
 	endpoint, err := srv.Endpoint()

@@ -1,6 +1,13 @@
 server:
   cronjob:
-    # A PENDING order older than this never had a fulfillment workflow (its
-    # PLACED event was lost); the cronjob mode cancels it as EXPIRED. Run the
+    # Each run starts the fulfillment workflow of every order that is PENDING
+    # for more than a minute, for example because Temporal was down when its
+    # PLACED event arrived. An order older than this value whose workflow has
+    # already ended never moves again: the run cancels it as EXPIRED. Run the
     # mode on a schedule, e.g. every 10 minutes from a Kubernetes CronJob.
     order_pending_ttl: ${ORDER_PENDING_TTL:3600s}
+data:
+  temporal:
+    # The job starts workflows on this task queue; it must match the worker's
+    # server.temporal.task_queue. order.yaml holds the address.
+    task_queue: ${TEMPORAL_TASK_QUEUE:orders}

@@ -228,13 +228,14 @@ func TestHTTPOrderOwnership(t *testing.T) {
 	aliceOrder, bobOrder := s.place(t, alice), s.place(t, bob)
 
 	// Another customer's order is not found, exactly like a missing id.
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/orders/" + aliceOrder},
-		{http.MethodPost, "/v1/orders/" + aliceOrder + "/cancel"},
-		{http.MethodPost, "/v1/orders/" + aliceOrder + "/pay"},
-		{http.MethodGet, "/v1/orders/" + uuid.NewString()},
+	pay := `{"paymentReference":"` + sandboxReference(aliceOrder) + `"}`
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodGet, "/v1/orders/" + aliceOrder, ""},
+		{http.MethodPost, "/v1/orders/" + aliceOrder + "/cancel", "{}"},
+		{http.MethodPost, "/v1/orders/" + aliceOrder + "/pay", pay},
+		{http.MethodGet, "/v1/orders/" + uuid.NewString(), ""},
 	} {
-		if code, reason := s.call(t, tc.method, tc.path, bob, "{}", nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
+		if code, reason := s.call(t, tc.method, tc.path, bob, tc.body, nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
 			t.Errorf("bob %s %s = %d %s, want 404 ORDER_NOT_FOUND", tc.method, tc.path, code, reason)
 		}
 	}
@@ -245,7 +246,7 @@ func TestHTTPOrderOwnership(t *testing.T) {
 	if code, reason := s.call(t, http.MethodGet, "/v1/orders/"+aliceOrder, admin, "", &order); code != http.StatusOK || order.CustomerID != "alice" {
 		t.Fatalf("admin get = %d %s %+v", code, reason, order)
 	}
-	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", admin, "{}", nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", admin, pay, nil); code != http.StatusNotFound || reason != "ORDER_NOT_FOUND" {
 		t.Fatalf("admin pay = %d %s, want 404 ORDER_NOT_FOUND", code, reason)
 	}
 	if got := s.listIDs(t, bob); !slices.Equal(got, []string{bobOrder}) {
@@ -259,7 +260,7 @@ func TestHTTPOrderOwnership(t *testing.T) {
 	}
 
 	var paid struct{ Status string }
-	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", alice, "{}", &paid); code != http.StatusOK || paid.Status != orderv1.OrderStatus_ORDER_STATUS_PAID.String() {
+	if code, reason := s.call(t, http.MethodPost, "/v1/orders/"+aliceOrder+"/pay", alice, pay, &paid); code != http.StatusOK || paid.Status != orderv1.OrderStatus_ORDER_STATUS_PAID.String() {
 		t.Fatalf("alice pay = %d %s %+v", code, reason, paid)
 	}
 	var cancelled struct {
@@ -379,13 +380,13 @@ func TestHTTPOrderSignalFailure(t *testing.T) {
 	s.signals.err = errors.New("dial tcp 10.0.0.7:7233: connection refused")
 	paid, cancelled := s.place(t, ""), s.place(t, "")
 	for _, tc := range []struct {
-		path string
-		want orderv1.OrderStatus
+		path, body string
+		want       orderv1.OrderStatus
 	}{
-		{"/v1/orders/" + paid + "/pay", orderv1.OrderStatus_ORDER_STATUS_PAID},
-		{"/v1/orders/" + cancelled + "/cancel", orderv1.OrderStatus_ORDER_STATUS_CANCELLED},
+		{"/v1/orders/" + paid + "/pay", `{"paymentReference":"` + sandboxReference(paid) + `"}`, orderv1.OrderStatus_ORDER_STATUS_PAID},
+		{"/v1/orders/" + cancelled + "/cancel", "{}", orderv1.OrderStatus_ORDER_STATUS_CANCELLED},
 	} {
-		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader("{}"))
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		s.srv.ServeHTTP(rec, req)

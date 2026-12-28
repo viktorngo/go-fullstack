@@ -57,7 +57,11 @@ func newOrderAPI(t *testing.T) *orderAPI {
 	tx := data.NewTransaction(d)
 	stock := biz.NewInventoryUsecase(data.NewInventoryRepo(d), tx)
 	signals := &recordingSignaler{}
-	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals, slog.New(slog.DiscardHandler))
+	payments, err := data.NewPaymentGateway(&conf.Data{Payment: &conf.Data_Payment{Sandbox: "true"}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	usecase := biz.NewOrderUsecase(data.NewOrderRepo(d), stock, tx, data.NewOrderEventPublisher(), signals, payments, slog.New(slog.DiscardHandler))
 	if _, err := stock.Adjust(t.Context(), &biz.InventoryItem{SKU: "SHIRT", OnHand: 10, UnitPrice: 150000}); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +84,12 @@ func (a *orderAPI) reserve(t *testing.T, id string) {
 	if _, err := a.usecase.Reserve(t.Context(), uuid.MustParse(id)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// sandboxReference is the reference of a captured payment of an order that
+// place created: one SHIRT at the price newOrderAPI sets.
+func sandboxReference(id string) string {
+	return "sandbox:" + id + ":150000"
 }
 
 func withSubject(subject string) func(*jwt.Token, *accessTokenClaims) {

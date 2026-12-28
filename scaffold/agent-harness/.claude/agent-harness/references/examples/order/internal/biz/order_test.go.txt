@@ -2,6 +2,7 @@ package biz
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ type memStore struct {
 	items        map[string]InventoryItem
 	reservations []StockReservation
 	events       []OrderEvent
+	payments     map[string]Payment
 }
 
 func newMemStore(items ...InventoryItem) *memStore {
@@ -51,6 +53,26 @@ func (s *memStore) InTx(ctx context.Context, fn func(context.Context) error) err
 func (s *memStore) PublishOrderEvent(_ context.Context, event *OrderEvent) error {
 	s.events = append(s.events, *event)
 	return nil
+}
+
+// FindPayment makes memStore the payment gateway too.
+func (s *memStore) FindPayment(_ context.Context, reference string) (*Payment, error) {
+	payment, ok := s.payments[reference]
+	if !ok {
+		return nil, ErrOrderPaymentNotConfirmed
+	}
+	return &payment, nil
+}
+
+// capture records a captured payment of the order's total and returns its
+// reference.
+func (s *memStore) capture(id uuid.UUID) string {
+	if s.payments == nil {
+		s.payments = map[string]Payment{}
+	}
+	reference := "pay-" + id.String()
+	s.payments[reference] = Payment{Reference: reference, OrderID: id, Amount: s.orders[id].Total, Captured: true}
+	return reference
 }
 
 func copyOrder(o Order) *Order {
@@ -87,14 +109,18 @@ func (s *memStore) listOrders(customerID string, _ ...ListOption) ([]*Order, err
 	return out, nil
 }
 
-func (s *memStore) ListPendingOrdersBefore(_ context.Context, before time.Time, limit int) ([]*Order, error) {
+func (s *memStore) ListPendingOrdersBefore(_ context.Context, before time.Time, after *Order, limit int) ([]*Order, error) {
+	oldestFirst := func(a, b *Order) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), bytes.Compare(a.ID[:], b.ID[:]))
+	}
 	var out []*Order
 	for _, o := range s.orders {
-		if o.Status == OrderStatusPending && o.CreatedAt.Before(before) && len(out) < limit {
+		if o.Status == OrderStatusPending && o.CreatedAt.Before(before) && (after == nil || oldestFirst(copyOrder(o), after) > 0) {
 			out = append(out, copyOrder(o))
 		}
 	}
-	return out, nil
+	slices.SortFunc(out, oldestFirst)
+	return out[:min(limit, len(out))], nil
 }
 
 func (s *memStore) FindByRequestID(_ context.Context, customerID string, requestID uuid.UUID) (*Order, error) {
@@ -230,16 +256,23 @@ func (f *fakeSignaler) SignalOrderCancelled(_ context.Context, id uuid.UUID) err
 	return f.err
 }
 
-type fakeStarter struct{ started []uuid.UUID }
+type fakeStarter struct {
+	started  []uuid.UUID
+	finished map[uuid.UUID]bool // orders whose workflow has already ended
+	err      error
+}
 
-func (f *fakeStarter) StartOrderFulfillment(_ context.Context, id uuid.UUID) error {
+func (f *fakeStarter) StartOrderFulfillment(_ context.Context, id uuid.UUID) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
 	f.started = append(f.started, id)
-	return nil
+	return !f.finished[id], nil
 }
 
 func newOrderUsecase(s *memStore) (*OrderUsecase, *fakeSignaler) {
 	signaler := &fakeSignaler{}
-	return NewOrderUsecase(s, NewInventoryUsecase(s, s), s, s, signaler, slog.New(slog.DiscardHandler)), signaler
+	return NewOrderUsecase(s, NewInventoryUsecase(s, s), s, s, signaler, s, slog.New(slog.DiscardHandler)), signaler
 }
 
 func eventTypes(s *memStore) []OrderEventType {
@@ -491,7 +524,7 @@ func TestOrderCreateConcurrentRequestID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uc := NewOrderUsecase(racingRepo{memStore: store, lookups: new(int)}, NewInventoryUsecase(store, store), store, store, &fakeSignaler{}, slog.New(slog.DiscardHandler))
+	uc := NewOrderUsecase(racingRepo{memStore: store, lookups: new(int)}, NewInventoryUsecase(store, store), store, store, &fakeSignaler{}, store, slog.New(slog.DiscardHandler))
 	got, err := uc.Create(t.Context(), order)
 	if err != nil || got.ID != winner.ID || len(store.orders) != 1 || len(store.events) != 0 {
 		t.Fatalf("Create = %+v, %v with %d orders, %d events; want order %s", got, err, len(store.orders), len(store.events), winner.ID)
@@ -555,7 +588,7 @@ func TestOrderPay(t *testing.T) {
 	uc, signaler := newOrderUsecase(store)
 	id := store.putOrder(OrderStatusReserved, time.Now())
 
-	paid, err := uc.Pay(t.Context(), id)
+	paid, err := uc.Pay(t.Context(), id, store.capture(id))
 	if err != nil || paid.Status != OrderStatusPaid {
 		t.Fatalf("Pay = %+v, %v", paid, err)
 	}
@@ -563,12 +596,12 @@ func TestOrderPay(t *testing.T) {
 		t.Fatalf("events = %v, signals = %v", eventTypes(store), signaler.paid)
 	}
 	// Paying again re-sends the signal without a second event.
-	if _, err := uc.Pay(t.Context(), id); err != nil || len(store.events) != 1 || len(signaler.paid) != 2 {
+	if _, err := uc.Pay(t.Context(), id, store.capture(id)); err != nil || len(store.events) != 1 || len(signaler.paid) != 2 {
 		t.Fatalf("second Pay = %v, events %d, signals %d", err, len(store.events), len(signaler.paid))
 	}
 
 	pending := store.putOrder(OrderStatusPending, time.Now())
-	if _, err := uc.Pay(t.Context(), pending); !errors.Is(err, ErrOrderInvalidTransition) || len(signaler.paid) != 2 {
+	if _, err := uc.Pay(t.Context(), pending, store.capture(pending)); !errors.Is(err, ErrOrderInvalidTransition) || len(signaler.paid) != 2 {
 		t.Fatalf("Pay(PENDING) = %v, signals %d", err, len(signaler.paid))
 	}
 }
@@ -689,7 +722,7 @@ func TestOrderInventoryVersionConflictRollsBack(t *testing.T) {
 	if err := NewInventoryUsecase(store, store).Reserve(t.Context(), paid, []OrderLine{line}); err != nil {
 		t.Fatal(err)
 	}
-	uc := NewOrderUsecase(store, NewInventoryUsecase(conflictingItems{store}, store), store, store, &fakeSignaler{}, slog.New(slog.DiscardHandler))
+	uc := NewOrderUsecase(store, NewInventoryUsecase(conflictingItems{store}, store), store, store, &fakeSignaler{}, store, slog.New(slog.DiscardHandler))
 
 	if _, err := uc.Reserve(t.Context(), pending); !errors.Is(err, ErrOrderVersionConflict) {
 		t.Fatalf("Reserve = %v, want ErrOrderVersionConflict", err)
@@ -749,10 +782,12 @@ func TestOrderSignalFailureKeepsCommittedChange(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status OrderStatus
-		call   func(*OrderUsecase, uuid.UUID) (*Order, error)
+		call   func(*OrderUsecase, uuid.UUID, string) (*Order, error)
 	}{
-		{"pay", OrderStatusPaid, func(uc *OrderUsecase, id uuid.UUID) (*Order, error) { return uc.Pay(context.Background(), id) }},
-		{"cancel", OrderStatusCancelled, func(uc *OrderUsecase, id uuid.UUID) (*Order, error) {
+		{"pay", OrderStatusPaid, func(uc *OrderUsecase, id uuid.UUID, reference string) (*Order, error) {
+			return uc.Pay(context.Background(), id, reference)
+		}},
+		{"cancel", OrderStatusCancelled, func(uc *OrderUsecase, id uuid.UUID, _ string) (*Order, error) {
 			return uc.Cancel(context.Background(), id, CancelReasonCustomer)
 		}},
 	} {
@@ -760,9 +795,9 @@ func TestOrderSignalFailureKeepsCommittedChange(t *testing.T) {
 			store := newMemStore()
 			signaler := &fakeSignaler{err: signalErr}
 			var logs bytes.Buffer
-			uc := NewOrderUsecase(store, NewInventoryUsecase(store, store), store, store, signaler, slog.New(slog.NewTextHandler(&logs, nil)))
+			uc := NewOrderUsecase(store, NewInventoryUsecase(store, store), store, store, signaler, store, slog.New(slog.NewTextHandler(&logs, nil)))
 			id := store.putOrder(OrderStatusReserved, time.Now())
-			got, err := tc.call(uc, id)
+			got, err := tc.call(uc, id, store.capture(id))
 			if err != nil || got == nil || got.Status != tc.status || store.orders[id].Status != tc.status {
 				t.Fatalf("%s = %+v, %v; want the %v order and no error", tc.name, got, err, tc.status)
 			}
@@ -794,7 +829,7 @@ func TestOrderUpdateVersionConflictRollsBack(t *testing.T) {
 	id := store.putOrder(OrderStatusReserved, time.Now())
 	// Another writer bumps the version between the read and the update.
 	uc.repo = conflictingRepo{store}
-	if _, err := uc.Pay(t.Context(), id); !errors.Is(err, ErrOrderVersionConflict) {
+	if _, err := uc.Pay(t.Context(), id, store.capture(id)); !errors.Is(err, ErrOrderVersionConflict) {
 		t.Fatalf("err = %v, want ErrOrderVersionConflict", err)
 	}
 	if store.orders[id].Status != OrderStatusReserved || len(store.events) != 0 {
@@ -811,87 +846,6 @@ func (r conflictingRepo) FindByID(ctx context.Context, id uuid.UUID) (*Order, er
 		o.Version--
 	}
 	return o, err
-}
-
-func TestOrderExpireStale(t *testing.T) {
-	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	store := newMemStore()
-	uc, signaler := newOrderUsecase(store)
-	uc.now = func() time.Time { return now }
-	stale := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
-	fresh := store.putOrder(OrderStatusPending, now.Add(-time.Minute))
-	reserved := store.putOrder(OrderStatusReserved, now.Add(-3*time.Hour))
-
-	expired, err := uc.ExpireStale(t.Context(), time.Hour)
-	if err != nil || expired != 1 {
-		t.Fatalf("ExpireStale = %d, %v", expired, err)
-	}
-	if o := store.orders[stale]; o.Status != OrderStatusCancelled || o.CancelReason != CancelReasonExpired {
-		t.Fatalf("stale order = %+v", o)
-	}
-	if store.orders[fresh].Status != OrderStatusPending || store.orders[reserved].Status != OrderStatusReserved {
-		t.Fatal("ExpireStale touched an order it must skip")
-	}
-	if len(signaler.cancelled) != 0 {
-		t.Fatalf("ExpireStale signalled %v", signaler.cancelled)
-	}
-	// A second run finds nothing to do.
-	if expired, err := uc.ExpireStale(t.Context(), time.Hour); err != nil || expired != 0 || len(store.events) != 1 {
-		t.Fatalf("second ExpireStale = %d, %v, events %d", expired, err, len(store.events))
-	}
-	if _, err := uc.ExpireStale(t.Context(), 0); !errors.Is(err, ErrOrderInvalidArgument) {
-		t.Fatalf("ExpireStale(0) = %v", err)
-	}
-}
-
-// TestOrderExpireStaleSkipsOrdersThatMovedOn covers the race between the
-// query and the cancel: a workflow reserves one listed order and its
-// customer cancels another before ExpireStale reaches them. Neither is
-// cancelled by the cron nor counted, and a rerun stays a no-op.
-func TestOrderExpireStaleSkipsOrdersThatMovedOn(t *testing.T) {
-	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	store := newMemStore()
-	uc, _ := newOrderUsecase(store)
-	uc.now = func() time.Time { return now }
-	reserved := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
-	cancelled := store.putOrder(OrderStatusPending, now.Add(-2*time.Hour))
-	uc.repo = movingRepo{store, func() {
-		o := store.orders[reserved]
-		o.Status, o.Version = OrderStatusReserved, o.Version+1
-		store.orders[reserved] = o
-		o = store.orders[cancelled]
-		o.Status, o.CancelReason, o.Version = OrderStatusCancelled, CancelReasonCustomer, o.Version+1
-		store.orders[cancelled] = o
-	}}
-
-	for run := range 2 {
-		expired, err := uc.ExpireStale(t.Context(), time.Hour)
-		if err != nil || expired != 0 {
-			t.Fatalf("run %d: ExpireStale = %d, %v; want 0, nil", run, expired, err)
-		}
-		if o := store.orders[reserved]; o.Status != OrderStatusReserved {
-			t.Fatalf("run %d: reserved order = %v, want RESERVED", run, o.Status)
-		}
-		if o := store.orders[cancelled]; o.Status != OrderStatusCancelled || o.CancelReason != CancelReasonCustomer {
-			t.Fatalf("run %d: cancelled order = %v (%v), want CANCELLED by the customer", run, o.Status, o.CancelReason)
-		}
-		if len(store.events) != 0 {
-			t.Fatalf("run %d: events %v", run, eventTypes(store))
-		}
-	}
-}
-
-// movingRepo runs move right after listing the pending orders, as if other
-// writers changed them before the cron cancels.
-type movingRepo struct {
-	*memStore
-	move func()
-}
-
-func (r movingRepo) ListPendingOrdersBefore(ctx context.Context, before time.Time, limit int) ([]*Order, error) {
-	orders, err := r.memStore.ListPendingOrdersBefore(ctx, before, limit)
-	r.move()
-	return orders, err
 }
 
 func TestOrderGetAndList(t *testing.T) {

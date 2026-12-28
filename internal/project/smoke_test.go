@@ -134,6 +134,7 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 		"KRATOS_DATABASE_SOURCE=" + dsn, "KRATOS_HTTP_ADDR=" + apiAddr,
 		"KRATOS_KAFKA_BROKERS=" + kafkaAddr, "KRATOS_KAFKA_GROUP=" + smokeGroup,
 		"KRATOS_TEMPORAL_HOST_PORT=" + temporalAddr, "KRATOS_TEMPORAL_TASK_QUEUE=" + smokeGroup,
+		"KRATOS_PAYMENT_SANDBOX=true",
 	}
 	stopREST := startSmokeServer(t, ctx, project, server, "rest", apiHealth, filepath.Join(temp, "rest-before.log"), config)
 	var item struct {
@@ -178,7 +179,7 @@ func testSmokeDelivery(t *testing.T, ctx context.Context, cli string) {
 	defer finishVerify()
 	waitSmokeOrderStatus(t, verifyCtx, apiAddr, order.ID, "ORDER_STATUS_RESERVED")
 	var paid smokeOrder
-	postSmokeFrontend(t, verifyCtx, apiAddr, "/v1/orders/"+order.ID+"/pay", `{}`, &paid)
+	postSmokeFrontend(t, verifyCtx, apiAddr, "/v1/orders/"+order.ID+"/pay", `{"paymentReference":"sandbox:`+order.ID+`:`+order.Total+`"}`, &paid)
 	if paid.Status != "ORDER_STATUS_PAID" {
 		t.Fatalf("PayOrder returned %+v, want ORDER_STATUS_PAID", paid)
 	}

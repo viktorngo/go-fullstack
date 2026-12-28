@@ -218,12 +218,12 @@ func TestGRPCOrderOwnership(t *testing.T) {
 	notFound("bob GetOrder", err)
 	_, err = s.orders.CancelOrder(bob, &orderv1.CancelOrderRequest{Id: id})
 	notFound("bob CancelOrder", err)
-	_, err = s.orders.PayOrder(bob, &orderv1.PayOrderRequest{Id: id})
+	_, err = s.orders.PayOrder(bob, &orderv1.PayOrderRequest{Id: id, PaymentReference: sandboxReference(id)})
 	notFound("bob PayOrder", err)
 	_, err = s.watchFirst(bob, id)
 	notFound("bob WatchOrder", err)
 	// orders.admin reads every order but pays for no customer.
-	_, err = s.orders.PayOrder(admin, &orderv1.PayOrderRequest{Id: id})
+	_, err = s.orders.PayOrder(admin, &orderv1.PayOrderRequest{Id: id, PaymentReference: sandboxReference(id)})
 	notFound("admin PayOrder", err)
 	if set, err := s.orders.ListOrders(bob, &orderv1.ListOrdersRequest{}); err != nil || len(set.GetOrders()) != 0 {
 		t.Fatalf("bob ListOrders = %v, %v; want no order", set, err)
@@ -288,7 +288,7 @@ func TestGRPCOrderScopes(t *testing.T) {
 			return err
 		}},
 		{"PayOrder", "orders.write", func(ctx context.Context) error {
-			_, err := s.orders.PayOrder(ctx, &orderv1.PayOrderRequest{Id: id})
+			_, err := s.orders.PayOrder(ctx, &orderv1.PayOrderRequest{Id: id, PaymentReference: sandboxReference(id)})
 			return err
 		}},
 		{"CancelOrder", "orders.write", func(ctx context.Context) error {

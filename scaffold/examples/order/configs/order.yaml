@@ -22,3 +22,10 @@ data:
       key_file: ${TEMPORAL_TLS_KEY_FILE:}
     api_key: ${TEMPORAL_API_KEY:}
     payment_timeout: ${ORDER_PAYMENT_TIMEOUT:900s}
+  payment:
+    # PayOrder marks an order PAID only when the payment gateway confirms it.
+    # The project ships no real gateway: implement biz.PaymentGateway in
+    # internal/data/payment.go. Until then PayOrder answers 503, unless this
+    # sandbox is on, which accepts any payment without money. Never turn it on
+    # where orders are real.
+    sandbox: ${PAYMENT_SANDBOX:false}

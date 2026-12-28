@@ -50,8 +50,8 @@ func TestOrderWorkflowStarter(t *testing.T) {
 		TaskQueue: "orders", PaymentTimeout: durationpb.New(time.Minute),
 	}}, fake)
 	before := time.Now()
-	if err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil {
-		t.Fatal(err)
+	if running, err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil || !running {
+		t.Fatalf("StartOrderFulfillment = %t, %v, want a running workflow", running, err)
 	}
 	// One start call may not outlast orderStartTimeout, nor may the
 	// timeout grow: the consumer's retry budget counts on it.
@@ -69,11 +69,11 @@ func TestOrderWorkflowStarter(t *testing.T) {
 	}
 
 	fake.startErr = serviceerror.NewWorkflowExecutionAlreadyStarted("started", "", "")
-	if err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil {
-		t.Fatalf("StartOrderFulfillment(already started) = %v, want nil", err)
+	if running, err := starter.StartOrderFulfillment(t.Context(), orderID); err != nil || running {
+		t.Fatalf("StartOrderFulfillment(already ended) = %t, %v, want false, nil", running, err)
 	}
 	fake.startErr = errors.New("unavailable")
-	if err := starter.StartOrderFulfillment(t.Context(), orderID); !errors.Is(err, fake.startErr) {
+	if _, err := starter.StartOrderFulfillment(t.Context(), orderID); !errors.Is(err, fake.startErr) {
 		t.Fatalf("StartOrderFulfillment(unavailable) = %v", err)
 	}
 

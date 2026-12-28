@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref } from 'vue';
 import { cancelOrder, getOrder, payOrder, type Order } from '../api/orders.js';
 import {
   canCancel, canPay, errorMessage, formatMoney, isTerminal, latestOrder, lifecycle, lineAmount,
-  keepWatching, orderSummary, shortId, watchOrder,
+  keepWatching, orderSummary, sandboxReference, shortId, watchOrder,
 } from '../lib/order-view.js';
 
 const props = defineProps<{ id: string }>();
@@ -63,7 +63,7 @@ async function act(action: (id: string) => Promise<Order>) {
         <tfoot><tr><th scope="row" colspan="3">Total</th><td class="num">{{ formatMoney(order.total) }}</td></tr></tfoot>
       </table>
       <div class="actions">
-        <button type="button" :disabled="busy || !canPay(order.status)" @click="act(payOrder)">Pay</button>
+        <button type="button" :disabled="busy || !canPay(order.status)" @click="act((id) => payOrder(id, sandboxReference(order!)))">Pay</button>
         <button type="button" class="secondary" :disabled="busy || !canCancel(order.status)" @click="act(cancelOrder)">Cancel order</button>
       </div>
     </template>

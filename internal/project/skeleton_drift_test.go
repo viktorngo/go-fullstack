@@ -59,12 +59,12 @@ var skeletonDrift = map[string]driftRule{
 		skeletonOnly: []hunk{{first: "// Each layer exports a ProviderSet; register new constructors there.", last: "wire.NewSet(data.ProviderSet, biz.ProviderSet, service.ProviderSet),"}},
 	},
 	"cmd/server/components/cronjob/app.go": {
-		// The example's job expires stale orders; the skeleton's is a placeholder.
+		// The example's job recovers stale orders; the skeleton's is a placeholder.
 		replace: [][2]string{
 			{"\t\"github.com/viktorngo/go-fullstack/internal/biz\"\n\t\"github.com/viktorngo/go-fullstack/internal/observability\"\n",
 				"\t\"github.com/viktorngo/go-fullstack/internal/observability\"\n\t\"github.com/viktorngo/go-fullstack/internal/service\"\n"},
-			{"job *biz.MaintenanceUsecase)", "job *service.OrderExpiryJob)"},
-			{`"maintenance", job.Run)`, `"expire_stale_orders", job.ExpireStaleOrders)`},
+			{"job *biz.MaintenanceUsecase)", "job *service.OrderRecoveryJob)"},
+			{`"maintenance", job.Run)`, `"recover_stale_orders", job.RecoverStaleOrders)`},
 		},
 	},
 	"cmd/server/components/cronjob/wire.go": {
@@ -97,6 +97,8 @@ var skeletonDrift = map[string]driftRule{
 			{first: "reserved 4;"},
 			{first: `reserved "reminder_delay";`},
 			{first: "// How long the fulfillment workflow of a reserved order waits for", last: "google.protobuf.Duration payment_timeout = 5;"},
+			{first: "// Payment configures the gateway PayOrder confirms payments with.", last: "}"},
+			{first: "Payment payment = 5;"},
 			{first: "// How often WatchOrder reads a watched order. Defaults to 2 seconds.", last: "google.protobuf.Duration order_watch_interval = 4;"},
 		},
 	},
@@ -108,7 +110,7 @@ var skeletonDrift = map[string]driftRule{
 		replace: [][2]string{{"wire.NewSet()", "wire.NewSet(NewOrderService, NewInventoryService)"}},
 	},
 	"internal/data/providers.go": {
-		realOnly: []hunk{{first: "NewOrderRepo,", last: "NewInventoryRepo,"}, {first: "NewOrderEventPublisher,", last: "NewOrderWorkflowSignaler,"}},
+		realOnly: []hunk{{first: "NewOrderRepo,", last: "NewInventoryRepo,"}, {first: "NewOrderEventPublisher,", last: "NewPaymentGateway,"}},
 	},
 	"internal/observability/operation.go": {
 		replace: [][2]string{

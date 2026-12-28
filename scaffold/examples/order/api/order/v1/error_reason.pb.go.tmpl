@@ -40,6 +40,11 @@ const (
 	// A stock adjustment would make on_hand negative or below the reserved
 	// quantity, or the unit_price negative, or its sku is not a valid one.
 	ErrorReason_INVENTORY_INVALID_ADJUSTMENT ErrorReason = 6
+	// The payment gateway has no captured payment with that reference for this
+	// order and its total.
+	ErrorReason_ORDER_PAYMENT_NOT_CONFIRMED ErrorReason = 7
+	// No payment gateway is configured, or it cannot be reached.
+	ErrorReason_ORDER_PAYMENT_UNAVAILABLE ErrorReason = 8
 )
 
 // Enum value maps for ErrorReason.
@@ -52,6 +57,8 @@ var (
 		4: "ORDER_VERSION_CONFLICT",
 		5: "INVENTORY_NOT_FOUND",
 		6: "INVENTORY_INVALID_ADJUSTMENT",
+		7: "ORDER_PAYMENT_NOT_CONFIRMED",
+		8: "ORDER_PAYMENT_UNAVAILABLE",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":     0,
@@ -61,6 +68,8 @@ var (
 		"ORDER_VERSION_CONFLICT":       4,
 		"INVENTORY_NOT_FOUND":          5,
 		"INVENTORY_INVALID_ADJUSTMENT": 6,
+		"ORDER_PAYMENT_NOT_CONFIRMED":  7,
+		"ORDER_PAYMENT_UNAVAILABLE":    8,
 	}
 )
 
@@ -95,7 +104,7 @@ var File_order_v1_error_reason_proto protoreflect.FileDescriptor
 
 const file_order_v1_error_reason_proto_rawDesc = "" +
 	"\n" +
-	"\x1border/v1/error_reason.proto\x12\border.v1*\xcd\x01\n" +
+	"\x1border/v1/error_reason.proto\x12\border.v1*\x8d\x02\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fORDER_NOT_FOUND\x10\x01\x12\x1c\n" +
@@ -103,7 +112,9 @@ const file_order_v1_error_reason_proto_rawDesc = "" +
 	"\x12ORDER_OUT_OF_STOCK\x10\x03\x12\x1a\n" +
 	"\x16ORDER_VERSION_CONFLICT\x10\x04\x12\x17\n" +
 	"\x13INVENTORY_NOT_FOUND\x10\x05\x12 \n" +
-	"\x1cINVENTORY_INVALID_ADJUSTMENT\x10\x06B@Z1github.com/viktorngo/go-fullstack/api/order/v1;v1\xa2\x02\n" +
+	"\x1cINVENTORY_INVALID_ADJUSTMENT\x10\x06\x12\x1f\n" +
+	"\x1bORDER_PAYMENT_NOT_CONFIRMED\x10\a\x12\x1d\n" +
+	"\x19ORDER_PAYMENT_UNAVAILABLE\x10\bB@Z1github.com/viktorngo/go-fullstack/api/order/v1;v1\xa2\x02\n" +
 	"APIOrderV1b\x06proto3"
 
 var (

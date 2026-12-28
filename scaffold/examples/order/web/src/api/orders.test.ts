@@ -31,14 +31,14 @@ test('the adapter sends order requests and throws the API error body', async () 
   });
   const create = await createOrder([{ sku: 'SHIRT', quantity: 0 }]).catch((error) => error);
   expect(errorMessage(create)).toBe(errorMessage({ reason: 'INVALID_ARGUMENT' }));
-  await expect(payOrder('o1')).rejects.toStrictEqual({ code: 412, reason: 'ORDER_INVALID_TRANSITION', message: 'order status does not allow this change' });
+  await expect(payOrder('o1', 'sandbox:o1:1234567')).rejects.toStrictEqual({ code: 412, reason: 'ORDER_INVALID_TRANSITION', message: 'order status does not allow this change' });
   const cancelled = await cancelOrder('o1');
   expect(formatMoney(cancelled.total)).toBe('1.234.567 VNĐ');
   await getOrder('o1');
   await listOrders();
   expect(seen).toStrictEqual([
     ['POST', '/v1/orders/create', { lines: [{ sku: 'SHIRT', quantity: 0 }] }],
-    ['POST', '/v1/orders/o1/pay', { id: 'o1' }],
+    ['POST', '/v1/orders/o1/pay', { id: 'o1', paymentReference: 'sandbox:o1:1234567' }],
     ['POST', '/v1/orders/o1/cancel', { id: 'o1' }],
     ['GET', '/v1/orders/o1', undefined],
     ['GET', '/v1/orders/list?orderBy=created_at+desc', undefined],

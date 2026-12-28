@@ -27,8 +27,9 @@ server:
     #              gives each Temporal call 3s)
     #   total    <= 30s, under 45s (TestOrderRetryBudgetFitsPoll checks it)
     # The trade-off: a Temporal outage longer than about 15s sends a PLACED
-    # event to order.events.dlq. Its order stays PENDING until the DLQ is
-    # replayed, or until the cronjob expires it after order_pending_ttl.
+    # event to order.events.dlq. Its order stays PENDING until the next run of
+    # the cronjob mode, which starts the workflow of such orders, so schedule
+    # that mode. Without it, replay the DLQ.
     #
     # Replaying order.events.dlq: produce each record back to order.events
     # with its key and value unchanged (its x-dlq-topic, x-dlq-partition and
