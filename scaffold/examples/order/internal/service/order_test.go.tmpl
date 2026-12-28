@@ -515,6 +515,10 @@ func (r *fakeInventoryRepo) FindItem(_ context.Context, sku string) (*biz.Invent
 	return &clone, nil
 }
 
+func (r *fakeInventoryRepo) LockItem(ctx context.Context, sku string) (*biz.InventoryItem, error) {
+	return r.FindItem(ctx, sku)
+}
+
 func (r *fakeInventoryRepo) ListItems(_ context.Context, opts ...biz.ListOption) ([]*biz.InventoryItem, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

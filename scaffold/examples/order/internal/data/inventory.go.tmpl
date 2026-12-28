@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 
+	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/viktorngo/go-fullstack/internal/biz"
@@ -62,6 +63,25 @@ func (r *inventoryRepo) FindItem(ctx context.Context, sku string) (*biz.Inventor
 	}
 	if err != nil {
 		return nil, err
+	}
+	return inventoryItemToBiz(po), nil
+}
+
+// LockItem reads the item with SELECT ... FOR UPDATE, which returns the latest
+// committed row even when the transaction's snapshot is older. SKIP LOCKED
+// would not fit: a sku is one row, so a locked sku would look like a missing
+// one. SQLite has no row locks and runs one writer at a time.
+func (r *inventoryRepo) LockItem(ctx context.Context, sku string) (*biz.InventoryItem, error) {
+	query := r.data.client(ctx).InventoryItem.Query().Where(inventoryitem.ID(sku))
+	if r.data.driver.Dialect() != dialect.SQLite {
+		query.ForUpdate()
+	}
+	po, err := query.Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrInventoryNotFound
+	}
+	if err != nil {
+		return nil, conflictError(err)
 	}
 	return inventoryItemToBiz(po), nil
 }

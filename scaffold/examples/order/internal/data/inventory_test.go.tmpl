@@ -202,26 +202,106 @@ func TestFulfillConsumesOnlyTheOrdersReservation(t *testing.T) {
 	})
 }
 
+// TestContendedSKUNeverConflicts lets many orders reserve, release and fulfill
+// one sku at the same time on MySQL. They wait for each other's row lock, so
+// each gets its answer on the first attempt: a version conflict would send the
+// workflow activity into a retry back-off of up to a minute.
+func TestContendedSKUNeverConflicts(t *testing.T) {
+	d := newMySQLTestData(t)
+	ctx := t.Context()
+	s := newOrderStack(d)
+	const buyers, units, released = 20, 15, 5
+	sku := s.newSKU(t, units, 1000)
+	orders := make([]*biz.Order, buyers)
+	for i := range orders {
+		orders[i] = s.place(t, "", biz.OrderLine{SKU: sku, Quantity: 1})
+	}
+
+	var held []*biz.Order
+	for i, err := range raceOnce(buyers, func(i int) error {
+		_, err := s.orders.Reserve(ctx, orders[i].ID)
+		return err
+	}) {
+		switch {
+		case err == nil:
+			held = append(held, orders[i])
+		case !errors.Is(err, biz.ErrOrderOutOfStock):
+			t.Errorf("Reserve by buyer %d = %v, want nil or ErrOrderOutOfStock", i, err)
+		}
+	}
+	if len(held) != units {
+		t.Fatalf("%d orders hold stock, want %d", len(held), units)
+	}
+
+	for _, order := range held[released:] {
+		if _, err := s.orders.Pay(ctx, order.ID, sandboxReference(order)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, err := range raceOnce(units, func(i int) error {
+		if i < released {
+			return s.stock.Release(ctx, held[i].ID)
+		}
+		_, err := s.orders.Fulfill(ctx, held[i].ID)
+		return err
+	}) {
+		if err != nil {
+			t.Errorf("release or fulfill of order %d = %v", i, err)
+		}
+	}
+	if item, err := s.stock.Get(ctx, sku); err != nil || item.OnHand != released || item.Reserved != 0 {
+		t.Fatalf("item = %+v, %v, want %d on hand and none reserved", item, err, released)
+	}
+}
+
+// TestReservationsInAnyLineOrderDoNotDeadlock races reservations of the same
+// two skus listed in opposite orders on MySQL. Reserve locks them in sku
+// order, so none is rolled back to break a deadlock (a version conflict).
+func TestReservationsInAnyLineOrderDoNotDeadlock(t *testing.T) {
+	d := newMySQLTestData(t)
+	ctx := t.Context()
+	s := newOrderStack(d)
+	const racers = 20
+	skus := []string{s.newSKU(t, racers, 1000), s.newSKU(t, racers, 1000)}
+	for i, err := range raceOnce(racers, func(i int) error {
+		lines := []biz.OrderLine{{SKU: skus[i%2], Quantity: 1}, {SKU: skus[1-i%2], Quantity: 1}}
+		return s.stock.Reserve(ctx, uuid.Must(uuid.NewV7()), lines)
+	}) {
+		if err != nil {
+			t.Errorf("racer %d: %v", i, err)
+		}
+	}
+}
+
 // maxConflictRetries bounds how often a racer retries a version conflict, so
 // a conflict that never clears fails the test instead of hanging it.
 const maxConflictRetries = 50
 
-// race runs op in racers goroutines released together by one barrier. Each
-// goroutine retries op while it returns biz.ErrOrderVersionConflict, at most
-// maxConflictRetries times, and the results are op's final errors.
+// race runs op in racers goroutines like raceOnce. Each goroutine retries op
+// while it returns biz.ErrOrderVersionConflict, at most maxConflictRetries
+// times, and the results are op's final errors.
 func race(racers int, op func(i int) error) []error {
+	return raceOnce(racers, func(i int) error {
+		var err error
+		for range maxConflictRetries {
+			if err = op(i); !errors.Is(err, biz.ErrOrderVersionConflict) {
+				return err
+			}
+		}
+		return err
+	})
+}
+
+// raceOnce runs op once in each of racers goroutines released together by one
+// barrier and returns their errors.
+func raceOnce(racers int, op func(i int) error) []error {
 	results := make([]error, racers)
 	var start, wg sync.WaitGroup
 	start.Add(1)
 	for i := range racers {
 		wg.Go(func() {
 			start.Wait()
-			for range maxConflictRetries {
-				results[i] = op(i)
-				if !errors.Is(results[i], biz.ErrOrderVersionConflict) {
-					return
-				}
-			}
+			results[i] = op(i)
 		})
 	}
 	start.Done()
@@ -243,8 +323,8 @@ func TestConcurrentReservationsDoNotOversell(t *testing.T) {
 		orders[i] = uuid.Must(uuid.NewV7())
 	}
 
-	// Each racer reserves 2 of 3 units, so at most one can succeed; a racer
-	// that loses the optimistic lock retries until it sees the stock.
+	// Each racer reserves 2 of 3 units, so at most one can succeed; the other
+	// waits for the row lock and then sees the stock is short.
 	results := race(racers, func(i int) error {
 		return s.stock.Reserve(ctx, orders[i], []biz.OrderLine{{SKU: sku, Quantity: 2}})
 	})

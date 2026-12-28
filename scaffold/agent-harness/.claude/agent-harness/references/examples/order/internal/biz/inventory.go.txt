@@ -111,6 +111,11 @@ type StockReservation struct {
 type InventoryRepo interface {
 	// FindItem returns the item, or ErrInventoryNotFound.
 	FindItem(ctx context.Context, sku string) (*InventoryItem, error)
+	// LockItem returns the current item, or ErrInventoryNotFound, and makes
+	// other LockItem and UpdateItem calls for the sku wait until the
+	// transaction of ctx ends. Call it inside Transaction.InTx, and lock
+	// several items in sku order so that two transactions cannot deadlock.
+	LockItem(ctx context.Context, sku string) (*InventoryItem, error)
 	ListItems(context.Context, ...ListOption) ([]*InventoryItem, error)
 	// CreateItem inserts a new item with Version 1.
 	CreateItem(context.Context, *InventoryItem) (*InventoryItem, error)
@@ -130,6 +135,9 @@ type InventoryRepo interface {
 
 // InventoryUsecase is an Inventory usecase. Reserve, Release and consume
 // (called by OrderUsecase.Fulfill) are the only places that change Reserved.
+// They lock the items they change, so orders for a popular sku wait for each
+// other instead of failing with a version conflict and backing off. Adjust
+// relies on the version its caller read instead.
 type InventoryUsecase struct {
 	repo InventoryRepo
 	tx   Transaction
@@ -201,7 +209,7 @@ func (uc *InventoryUsecase) Reserve(ctx context.Context, orderID uuid.UUID, line
 	if orderID == uuid.Nil || len(lines) == 0 {
 		return ErrInventoryInvalidArgument
 	}
-	// Lock items in sku order so concurrent reservations cannot deadlock.
+	// Lock items in sku order so concurrent transactions cannot deadlock.
 	lines = slices.Clone(lines)
 	slices.SortFunc(lines, func(a, b OrderLine) int { return strings.Compare(a.SKU, b.SKU) })
 	return uc.tx.InTx(ctx, func(ctx context.Context) error {
@@ -213,7 +221,7 @@ func (uc *InventoryUsecase) Reserve(ctx context.Context, orderID uuid.UUID, line
 			if slices.ContainsFunc(existing, func(r *StockReservation) bool { return r.SKU == line.SKU }) {
 				continue
 			}
-			item, err := uc.repo.FindItem(ctx, line.SKU)
+			item, err := uc.repo.LockItem(ctx, line.SKU)
 			if err != nil {
 				return err
 			}
@@ -249,7 +257,7 @@ func (uc *InventoryUsecase) Release(ctx context.Context, orderID uuid.UUID) erro
 			if reservation.ReleasedAt != nil {
 				continue
 			}
-			item, err := uc.repo.FindItem(ctx, reservation.SKU)
+			item, err := uc.repo.LockItem(ctx, reservation.SKU)
 			if err != nil {
 				return err
 			}
@@ -295,7 +303,7 @@ func (uc *InventoryUsecase) consume(ctx context.Context, orderID uuid.UUID, line
 				return ErrOrderOutOfStock
 			}
 			reservation := held[0]
-			item, err := uc.repo.FindItem(ctx, line.SKU)
+			item, err := uc.repo.LockItem(ctx, line.SKU)
 			if err != nil {
 				return err
 			}

@@ -51,6 +51,12 @@ To change the stock of an existing item, read it with
 request. If the item changed in between, the API answers 409
 (`ORDER_VERSION_CONFLICT`): read it again and retry.
 
+Orders for one SKU take turns: reserving, releasing and fulfilling lock its
+`inventory_items` row (`SELECT ... FOR UPDATE`) until they commit, and a waiting
+order holds a database connection. This keeps a popular SKU moving without
+overselling, but one SKU still serves one order at a time. Load-test it before a
+flash sale, and split its stock over several rows if that is not fast enough.
+
 `CreateOrder` takes an optional `requestId` query parameter, a UUID that the
 client generates for each new order. A retry with the same `requestId` and the
 same lines returns the order that was already placed instead of placing a

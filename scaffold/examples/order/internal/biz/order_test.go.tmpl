@@ -170,6 +170,10 @@ func (s *memStore) FindItem(_ context.Context, sku string) (*InventoryItem, erro
 	return &item, nil
 }
 
+func (s *memStore) LockItem(ctx context.Context, sku string) (*InventoryItem, error) {
+	return s.FindItem(ctx, sku)
+}
+
 func (s *memStore) ListItems(context.Context, ...ListOption) ([]*InventoryItem, error) {
 	var out []*InventoryItem
 	for _, item := range s.items {
