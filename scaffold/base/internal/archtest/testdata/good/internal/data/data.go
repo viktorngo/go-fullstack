@@ -39,3 +39,8 @@ func (r *noteRepo) Get(ctx context.Context, id string) (*biz.Note, error) {
 
 // toBiz is unexported, so it may take the ent type.
 func toBiz(po *ent.Note) *biz.Note { return &biz.Note{ID: po.ID} }
+
+// noteRow stays inside data, so its exported methods may return the ent type.
+type noteRow struct{ po *ent.Note }
+
+func (r noteRow) Unwrap() *ent.Note { return r.po }

@@ -228,7 +228,9 @@ func hasContextParam(fn *ast.FuncType, ctxNames map[string]bool) bool {
 // checkDataExports enforces that no exported function or method in data
 // (outside the generated internal/data/ent tree) returns a type from the
 // generated ent packages or from entgo.io/ent. Persistent objects stay inside
-// data; callers get domain objects.
+// data; callers get domain objects. The methods of an unexported type are left
+// out: other packages reach them only through an interface of biz, which cannot
+// name an ent type.
 func checkDataExports(p project) report {
 	var r report
 	isEnt := func(importPath string) bool {
@@ -241,7 +243,7 @@ func checkDataExports(p project) report {
 		}
 		for _, decl := range f.ast.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || !fn.Name.IsExported() || fn.Type.Results == nil {
+			if !ok || !fn.Name.IsExported() || fn.Type.Results == nil || !exportedReceiver(fn) {
 				continue
 			}
 			for node := range ast.Preorder(fn.Type.Results) {
@@ -252,6 +254,20 @@ func checkDataExports(p project) report {
 		}
 	}
 	return r
+}
+
+// exportedReceiver reports whether fn is a function or a method of an exported
+// type.
+func exportedReceiver(fn *ast.FuncDecl) bool {
+	if fn.Recv == nil {
+		return true
+	}
+	for node := range ast.Preorder(fn.Recv.List[0].Type) {
+		if name, ok := node.(*ast.Ident); ok {
+			return name.IsExported()
+		}
+	}
+	return false
 }
 
 // checkProviderSets enforces the Wire registration points of the layers.

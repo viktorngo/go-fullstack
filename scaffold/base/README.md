@@ -198,8 +198,11 @@ the same contract in
      [Database migrations](#database-migrations));
    - test the repo on the database that `newMigratedMySQL` in
      `internal/data/migrations_test.go` returns, so it runs on the migrated schema.
-   Register the repo constructor in `data.ProviderSet`. Packages under
-   `internal/data/<sub>/` belong to the `data` layer too.
+   Take the connection of each call from `d.conn(ctx)`, for example
+   `ent.NewClient(ent.Driver(d.conn(ctx)))`, so that the repo joins the
+   transaction of the caller. Register the repo constructor in
+   `data.ProviderSet`. Packages under `internal/data/<sub>/` belong to the `data`
+   layer too.
 4. **Service**: add `internal/service/<resource>.go`, register it in
    `service.ProviderSet`, and register the HTTP and gRPC services in
    `internal/server/`.
@@ -217,6 +220,38 @@ context flow and provider sets, and CI runs both.
 `canUse` in `.go-arch-lint.yml`. To allow a new library, declare it under
 `vendors` and add its name to `canUse`. Do not add storage drivers, Kafka or
 Temporal clients there; those belong in `internal/data`.
+
+### Aggregates and transactions
+
+An aggregate is a group of objects that must be valid together, such as a
+document and its lines. Plain reads and CRUD do not need one. When a rule covers
+several objects:
+
+- Make one of them the root, and change the others only through its methods in
+  `internal/biz`. A method checks the rule, then changes the state; it returns a
+  typed error when the change is not allowed. Do not let a usecase or the service
+  set the fields.
+- Declare one repo per root. It loads and saves the whole aggregate.
+- Refer to another aggregate by its ID.
+- Guard a save with the version that was read: put it in the `WHERE` clause and
+  return a conflict error when no row matches.
+
+When one operation writes through several repos, inject `biz.Transaction` into
+the usecase:
+
+```go
+err := uc.tx.InTx(ctx, func(ctx context.Context) error {
+	if err := uc.accounts.Save(ctx, account); err != nil {
+		return err
+	}
+	return uc.entries.Append(ctx, entry)
+})
+```
+
+Pass the `ctx` of the function to every call in it: that `ctx` carries the
+transaction. Do not call another service or publish to Kafka in the function,
+because a rollback cannot undo that; store an event in an outbox table in the
+same transaction and publish it from there.
 
 ## Before you start
 

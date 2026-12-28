@@ -1,0 +1,77 @@
+package data
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/viktorngo/go-fullstack/internal/biz"
+
+	"entgo.io/ent/dialect"
+)
+
+type transaction struct {
+	data *Data
+}
+
+// NewTransaction creates the biz.Transaction of the shared database driver.
+func NewTransaction(d *Data) biz.Transaction {
+	return transaction{data: d}
+}
+
+// InTx runs fn in one database transaction carried by the ctx passed to fn:
+// every repo and publisher that takes its connection from Data.conn joins it. A
+// nested InTx joins the outer transaction, which alone commits. When fn returns
+// an error or panics the transaction rolls back.
+func (t transaction) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := ctx.Value(txKey{}).(txDriver); ok {
+		return fn(ctx)
+	}
+	if t.data.driver == nil {
+		return errors.New("no database is configured: set data.database.driver")
+	}
+	tx, err := t.data.driver.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if v := recover(); v != nil {
+			_ = tx.Rollback()
+			panic(v)
+		}
+	}()
+	if err := fn(context.WithValue(ctx, txKey{}, txDriver{ExecQuerier: tx, name: t.data.driver.Dialect()})); err != nil {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil {
+			return errors.Join(err, fmt.Errorf("rollback: %w", rollbackErr))
+		}
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+// conn returns the connection a repo uses for ctx: the transaction ctx carries,
+// or the shared driver outside a transaction. With Ent, build the client of a
+// call from it: ent.NewClient(ent.Driver(d.conn(ctx))).
+func (d *Data) conn(ctx context.Context) dialect.Driver {
+	if tx, ok := ctx.Value(txKey{}).(txDriver); ok {
+		return tx
+	}
+	return d.driver
+}
+
+type txKey struct{}
+
+// txDriver is an open transaction in the shape of a driver. InTx alone ends it,
+// so a transaction that Ent opens on it to write several rows neither commits nor
+// rolls back.
+type txDriver struct {
+	dialect.ExecQuerier
+	name string
+}
+
+func (d txDriver) Tx(context.Context) (dialect.Tx, error) { return dialect.NopTx(d), nil }
+func (d txDriver) Dialect() string                        { return d.name }
+func (d txDriver) Close() error                           { return nil }

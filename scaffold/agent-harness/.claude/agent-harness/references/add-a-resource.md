@@ -147,6 +147,11 @@ A new or changed table needs a migration in the same commit:
    `internal/data/migrations_test.go` returns, so it runs on the migrated
    schema.
 
+When a usecase writes through several repos, inject `biz.Transaction`
+(`internal/biz/transaction.go`). Each repo takes its connection from the `ctx` it
+gets, as `internal/data/transaction.go` describes, so that it joins the
+transaction.
+
 An update must not overwrite a change made since the caller read the row. Guard
 the write with a version, as `UpdateItem` in the inventory example does.
 

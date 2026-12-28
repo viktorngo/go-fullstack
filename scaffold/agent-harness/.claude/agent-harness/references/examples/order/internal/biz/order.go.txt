@@ -159,14 +159,6 @@ func (o *Order) transition(to OrderStatus, reason CancelReason) error {
 	return nil
 }
 
-// Transaction runs fn in one database transaction: it commits when fn
-// returns nil and rolls back otherwise. Repo and publisher calls made with
-// the ctx passed to fn join the transaction; a nested InTx joins the outer
-// one. biz declares it, data implements it.
-type Transaction interface {
-	InTx(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
 // OrderRepo is an order repo. Calls join the transaction carried by ctx.
 type OrderRepo interface {
 	// FindByID returns the order with its lines, or ErrOrderNotFound.

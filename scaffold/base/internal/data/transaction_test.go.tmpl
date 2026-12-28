@@ -1,0 +1,131 @@
+package data
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"log/slog"
+	"slices"
+	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
+)
+
+// txTestDriver records what one database sees.
+type txTestDriver struct{ calls *[]string }
+
+func (d txTestDriver) Open(string) (driver.Conn, error) { return txTestConn{calls: d.calls}, nil }
+
+type txTestConn struct {
+	driver.Conn
+	calls *[]string
+}
+
+func (c txTestConn) record(call string) error {
+	*c.calls = append(*c.calls, call)
+	return nil
+}
+
+func (txTestConn) Close() error { return nil }
+
+func (c txTestConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	return c, c.record("begin")
+}
+func (c txTestConn) Commit() error   { return c.record("commit") }
+func (c txTestConn) Rollback() error { return c.record("rollback") }
+
+func (c txTestConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
+	return driver.ResultNoRows, c.record(query)
+}
+
+var txTestCalls []string
+
+func init() { sql.Register("txtest", txTestDriver{calls: &txTestCalls}) }
+
+func newTxTestData(t *testing.T) *Data {
+	t.Helper()
+	txTestCalls = nil
+	d, cleanup, err := NewData(&conf.Data{Database: &conf.Data_Database{Driver: "txtest", Source: "tx"}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	return d
+}
+
+func TestInTx(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tt := range []struct {
+		name string
+		fn   func(d *Data, ctx context.Context) error
+		err  error
+		want []string
+	}{
+		{"commits", func(d *Data, ctx context.Context) error {
+			return d.conn(ctx).Exec(ctx, "write", []any{}, nil)
+		}, nil, []string{"begin", "write", "commit"}},
+		{"rolls back on an error", func(d *Data, ctx context.Context) error {
+			return errors.Join(d.conn(ctx).Exec(ctx, "write", []any{}, nil), boom)
+		}, boom, []string{"begin", "write", "rollback"}},
+		{"a nested call joins", func(d *Data, ctx context.Context) error {
+			return NewTransaction(d).InTx(ctx, func(ctx context.Context) error {
+				return d.conn(ctx).Exec(ctx, "write", []any{}, nil)
+			})
+		}, nil, []string{"begin", "write", "commit"}},
+		// Ent opens a transaction of its own to write several rows.
+		{"a transaction of the connection joins", func(d *Data, ctx context.Context) error {
+			tx, err := d.conn(ctx).Tx(ctx)
+			if err != nil {
+				return err
+			}
+			return errors.Join(tx.Exec(ctx, "write", []any{}, nil), tx.Commit())
+		}, nil, []string{"begin", "write", "commit"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newTxTestData(t)
+			err := NewTransaction(d).InTx(t.Context(), func(ctx context.Context) error { return tt.fn(d, ctx) })
+			if !errors.Is(err, tt.err) {
+				t.Errorf("InTx() = %v, want %v", err, tt.err)
+			}
+			if !slices.Equal(txTestCalls, tt.want) {
+				t.Errorf("the database saw %q, want %q", txTestCalls, tt.want)
+			}
+		})
+	}
+}
+
+func TestInTxRollsBackOnPanic(t *testing.T) {
+	d := newTxTestData(t)
+	func() {
+		defer func() {
+			if v := recover(); v != "boom" {
+				t.Errorf("recovered %v, want the panic of fn", v)
+			}
+		}()
+		_ = NewTransaction(d).InTx(t.Context(), func(context.Context) error { panic("boom") })
+	}()
+	if want := []string{"begin", "rollback"}; !slices.Equal(txTestCalls, want) {
+		t.Errorf("the database saw %q, want %q", txTestCalls, want)
+	}
+}
+
+func TestConnOutsideTransaction(t *testing.T) {
+	d := newTxTestData(t)
+	if err := d.conn(t.Context()).Exec(t.Context(), "write", []any{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"write"}; !slices.Equal(txTestCalls, want) {
+		t.Errorf("the database saw %q, want %q", txTestCalls, want)
+	}
+}
+
+func TestInTxWithoutDatabase(t *testing.T) {
+	err := NewTransaction(&Data{}).InTx(t.Context(), func(context.Context) error {
+		t.Error("fn ran without a database")
+		return nil
+	})
+	if err == nil {
+		t.Error("InTx() = nil without a database, want an error")
+	}
+}
