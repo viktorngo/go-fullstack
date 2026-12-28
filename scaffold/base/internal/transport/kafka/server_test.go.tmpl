@@ -1,12 +1,14 @@
 package kafka
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"reflect"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -331,4 +333,15 @@ func TestHandleRecordHonorsConfiguredRetries(t *testing.T) {
 			t.Fatalf("handler attempted %d times, returned %v, want 5 attempts and %v", attempts, err, cause)
 		}
 	})
+}
+
+func TestHandleRecordNamesTopic(t *testing.T) {
+	var logs bytes.Buffer
+	srv := NewServer(Logger(slog.New(slog.NewTextHandler(&logs, nil))))
+	if err := srv.handleRecord(t.Context(), nil, func(context.Context, *Message) error { return nil }, &kgo.Record{Topic: "events"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "operation=events") {
+		t.Errorf("log does not name the topic: %s", &logs)
+	}
 }

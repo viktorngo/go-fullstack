@@ -1,0 +1,36 @@
+package temporal
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/interceptor"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
+)
+
+func TestActivityIsNamedInLog(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	env.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&activityObservability{}}})
+	reserve := func(context.Context) error { return errors.New("no stock") }
+	env.RegisterActivityWithOptions(reserve, activity.RegisterOptions{Name: "Reserve"})
+	if _, err := env.ExecuteActivity("Reserve"); err == nil {
+		t.Fatal("the activity error was lost")
+	}
+	for _, field := range []string{"stage=temporal", "operation=Reserve", "outcome=error"} {
+		if !strings.Contains(logs.String(), field) {
+			t.Errorf("log lacks %q: %s", field, &logs)
+		}
+	}
+}

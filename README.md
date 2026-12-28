@@ -598,8 +598,11 @@ so a redelivered `PLACED` event does not start a second workflow.
   Temporal enabled, a single trace follows an order from the API through the
   MySQL outbox, Kafka, and the Temporal workflow and activity. gRPC streaming
   calls are traced for the lifetime of the stream.
-- **Metrics** track operation duration and outcomes, Kafka consumer lag and
-  dead-letter writes, and the age of pending outbox events.
+- **Metrics** track the duration of every operation, labelled with its method,
+  topic or activity, its status code and its outcome, plus Kafka consumer lag
+  and dead-letter writes and the age of pending outbox events. The outcome
+  `client_error` separates a rejected request from a failure of the service
+  (`error`), so alert on `error` alone.
 - **Logs** are structured and carry trace and span IDs for instrumented
   operations, so you can find the logs for a specific request or event.
 

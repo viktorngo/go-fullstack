@@ -445,7 +445,7 @@ func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler,
 	msg := newMessage(rec)
 	var err error
 	handled := false
-	finish := observability.StartOperation(spanCtx, s.logger, "kafka")
+	finish := observability.StartOperation(spanCtx, s.logger, "kafka", rec.Topic)
 	defer func() { finish(handled) }()
 	backoff := min(s.retryBackoff, maxRetryBackoff)
 	for attempt := 0; ; attempt++ {

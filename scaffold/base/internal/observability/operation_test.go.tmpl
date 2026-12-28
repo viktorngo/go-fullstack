@@ -1,0 +1,98 @@
+package observability
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/go-kratos/kratos/v3/transport"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+)
+
+type operationTransport struct {
+	transport.Transporter
+	operation string
+}
+
+func (t operationTransport) Operation() string { return t.operation }
+
+// durations returns the attribute sets of the operation histogram.
+func durations(t *testing.T, reader sdkmetric.Reader) []attribute.Set {
+	t.Helper()
+	var metrics metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &metrics); err != nil {
+		t.Fatal(err)
+	}
+	var sets []attribute.Set
+	for _, scope := range metrics.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if histogram, ok := m.Data.(metricdata.Histogram[float64]); ok && strings.HasSuffix(m.Name, "operation.duration") {
+				for _, point := range histogram.DataPoints {
+					sets = append(sets, point.Attributes)
+				}
+			}
+		}
+	}
+	return sets
+}
+
+// TestServerMeasuresOperation checks that the metric and the log name the
+// operation and tell a rejected request from a failure of the service.
+func TestServerMeasuresOperation(t *testing.T) {
+	previousProvider := otel.GetMeterProvider()
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(previousProvider) })
+	var logs bytes.Buffer
+	previousLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previousLogger) })
+
+	for _, tc := range []struct {
+		operation, outcome, level string
+		code                      int
+		err                       error
+	}{
+		{"/shop.v1.WidgetService/Get", "ok", "INFO", 200, nil},
+		{"/shop.v1.WidgetService/Missing", "client_error", "INFO", 404, kratoserrors.NotFound("WIDGET_NOT_FOUND", "widget not found")},
+		{"/shop.v1.WidgetService/Canceled", "client_error", "INFO", 499, context.Canceled},
+		{"/shop.v1.WidgetService/Broken", "error", "WARN", 500, errors.New("connection refused")},
+		{"/shop.v1.WidgetService/Slow", "error", "WARN", 504, context.DeadlineExceeded},
+	} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			logs.Reset()
+			ctx := transport.NewServerContext(t.Context(), operationTransport{operation: tc.operation})
+			_, _ = Server("test")(func(context.Context, any) (any, error) { return nil, tc.err })(ctx, nil)
+
+			want := attribute.NewSet(
+				attribute.String("stage", "test"), attribute.String("operation", tc.operation),
+				attribute.String("outcome", tc.outcome), attribute.Int("code", tc.code),
+			)
+			found := false
+			sets := durations(t, reader)
+			for _, set := range sets {
+				found = found || set.Equals(&want)
+			}
+			if !found {
+				t.Errorf("no measurement with %v in %v", want.ToSlice(), sets)
+			}
+			for _, field := range []string{"level=" + tc.level, "operation=" + tc.operation, "outcome=" + tc.outcome} {
+				if !strings.Contains(logs.String(), field) {
+					t.Errorf("log lacks %q: %s", field, &logs)
+				}
+			}
+			for line := range strings.Lines(logs.String()) {
+				if strings.Contains(line, "request failed") && !strings.Contains(line, "operation="+tc.operation) {
+					t.Errorf("failure log does not name the operation: %s", line)
+				}
+			}
+		})
+	}
+}

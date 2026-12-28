@@ -225,7 +225,7 @@ var exampleFiles = []string{
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
-	"internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
+	"internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
 	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
@@ -247,7 +247,7 @@ const exampleOAuth2Test = "internal/server/order_test.go"
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep", "configs/database.yaml",
-	"internal/observability/operation.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
+	"internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
 }
 
 // apiTests are the API tests that need more than one component: the OAuth2

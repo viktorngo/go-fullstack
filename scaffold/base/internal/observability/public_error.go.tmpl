@@ -3,7 +3,6 @@ package observability
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
@@ -32,11 +31,11 @@ func publicError(err error) error {
 		GRPCStatus() *status.Status
 	}](err); ok {
 		public := s.GRPCStatus().Err()
-		code := kratoserrors.FromError(public).Code
-		if code < http.StatusInternalServerError || code == http.StatusNotImplemented {
+		code := int(kratoserrors.FromError(public).Code)
+		if !isServerFailure(code) {
 			return public
 		}
-		return kratoserrors.New(int(code), internalReason, internalMessage).WithCause(err)
+		return kratoserrors.New(code, internalReason, internalMessage).WithCause(err)
 	}
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -45,12 +44,4 @@ func publicError(err error) error {
 		return kratoserrors.GatewayTimeout("DEADLINE_EXCEEDED", "request timed out").WithCause(err)
 	}
 	return kratoserrors.InternalServer(internalReason, internalMessage).WithCause(err)
-}
-
-// logServerError logs the original error behind a 5xx, which the client does
-// not see.
-func logServerError(ctx context.Context, logger *slog.Logger, stage string, err, public error) {
-	if code := kratoserrors.FromError(public).Code; code >= http.StatusInternalServerError && code != http.StatusNotImplemented {
-		logger.ErrorContext(ctx, "request failed", slog.String("stage", stage), slog.Any("error", err))
-	}
 }

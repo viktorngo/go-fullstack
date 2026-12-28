@@ -3,9 +3,12 @@ package observability
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/transport"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -18,41 +21,85 @@ var operationDuration, _ = otel.Meter("{{SERVICE_NAME}}").Float64Histogram(
 	metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 )
 
-// StartOperation measures one operation and logs its outcome in the current span.
-func StartOperation(ctx context.Context, logger *slog.Logger, stage string) func(bool) {
-	started := time.Now()
+// outcome tells a request the service refused from one it failed to serve, so
+// that an error rate and an alert count only the second.
+type outcome string
+
+const (
+	outcomeOK          outcome = "ok"
+	outcomeClientError outcome = "client_error"
+	outcomeError       outcome = "error"
+)
+
+// StartOperation measures one operation and logs its outcome in the current
+// span. The operation is a metric label: pass a method, topic or type name, never
+// an id. A failure counts as an error of the service.
+func StartOperation(ctx context.Context, logger *slog.Logger, stage, operation string) func(bool) {
+	finish := startOperation(ctx, logger, stage, operation)
 	return func(success bool) {
-		outcome, level := "ok", slog.LevelInfo
-		if !success {
-			outcome, level = "error", slog.LevelWarn
+		if success {
+			finish(outcomeOK)
+		} else {
+			finish(outcomeError)
+		}
+	}
+}
+
+func startOperation(ctx context.Context, logger *slog.Logger, stage, operation string) func(outcome, ...attribute.KeyValue) {
+	started := time.Now()
+	return func(result outcome, extra ...attribute.KeyValue) {
+		level := slog.LevelInfo
+		if result == outcomeError {
+			level = slog.LevelWarn
 		}
 		seconds := time.Since(started).Seconds()
-		operationDuration.Record(ctx, seconds, metric.WithAttributes(
+		attrs := append([]attribute.KeyValue{
 			attribute.String("stage", stage),
-			attribute.String("outcome", outcome),
-		))
-		logger.LogAttrs(ctx, level, "operation completed",
-			slog.String("stage", stage), slog.String("outcome", outcome),
-			slog.Float64("duration_seconds", seconds),
-		)
+			attribute.String("operation", operation),
+			attribute.String("outcome", string(result)),
+		}, extra...)
+		operationDuration.Record(ctx, seconds, metric.WithAttributes(attrs...))
+		fields := make([]slog.Attr, 0, len(attrs)+1)
+		for _, attr := range attrs {
+			fields = append(fields, slog.Any(string(attr.Key), attr.Value.AsInterface()))
+		}
+		logger.LogAttrs(ctx, level, "operation completed", append(fields, slog.Float64("duration_seconds", seconds))...)
 	}
 }
 
 // Server measures a Kratos operation and replaces its error with one that is
 // safe to show to clients. Install it inside the tracing middleware and outside
-// everything that can fail.
+// everything that can fail. The code it records is the HTTP status, for gRPC
+// the one its status maps to.
 func Server(stage string) middleware.Middleware {
 	return func(next middleware.Handler) middleware.Handler {
 		return func(ctx context.Context, req any) (any, error) {
-			finish := StartOperation(ctx, slog.Default(), stage)
+			operation := "unknown"
+			if tr, ok := transport.FromServerContext(ctx); ok {
+				operation = tr.Operation()
+			}
+			finish := startOperation(ctx, slog.Default(), stage, operation)
 			reply, err := next(ctx, req)
-			finish(err == nil)
-			if err != nil {
-				public := publicError(err)
-				logServerError(ctx, slog.Default(), stage, err, public)
+			if err == nil {
+				finish(outcomeOK, attribute.Int("code", http.StatusOK))
+				return reply, nil
+			}
+			public := publicError(err)
+			code := int(kratoserrors.FromError(public).Code)
+			if !isServerFailure(code) {
+				finish(outcomeClientError, attribute.Int("code", code))
 				return nil, public
 			}
-			return reply, nil
+			finish(outcomeError, attribute.Int("code", code))
+			// The client does not see the original error.
+			slog.ErrorContext(ctx, "request failed", slog.String("stage", stage), slog.String("operation", operation), slog.Any("error", err))
+			return nil, public
 		}
 	}
+}
+
+// isServerFailure reports whether code blames the service. A method the server
+// does not implement is a mistake of the caller.
+func isServerFailure(code int) bool {
+	return code >= http.StatusInternalServerError && code != http.StatusNotImplemented
 }
