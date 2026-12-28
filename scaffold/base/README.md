@@ -288,6 +288,8 @@ OAuth2 is off by default after installation. Configure your authorization
 server to issue signed JWT access tokens for this API, then set these
 environment variables before starting REST, gRPC, or Docker Compose.
 While it is off, each API logs a warning at startup.
+The Kubernetes manifests turn it on: an API deployed there does not start until
+`deploy/kubernetes/oauth2.yaml` names your authorization server.
 
 | Variable | Value |
 | --- | --- |

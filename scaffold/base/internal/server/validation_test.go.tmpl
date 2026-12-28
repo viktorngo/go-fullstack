@@ -67,3 +67,24 @@ func TestWarnIfOpen(t *testing.T) {
 		t.Errorf("log with OAuth2 off = %q, want a warning that names the API", got)
 	}
 }
+
+// TestOAuth2EnabledNeverServesOpen checks that an API that is told to verify
+// tokens and cannot, because its settings are missing or the oauth2 component is
+// not installed, does not start.
+func TestOAuth2EnabledNeverServesOpen(t *testing.T) {
+	for _, name := range []string{"JWKS_URL", "ISSUER", "AUDIENCE", "SIGNING_ALG"} {
+		t.Setenv("KRATOS_OAUTH2_"+name, "")
+	}
+	for _, enabled := range []string{"true", "1", "yes"} {
+		t.Setenv("KRATOS_OAUTH2_ENABLED", enabled)
+		if _, _, err := NewOAuth2Authorizer(); err == nil {
+			t.Errorf("KRATOS_OAUTH2_ENABLED=%s without a working authorizer was accepted", enabled)
+		}
+	}
+	for _, disabled := range []string{"", "false"} {
+		t.Setenv("KRATOS_OAUTH2_ENABLED", disabled)
+		if auth, _, err := NewOAuth2Authorizer(); err != nil || auth != nil {
+			t.Errorf("KRATOS_OAUTH2_ENABLED=%q = %v, %v, want no authorizer", disabled, auth, err)
+		}
+	}
+}

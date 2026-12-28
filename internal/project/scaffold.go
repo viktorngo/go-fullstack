@@ -67,7 +67,7 @@ var catalog = []component{
 		"configs/grpc.yaml", "deploy/kubernetes/grpc.yaml", "internal/server/grpc.go", "internal/server/grpc_test.go", "internal/server/validation.go", "internal/server/validation_test.go",
 	}},
 	{oauth2Component, "OAuth2 JWT authentication for REST or gRPC", []string{
-		oauth2ServerFile, "internal/server/oauth2_test.go",
+		oauth2ServerFile, "internal/server/oauth2_test.go", "deploy/kubernetes/oauth2.yaml",
 	}},
 	{"consumer", "Kafka consumer and outbox relay", []string{
 		"configs/consumer.yaml", "deploy/kubernetes/consumer.yaml", "internal/data/order_outbox.go", "internal/data/order_outbox_test.go",

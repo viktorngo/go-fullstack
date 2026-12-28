@@ -40,6 +40,15 @@ type manifestPodSpec struct {
 			Name          string `yaml:"name"`
 			ContainerPort int    `yaml:"containerPort"`
 		} `yaml:"ports"`
+		Env []struct {
+			Name  string `yaml:"name"`
+			Value string `yaml:"value"`
+		} `yaml:"env"`
+		EnvFrom []struct {
+			ConfigMapRef struct {
+				Name string `yaml:"name"`
+			} `yaml:"configMapRef"`
+		} `yaml:"envFrom"`
 		Resources struct {
 			Requests map[string]string `yaml:"requests"`
 			Limits   map[string]string `yaml:"limits"`
@@ -112,6 +121,7 @@ func renderDeploy(t *testing.T, module, example string) map[string][]byte {
 var (
 	imageUser       = regexp.MustCompile(`(?m)^USER (\d+:\d+)$`)
 	healthAddr      = regexp.MustCompile(`components\.Health\(c, ":(\d+)"`)
+	oauth2Variable  = regexp.MustCompile(`os\.Getenv\("(KRATOS_OAUTH2_[A-Z_]+)"\)`)
 	envPlaceholder  = regexp.MustCompile(`\$\{([A-Z0-9_]+):([^}]*)\}`)
 	kubernetesLabel = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?-?$`)
 	imageReference  = regexp.MustCompile(`^registry\.example\.com/[a-z0-9]+(-[a-z0-9]+)*(/(migration|frontend))?:latest$`)
@@ -242,6 +252,62 @@ func TestKubernetesManifests(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestKubernetesAPIRequiresOAuth2 checks that an API deployed from its manifest
+// as rendered refuses to start instead of serving without tokens, and that
+// oauth2.yaml sets what the authorizer reads.
+func TestKubernetesAPIRequiresOAuth2(t *testing.T) {
+	const oauth2Manifest = "deploy/kubernetes/oauth2.yaml"
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, names := range [][]string{{"rest", "grpc"}, {"rest", "grpc", oauth2Component}} {
+			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
+				files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, "example.com/shop", example)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, api := range []string{"rest", "grpc"} {
+					name := "deploy/kubernetes/" + api + ".yaml"
+					container := decodeManifests(t, name, files[name])[0].pod().Containers[0]
+					env := map[string]string{}
+					for _, variable := range container.Env {
+						env[variable.Name] = variable.Value
+					}
+					if env["KRATOS_OAUTH2_ENABLED"] != "true" {
+						t.Errorf("%s does not turn OAuth2 on", name)
+					}
+					var sources []string
+					for _, source := range container.EnvFrom {
+						sources = append(sources, source.ConfigMapRef.Name)
+					}
+					if !slices.Contains(sources, "shop-oauth2") {
+						t.Errorf("%s reads the ConfigMaps %q, not shop-oauth2", name, sources)
+					}
+				}
+				content, ok := files[oauth2Manifest]
+				if want := slices.Contains(names, oauth2Component); ok != want {
+					t.Fatalf("%s rendered = %t, want %t", oauth2Manifest, ok, want)
+				}
+				if !ok {
+					return
+				}
+				settings := decodeManifests(t, oauth2Manifest, content)
+				if len(settings) != 1 || settings[0].Metadata.Name != "shop-oauth2" {
+					t.Fatalf("%s is not the ConfigMap shop-oauth2", oauth2Manifest)
+				}
+				var read []string
+				for _, match := range oauth2Variable.FindAllSubmatch(files[oauth2ServerFile], -1) {
+					if key := string(match[1]); key != "KRATOS_OAUTH2_ENABLED" {
+						read = append(read, key)
+					}
+				}
+				slices.Sort(read)
+				if got := slices.Sorted(maps.Keys(settings[0].Data)); !slices.Equal(got, read) {
+					t.Errorf("%s sets %q, the authorizer reads %q", oauth2Manifest, got, read)
+				}
+			})
+		}
 	}
 }
 

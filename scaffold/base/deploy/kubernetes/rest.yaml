@@ -51,9 +51,17 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{KUBE_NAME}}
+            - configMapRef:
+                name: {{KUBE_NAME}}-oauth2
+                # Without oauth2.yaml the process does not start, see below.
+                optional: true
             - secretRef:
                 name: {{KUBE_NAME}}
           env:
+            # The process refuses to start until it can verify access tokens. Set
+            # false only when something in front of it authenticates every caller.
+            - name: KRATOS_OAUTH2_ENABLED
+              value: "true"
             - name: OTEL_SERVICE_NAME
               value: {{KUBE_NAME}}-rest
           # The first start may wait for its dependencies for one minute.

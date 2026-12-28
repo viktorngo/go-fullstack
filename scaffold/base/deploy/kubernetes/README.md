@@ -19,14 +19,21 @@ manifest of a new component and changes no other.
 
    A pod does not start while its Secret is missing. Remove the `secretRef` from
    a process that needs none.
-3. Create the Kafka topics, each with its dead-letter topic (`<topic>.dlq`). The
+3. Decide who may call the APIs. `rest.yaml` and `grpc.yaml` turn OAuth2 on, and
+   the process refuses to start until it can verify tokens. Put the settings of
+   your authorization server in `oauth2.yaml`, which the `oauth2` component adds
+   (`go-fullstack add oauth2`). Set `KRATOS_OAUTH2_ENABLED` to `"false"` in the
+   manifest only when a gateway in front of it authenticates every caller and
+   nothing else in the cluster can reach the Service.
+4. Create the Kafka topics, each with its dead-letter topic (`<topic>.dlq`). The
    consumer reports not ready while a topic is missing.
-4. Write `kustomization.yaml` in this directory and commit it. List the manifests
+5. Write `kustomization.yaml` in this directory and commit it. List the manifests
    that you have, and add the one of each component that you add later:
 
    ```yaml
    resources:
      - config.yaml
+     - oauth2.yaml
      - rest.yaml
    images:
      - name: registry.example.com/{{KUBE_NAME}}

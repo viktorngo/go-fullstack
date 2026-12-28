@@ -1,0 +1,16 @@
+# How the APIs verify access tokens. Replace the values with those of your
+# authorization server. None of them is a secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{KUBE_NAME}}-oauth2
+  labels:
+    app.kubernetes.io/name: {{KUBE_NAME}}
+data:
+  # The issuer's jwks_uri. A process does not start while it cannot read it.
+  KRATOS_OAUTH2_JWKS_URL: https://idp.example.com/.well-known/jwks.json
+  # Exactly the iss claim of the tokens.
+  KRATOS_OAUTH2_ISSUER: https://idp.example.com
+  # The audience the authorization server issues for this API.
+  KRATOS_OAUTH2_AUDIENCE: {{KUBE_NAME}}
+  KRATOS_OAUTH2_SIGNING_ALG: RS256
