@@ -215,7 +215,7 @@ var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrati
 // migration image builds before the first migration exists.
 var noneMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations/.gitkeep")
 
-var exampleFiles = []string{
+var exampleFiles = append([]string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
 	"api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto",
 	"api/order/v1/order_event.proto",
@@ -225,13 +225,13 @@ var exampleFiles = []string{
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
-	"internal/security", "internal/observability/job.go", "internal/observability/job_test.go", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
+	"internal/security",
 	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
 	// workflow signaler of every API mode needs.
 	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/providers.go", "internal/data/temporal.go", "internal/service/service.go",
-}
+}, observabilityFiles...)
 
 // exampleAPIFiles are the example files of the API modes: the caller middleware
 // needs OAuth2Authorizer, which only an API mode has.
@@ -240,15 +240,23 @@ var exampleAPIFiles = []string{"internal/server/caller.go", "internal/server/cal
 // exampleOAuth2Test is the order API fixture of the OAuth2 scope tests.
 const exampleOAuth2Test = "internal/server/order_test.go"
 
+// observabilityFiles measure the operations of every mode; example "none"
+// also gives them to a project whose only mode is the cronjob.
+var observabilityFiles = []string{
+	"internal/observability/job.go", "internal/observability/job_test.go",
+	"internal/observability/operation.go", "internal/observability/operation_test.go",
+	"internal/observability/public_error.go", "internal/observability/public_error_test.go",
+}
+
 // noneSharedFiles are the shared infrastructure files that example "none" keeps
 // when a runtime component needs storage, observability or the server wiring.
 // baseDir holds their example-free form; example "order" takes data.go and
 // operation.go from the overlay and its own ProviderSets from exampleFiles.
-var noneSharedFiles = []string{
+var noneSharedFiles = append([]string{
 	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/transaction.go", "internal/data/transaction_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep", "configs/database.yaml",
-	"internal/security", "internal/observability/job.go", "internal/observability/job_test.go", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
-}
+	"internal/security", "internal/service/service.go",
+}, observabilityFiles...)
 
 // apiTests are the API tests that need more than one component: the OAuth2
 // scope tables need oauth2 and the transport they guard, and the trace test
@@ -312,9 +320,11 @@ func sourcePaths(names []string, example string) []string {
 			needsExample = true
 		case "cronjob":
 			// The example's job expires stale orders, so it needs the order
-			// data layer; the skeleton's placeholder job needs nothing.
+			// data layer; the skeleton's placeholder job is only measured.
 			if withExample {
 				needsExample = true
+			} else {
+				files = append(files, observabilityFiles...)
 			}
 		}
 	}
