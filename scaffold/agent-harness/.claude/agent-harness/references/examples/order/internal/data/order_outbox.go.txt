@@ -26,18 +26,23 @@ const (
 	// outboxPublishTimeout is longer than the producer's delivery timeout and
 	// leaves part of the claim to commit the retry of a hung publish.
 	outboxPublishTimeout = 6 * time.Second
+	// outboxBatchSize is how many orders one poll serves.
+	outboxBatchSize = 100
 )
 
 // OrderOutboxRelay delivers the outbox rows to the order events topic, keyed
 // by aggregate (order) id. It runs as a transport server in one mode. A row
 // stays in the database until Kafka acknowledges it, so delivery is at least
 // once: a crash between acknowledgement and commit replays the same event id.
-// Replicas share the work: each claims the row available the longest with SKIP
-// LOCKED, so rows that keep failing take turns with the others.
+// Replicas share the work: each claims the rows available the longest with SKIP
+// LOCKED, so rows that keep failing take turns with the others. One poll sends
+// its rows at the same time, at most one per order, so the events of an order
+// stay in order while the throughput does not depend on the broker's latency.
 type OrderOutboxRelay struct {
 	data    *Data
 	logger  *slog.Logger
 	publish func(context.Context, *ent.Outbox) error
+	batch   int
 
 	mu         sync.Mutex
 	stopping   bool
@@ -52,7 +57,7 @@ func NewOrderOutboxRelay(d *Data, logger *slog.Logger) (*OrderOutboxRelay, error
 	if d.producer == nil || d.orderEventsTopic == "" {
 		return nil, errors.New("order outbox: Kafka producer brokers and order events topic are required")
 	}
-	return &OrderOutboxRelay{data: d, logger: logger, publish: d.publishOrderOutboxRecord}, nil
+	return &OrderOutboxRelay{data: d, logger: logger, publish: d.publishOrderOutboxRecord, batch: outboxBatchSize}, nil
 }
 
 // Ready reports whether the relay runs and the broker is reachable.
@@ -96,7 +101,7 @@ func (r *OrderOutboxRelay) Start(ctx context.Context) error {
 	wait := time.NewTimer(outboxPollInterval)
 	defer wait.Stop()
 	for pollCtx.Err() == nil {
-		worked, err := r.deliverOne(workCtx)
+		worked, err := r.deliver(workCtx)
 		if pollCtx.Err() != nil {
 			return nil
 		}
@@ -135,11 +140,11 @@ func (r *OrderOutboxRelay) Stop(ctx context.Context) error {
 	}
 }
 
-// deliverOne claims the row available the longest, publishes it and deletes it
-// on acknowledgement, or defers it by outboxRetryDelay on failure. It reports
-// whether it found a row.
-func (r *OrderOutboxRelay) deliverOne(ctx context.Context) (bool, error) {
-	// Bound the time a relay can hold a row lock, including the DB operations.
+// deliver claims up to batch rows, those available the longest first, and
+// publishes them at the same time. It deletes the acknowledged ones and defers
+// the others by outboxRetryDelay. It reports whether it found a row.
+func (r *OrderOutboxRelay) deliver(ctx context.Context) (bool, error) {
+	// Bound the time a relay can hold row locks, including the DB operations.
 	ctx, cancel := context.WithTimeout(ctx, outboxClaimTimeout)
 	defer cancel()
 	var txOpts *sql.TxOptions
@@ -156,39 +161,66 @@ func (r *OrderOutboxRelay) deliverOne(ctx context.Context) (bool, error) {
 
 	query := tx.Outbox.Query().
 		Where(outbox.AvailableAtLTE(time.Now()), oldestAggregateEvent).
-		Order(outbox.ByAvailableAt(), outbox.ByID())
+		Order(outbox.ByAvailableAt(), outbox.ByID()).
+		Limit(r.batch)
 	if lock {
 		query.ForUpdate(entsql.WithLockAction(entsql.SkipLocked))
 	}
-	event, err := query.First(ctx)
-	if ent.IsNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
+	events, err := query.All(ctx)
+	if err != nil || len(events) == 0 {
 		return false, err
 	}
 
-	eventCtx := otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(event.TraceHeaders))
-	publishCtx, cancelPublish := context.WithTimeout(eventCtx, outboxPublishTimeout)
-	err = r.publish(publishCtx, event)
-	cancelPublish()
-	if err != nil {
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		if retryErr := tx.Outbox.UpdateOneID(event.ID).SetAvailableAt(time.Now().Add(outboxRetryDelay)).Exec(ctx); retryErr != nil {
-			return false, fmt.Errorf("defer outbox event %s: %w", event.EventID, errors.Join(err, retryErr))
-		}
-		if commitErr := tx.Commit(); commitErr != nil {
-			return false, fmt.Errorf("commit outbox retry %s: %w", event.EventID, errors.Join(err, commitErr))
-		}
-		r.logger.WarnContext(eventCtx, "order outbox publish failed, will retry", "event_id", event.EventID, "aggregate_id", event.AggregateID, "err", err)
-		return true, nil
+	failures := r.publishAll(ctx, events)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
 	}
-	if err := tx.Outbox.DeleteOneID(event.ID).Exec(ctx); err != nil {
-		return false, err
+	var sent, failed []int64
+	for i, event := range events {
+		if failures[i] == nil {
+			sent = append(sent, event.ID)
+		} else {
+			failed = append(failed, event.ID)
+		}
 	}
-	return true, tx.Commit()
+	if len(sent) > 0 {
+		if _, err := tx.Outbox.Delete().Where(outbox.IDIn(sent...)).Exec(ctx); err != nil {
+			return false, fmt.Errorf("delete %d sent outbox events: %w", len(sent), err)
+		}
+	}
+	if len(failed) > 0 {
+		if err := tx.Outbox.Update().Where(outbox.IDIn(failed...)).SetAvailableAt(time.Now().Add(outboxRetryDelay)).Exec(ctx); err != nil {
+			return false, fmt.Errorf("defer %d outbox events: %w", len(failed), errors.Join(err, errors.Join(failures...)))
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit %d outbox events: %w", len(events), errors.Join(err, errors.Join(failures...)))
+	}
+	for i, event := range events {
+		if failures[i] != nil {
+			r.logger.WarnContext(eventContext(ctx, event), "order outbox publish failed, will retry", "event_id", event.EventID, "aggregate_id", event.AggregateID, "err", failures[i])
+		}
+	}
+	return true, nil
+}
+
+// publishAll publishes the events at the same time, each in the trace of the
+// request that wrote it, and returns the error of each.
+func (r *OrderOutboxRelay) publishAll(ctx context.Context, events []*ent.Outbox) []error {
+	ctx, cancel := context.WithTimeout(ctx, outboxPublishTimeout)
+	defer cancel()
+	failures := make([]error, len(events))
+	var wg sync.WaitGroup
+	for i, event := range events {
+		wg.Go(func() { failures[i] = r.publish(eventContext(ctx, event), event) })
+	}
+	wg.Wait()
+	return failures
+}
+
+// eventContext continues the trace of the request that wrote the event.
+func eventContext(ctx context.Context, event *ent.Outbox) context.Context {
+	return otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(event.TraceHeaders))
 }
 
 // oldestAggregateEvent keeps only rows with no earlier row of the same

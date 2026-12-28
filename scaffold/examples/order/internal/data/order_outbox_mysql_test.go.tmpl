@@ -27,7 +27,7 @@ func TestMySQLOrderOutboxReplicasSkipLocked(t *testing.T) {
 	inFlight := make(chan *ent.Outbox, 1)
 	release := make(chan struct{})
 	first := &OrderOutboxRelay{
-		data: d, logger: logger,
+		data: d, batch: 1, logger: logger,
 		publish: func(ctx context.Context, row *ent.Outbox) error {
 			inFlight <- row
 			select {
@@ -40,7 +40,7 @@ func TestMySQLOrderOutboxReplicasSkipLocked(t *testing.T) {
 	}
 	finished := make(chan error, 1)
 	go func() {
-		_, err := first.deliverOne(ctx)
+		_, err := first.deliver(ctx)
 		finished <- err
 	}()
 	defer func() {
@@ -59,20 +59,20 @@ func TestMySQLOrderOutboxReplicasSkipLocked(t *testing.T) {
 	}
 	var secondRow *ent.Outbox
 	second := &OrderOutboxRelay{
-		data: d, logger: logger,
+		data: d, batch: 1, logger: logger,
 		publish: func(_ context.Context, row *ent.Outbox) error {
 			secondRow = row
 			return nil
 		},
 	}
 	// A's second event waits behind its locked first event; B is independent.
-	if worked, err := second.deliverOne(ctx); err != nil || !worked {
+	if worked, err := second.deliver(ctx); err != nil || !worked {
 		t.Fatalf("second relay was blocked by the first: worked %v, error %v", worked, err)
 	}
 	if secondRow == nil || secondRow.AggregateID != b {
 		t.Fatalf("second relay got %+v, want independent order %s", secondRow, b)
 	}
-	if worked, err := second.deliverOne(ctx); err != nil || worked {
+	if worked, err := second.deliver(ctx); err != nil || worked {
 		t.Fatalf("second relay delivered A's later event while the first is locked: worked %v, error %v", worked, err)
 	}
 }

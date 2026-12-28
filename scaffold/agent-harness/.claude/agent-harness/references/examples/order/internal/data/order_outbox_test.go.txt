@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -43,7 +44,7 @@ func TestOrderOutboxRetryKeepsEventIDAndOrderPerOrder(t *testing.T) {
 
 	var sent []*ent.Outbox
 	relay := &OrderOutboxRelay{
-		data: d, logger: slog.New(slog.DiscardHandler),
+		data: d, batch: 1, logger: slog.New(slog.DiscardHandler),
 		publish: func(_ context.Context, event *ent.Outbox) error {
 			sent = append(sent, event)
 			if len(sent) == 1 {
@@ -53,9 +54,9 @@ func TestOrderOutboxRetryKeepsEventIDAndOrderPerOrder(t *testing.T) {
 		},
 	}
 	for _, want := range []bool{true, true, false} {
-		got, err := relay.deliverOne(ctx)
+		got, err := relay.deliver(ctx)
 		if err != nil || got != want {
-			t.Fatalf("deliverOne() = %t, %v, want %t, nil", got, err, want)
+			t.Fatalf("deliver() = %t, %v, want %t, nil", got, err, want)
 		}
 	}
 	if len(sent) != 2 || sent[0].AggregateID != a || sent[1].AggregateID != b {
@@ -68,9 +69,9 @@ func TestOrderOutboxRetryKeepsEventIDAndOrderPerOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []bool{true, true, false} {
-		got, err := relay.deliverOne(ctx)
+		got, err := relay.deliver(ctx)
 		if err != nil || got != want {
-			t.Fatalf("deliverOne() = %t, %v, want %t, nil", got, err, want)
+			t.Fatalf("deliver() = %t, %v, want %t, nil", got, err, want)
 		}
 	}
 	if len(sent) != 4 || sent[0].EventID != sent[2].EventID ||
@@ -95,7 +96,7 @@ func TestOrderOutboxDefersHungPublish(t *testing.T) {
 		enqueueOrderEvents(t, d, healthy, biz.OrderEventPlaced)
 		var delivered []uuid.UUID
 		relay := &OrderOutboxRelay{
-			data: d, logger: slog.New(slog.DiscardHandler),
+			data: d, batch: 1, logger: slog.New(slog.DiscardHandler),
 			publish: func(ctx context.Context, event *ent.Outbox) error {
 				if event.AggregateID == hung {
 					<-ctx.Done()
@@ -106,8 +107,8 @@ func TestOrderOutboxDefersHungPublish(t *testing.T) {
 			},
 		}
 		for range 2 {
-			if worked, err := relay.deliverOne(ctx); err != nil || !worked {
-				t.Fatalf("deliverOne() = %t, %v, want true, nil", worked, err)
+			if worked, err := relay.deliver(ctx); err != nil || !worked {
+				t.Fatalf("deliver() = %t, %v, want true, nil", worked, err)
 			}
 		}
 		if !slices.Equal(delivered, []uuid.UUID{healthy}) {
@@ -133,17 +134,85 @@ func TestOrderOutboxRetriesDoNotStarveOtherOrders(t *testing.T) {
 	}
 	var sent []uuid.UUID
 	relay := &OrderOutboxRelay{
-		data: d, logger: slog.New(slog.DiscardHandler),
+		data: d, batch: 1, logger: slog.New(slog.DiscardHandler),
 		publish: func(_ context.Context, event *ent.Outbox) error {
 			sent = append(sent, event.AggregateID)
 			return nil
 		},
 	}
-	if worked, err := relay.deliverOne(ctx); err != nil || !worked {
-		t.Fatalf("deliverOne() = %t, %v, want true, nil", worked, err)
+	if worked, err := relay.deliver(ctx); err != nil || !worked {
+		t.Fatalf("deliver() = %t, %v, want true, nil", worked, err)
 	}
 	if !slices.Equal(sent, []uuid.UUID{waiting}) {
 		t.Fatalf("relay sent %v first, want %s, which waited longer", sent, waiting)
+	}
+}
+
+// TestOrderOutboxPublishesOrdersConcurrently checks that one poll sends a row of
+// every waiting order at once, that the later rows of an order wait for its
+// first one, and that a failed row is the only one kept.
+func TestOrderOutboxPublishesOrdersConcurrently(t *testing.T) {
+	ctx := t.Context()
+	d := newTestData(t)
+	orders := make([]uuid.UUID, 3)
+	for i := range orders {
+		orders[i] = uuid.Must(uuid.NewV7())
+		enqueueOrderEvents(t, d, orders[i], biz.OrderEventPlaced, biz.OrderEventReserved)
+	}
+	var (
+		mu       sync.Mutex
+		sent     []string
+		inFlight sync.WaitGroup
+	)
+	inFlight.Add(len(orders))
+	relay := &OrderOutboxRelay{
+		data: d, batch: 10, logger: slog.New(slog.DiscardHandler),
+		publish: func(ctx context.Context, event *ent.Outbox) error {
+			mu.Lock()
+			sent = append(sent, event.AggregateID.String()+" "+event.EventType)
+			mu.Unlock()
+			inFlight.Done()
+			all := make(chan struct{})
+			go func() { inFlight.Wait(); close(all) }()
+			select {
+			case <-all:
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+				return errors.New("the other orders were not sent at the same time")
+			}
+			if event.AggregateID == orders[1] {
+				return errors.New("broker unavailable")
+			}
+			return nil
+		},
+	}
+	if worked, err := relay.deliver(ctx); err != nil || !worked {
+		t.Fatalf("deliver() = %t, %v, want true, nil", worked, err)
+	}
+	slices.Sort(sent)
+	want := []string{orders[0].String() + " order.placed", orders[1].String() + " order.placed", orders[2].String() + " order.placed"}
+	slices.Sort(want)
+	if !slices.Equal(sent, want) {
+		t.Fatalf("sent %v, want the first event of each order %v", sent, want)
+	}
+	left, err := d.db.Outbox.Query().Order(outbox.ByID()).All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	for _, row := range left {
+		kept = append(kept, row.AggregateID.String()+" "+row.EventType)
+		if deferred := row.AvailableAt.After(time.Now()); deferred != (row.AggregateID == orders[1] && row.EventType == "order.placed") {
+			t.Errorf("row %s %s deferred = %t", row.AggregateID, row.EventType, deferred)
+		}
+	}
+	if want := []string{
+		orders[0].String() + " order.reserved",
+		orders[1].String() + " order.placed", orders[1].String() + " order.reserved",
+		orders[2].String() + " order.reserved",
+	}; !slices.Equal(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }
 
@@ -200,7 +269,7 @@ func testOrderOutboxStop(t *testing.T, acknowledge bool) {
 	inFlight := make(chan struct{})
 	ack := make(chan struct{})
 	relay := &OrderOutboxRelay{
-		data: d, logger: slog.New(slog.DiscardHandler),
+		data: d, batch: 1, logger: slog.New(slog.DiscardHandler),
 		publish: func(ctx context.Context, _ *ent.Outbox) error {
 			close(inFlight)
 			select {
@@ -295,7 +364,7 @@ func TestOrderEventCarriesTraceToRelay(t *testing.T) {
 
 	var published trace.SpanContext
 	relay := &OrderOutboxRelay{
-		data: d, logger: slog.New(slog.DiscardHandler),
+		data: d, batch: 1, logger: slog.New(slog.DiscardHandler),
 		publish: func(ctx context.Context, _ *ent.Outbox) error {
 			published = trace.SpanContextFromContext(ctx)
 			return nil
@@ -303,8 +372,8 @@ func TestOrderEventCarriesTraceToRelay(t *testing.T) {
 	}
 	// The relay's own ctx carries no trace: the one it publishes with comes
 	// from the row.
-	if worked, err := relay.deliverOne(t.Context()); err != nil || !worked {
-		t.Fatalf("deliverOne() = %t, %v", worked, err)
+	if worked, err := relay.deliver(t.Context()); err != nil || !worked {
+		t.Fatalf("deliver() = %t, %v", worked, err)
 	}
 	if published.TraceID() != span.TraceID() || published.SpanID() != span.SpanID() {
 		t.Fatalf("relay published with trace %s/%s, want %s/%s",
