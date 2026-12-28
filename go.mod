@@ -7,6 +7,7 @@ require (
 	entgo.io/ent v0.14.6
 	github.com/MicahParks/jwkset v0.11.4
 	github.com/MicahParks/keyfunc/v3 v3.9.2
+	github.com/XSAM/otelsql v0.44.0
 	github.com/go-kratos/aip-go/ents v0.0.0-20260901003907-1ab5471e605b
 	github.com/go-kratos/kratos/contrib/otel/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/v3 v3.0.0
@@ -21,6 +22,7 @@ require (
 	github.com/twmb/franz-go/plugin/kotel v1.7.1
 	go.einride.tech/aip v0.87.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
+	go.opentelemetry.io/contrib/instrumentation/runtime v0.73.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.24.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.48.0
@@ -84,6 +86,7 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
+	go.opentelemetry.io/otel/metric/x v0.70.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect

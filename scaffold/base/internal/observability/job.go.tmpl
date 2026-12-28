@@ -1,0 +1,27 @@
+package observability
+
+import (
+	"context"
+	"log/slog"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+)
+
+// Job wraps one run of a job that no request starts, such as a cronjob: the run
+// gets a trace of its own, a duration measurement and a log line with its
+// outcome. The name is a metric label.
+func Job(logger *slog.Logger, name string, run func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		ctx, span := otel.Tracer("job").Start(ctx, name)
+		defer span.End()
+		finish := StartOperation(ctx, logger, "job", name)
+		err := run(ctx)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		finish(err == nil)
+		return err
+	}
+}

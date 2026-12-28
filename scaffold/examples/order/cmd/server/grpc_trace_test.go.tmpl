@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -91,7 +92,10 @@ func TestCreateOrderPropagatesTraceToOutbox(t *testing.T) {
 		t.Fatalf("CreateOrder: %v", err)
 	}
 
-	spans := recorder.Ended()
+	// The statements of the transaction are client spans below the server span.
+	spans := slices.DeleteFunc(recorder.Ended(), func(span sdktrace.ReadOnlySpan) bool {
+		return span.SpanKind() == trace.SpanKindClient
+	})
 	if len(spans) != 1 || spans[0].Name() != v1.OrderService_CreateOrder_FullMethodName {
 		t.Fatalf("expected one CreateOrder server span, got %v", spans)
 	}

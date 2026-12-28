@@ -1,12 +1,19 @@
 package data
 
 import (
+	"context"
+	"database/sql/driver"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
 
+	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
+	"github.com/XSAM/otelsql"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -23,9 +30,13 @@ func openDatabase(c *conf.Data_Database) (*entsql.Driver, error) {
 	if c.GetSource() == "" {
 		return nil, errors.New("data.database.source is empty: set KRATOS_DATABASE_SOURCE")
 	}
-	driver, err := entsql.Open(c.GetDriver(), c.GetSource())
+	telemetry := databaseTelemetry(c)
+	db, err := otelsql.Open(c.GetDriver(), c.GetSource(), telemetry...)
 	if err != nil {
 		return nil, err
+	}
+	if _, err := otelsql.RegisterDBStatsMetrics(db, telemetry...); err != nil {
+		return nil, errors.Join(err, db.Close())
 	}
 	maxOpen, maxIdle, lifetime := int(c.GetMaxOpenConns()), int(c.GetMaxIdleConns()), c.GetConnMaxLifetime().AsDuration()
 	if maxOpen <= 0 {
@@ -37,9 +48,35 @@ func openDatabase(c *conf.Data_Database) (*entsql.Driver, error) {
 	if lifetime <= 0 {
 		lifetime = defaultConnMaxLifetime
 	}
-	db := driver.DB()
 	db.SetMaxOpenConns(maxOpen)
 	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxLifetime(lifetime)
-	return driver, nil
+	return entsql.OpenDB(c.GetDriver(), db), nil
+}
+
+// databaseTelemetry puts each statement in the trace of the request that runs
+// it. A statement outside a trace, such as a poll or a readiness check, is
+// measured but starts no trace of its own. Spans hold the text of a statement,
+// never its arguments.
+func databaseTelemetry(c *conf.Data_Database) []otelsql.Option {
+	// Without interpolateParams the MySQL driver refuses arguments on the
+	// connection, and database/sql repeats the call on a prepared statement.
+	repeats := c.GetDriver() == dialect.MySQL && !strings.Contains(c.GetSource(), "interpolateParams=true")
+	return []otelsql.Option{
+		otelsql.WithAttributes(attribute.String("db.system.name", c.GetDriver())),
+		otelsql.WithDisableSkipErrMeasurement(true),
+		otelsql.WithSpanOptions(otelsql.SpanOptions{
+			DisableErrSkip:       true,
+			OmitConnResetSession: true,
+			OmitConnPrepare:      true,
+			OmitConnectorConnect: true,
+			OmitRows:             true,
+			SpanFilter: func(ctx context.Context, method otelsql.Method, _ string, args []driver.NamedValue) bool {
+				if repeats && len(args) > 0 && (method == otelsql.MethodConnQuery || method == otelsql.MethodConnExec) {
+					return false
+				}
+				return trace.SpanContextFromContext(ctx).IsValid()
+			},
+		}),
+	}
 }

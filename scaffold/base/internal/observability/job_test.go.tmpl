@@ -1,0 +1,47 @@
+package observability
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+)
+
+func TestJobTracesAndMeasuresRun(t *testing.T) {
+	reader, spans := testReader(), tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	var logs bytes.Buffer
+	cause := errors.New("storage down")
+	run := Job(slog.New(slog.NewTextHandler(&logs, nil)), "cleanup", func(ctx context.Context) error {
+		if !trace.SpanContextFromContext(ctx).IsValid() {
+			t.Error("the job runs without a span")
+		}
+		return cause
+	})
+	if err := run(t.Context()); !errors.Is(err, cause) {
+		t.Errorf("run returned %v, want %v", err, cause)
+	}
+	ended := spans.Ended()
+	if len(ended) != 1 || ended[0].Name() != "cleanup" || ended[0].Status().Code != codes.Error {
+		t.Errorf("recorded spans %v, want one failed span named cleanup", ended)
+	}
+	want := attribute.NewSet(attribute.String("stage", "job"), attribute.String("operation", "cleanup"), attribute.String("outcome", "error"))
+	if sets := durations(t, reader); !slices.ContainsFunc(sets, func(set attribute.Set) bool { return set.Equals(&want) }) {
+		t.Errorf("no measurement with %v in %v", want.ToSlice(), sets)
+	}
+	if !strings.Contains(logs.String(), "stage=job operation=cleanup outcome=error") {
+		t.Errorf("log does not name the job and its outcome: %s", &logs)
+	}
+}

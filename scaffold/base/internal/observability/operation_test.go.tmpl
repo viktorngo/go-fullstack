@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
@@ -22,6 +23,14 @@ type operationTransport struct {
 }
 
 func (t operationTransport) Operation() string { return t.operation }
+
+// testReader reads every metric of this package. The global meter hands its
+// instruments to the first provider only, so the tests share one.
+var testReader = sync.OnceValue(func() sdkmetric.Reader {
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	return reader
+})
 
 // durations returns the attribute sets of the operation histogram.
 func durations(t *testing.T, reader sdkmetric.Reader) []attribute.Set {
@@ -46,10 +55,7 @@ func durations(t *testing.T, reader sdkmetric.Reader) []attribute.Set {
 // TestServerMeasuresOperation checks that the metric and the log name the
 // operation and tell a rejected request from a failure of the service.
 func TestServerMeasuresOperation(t *testing.T) {
-	previousProvider := otel.GetMeterProvider()
-	reader := sdkmetric.NewManualReader()
-	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
-	t.Cleanup(func() { otel.SetMeterProvider(previousProvider) })
+	reader := testReader()
 	var logs bytes.Buffer
 	previousLogger := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))

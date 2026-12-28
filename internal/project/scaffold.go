@@ -201,7 +201,7 @@ var base = []string{
 	".gitignore", ".dockerignore", "LICENSE", "README.md", "Dockerfile", "Makefile",
 	".gitlab-ci.yml", ".go-arch-lint.yml", "internal/archtest",
 	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
-	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/config_test.go", "cmd/server/telemetry.go", "cmd/server/components/components.go",
+	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/config_test.go", "cmd/server/telemetry.go", "cmd/server/telemetry_test.go", "cmd/server/components/components.go",
 	"internal/conf/conf.proto", "internal/server/health.go", "internal/server/health_test.go",
 }
 
@@ -225,7 +225,7 @@ var exampleFiles = []string{
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
-	"internal/security", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
+	"internal/security", "internal/observability/job.go", "internal/observability/job_test.go", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go",
 	"internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go",
 	"internal/service/inventory.go", "internal/service/inventory_test.go",
 	// The example's ProviderSets, and the Temporal client the order
@@ -247,7 +247,7 @@ const exampleOAuth2Test = "internal/server/order_test.go"
 var noneSharedFiles = []string{
 	"internal/biz/biz.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep", "configs/database.yaml",
-	"internal/security", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
+	"internal/security", "internal/observability/job.go", "internal/observability/job_test.go", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "internal/service/service.go",
 }
 
 // apiTests are the API tests that need more than one component: the OAuth2

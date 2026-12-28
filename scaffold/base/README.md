@@ -374,6 +374,37 @@ services:
       KAFKA_TOPICS: <resource>.events <resource>.events.dlq
 ```
 
+## Observability
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the OTLP/gRPC address of an OpenTelemetry
+Collector (`http://collector:4317`) to export traces, metrics and logs. Without
+it a process exports nothing and logs to standard output only.
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `..._METRICS_ENDPOINT` and
+`..._LOGS_ENDPOINT` turn on one signal each. `OTEL_SERVICE_NAME` and
+`OTEL_RESOURCE_ATTRIBUTES` (`deployment.environment.name=production`) say which
+deployment the data comes from.
+
+| Metric | What it tells |
+|---|---|
+| `operation.duration` | Time, rate and outcome of every request, Kafka record, Temporal activity and job run. Labels: `stage`, `operation`, `outcome`, `code` |
+| `kafka.consumer.lag`, `kafka.dlq.messages` | Records that wait, and records that were given up on |
+| `db.sql.connection.*` | Open connections of the pool, and the time spent waiting for one |
+| `go.*` | Goroutines, heap and garbage collection |
+
+The outcome `client_error` is a request that the service refused; alert on
+`error` only.
+
+A SQL statement is a span of the request that runs it. The span holds the text of
+the statement but not its arguments, so pass values as arguments and never
+write them into the SQL.
+
+Logs are JSON lines with the trace and span IDs. `LOG_LEVEL` is `debug`, `info`
+(the default), `warn` or `error`; `LOG_FORMAT=text` is easier to read in a
+terminal. When `/readyz` fails, the log says which dependency caused it.
+
+`make build` and `docker build --build-arg VERSION=v1.2.3 .` put the version in
+every span, metric and log line as `service.version`.
+
 ## Run components directly
 
 `configs/database.yaml` leaves the database driver empty, so a process started

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"sync"
@@ -11,6 +13,7 @@ import (
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
 	"github.com/go-kratos/kratos/v3/log"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
@@ -28,6 +31,10 @@ const defaultServiceName = "{{SERVICE_NAME}}"
 // setupTelemetry installs providers before Wire builds transport middleware and clients.
 // A tracer provider is always installed so spans propagate even without an OTLP endpoint.
 func setupTelemetry(ctx context.Context, mode string) (_ *slog.Logger, _ func(context.Context) error, err error) {
+	stdout, level, err := newLogHandler(os.Stdout)
+	if err != nil {
+		return nil, nil, err
+	}
 	name := Name
 	if name == "" {
 		name = defaultServiceName
@@ -83,8 +90,9 @@ func setupTelemetry(ctx context.Context, mode string) (_ *slog.Logger, _ func(co
 		if err != nil {
 			return nil, nil, err
 		}
-		mp = sdkmetric.NewMeterProvider(sdkmetric.WithResource(res),
-			sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exporter)))
+		if mp, err = newMeterProvider(res, sdkmetric.NewPeriodicReader(exporter)); err != nil {
+			return nil, nil, err
+		}
 		shutdowns = append(shutdowns, mp.Shutdown)
 	}
 
@@ -109,12 +117,12 @@ func setupTelemetry(ctx context.Context, mode string) (_ *slog.Logger, _ func(co
 	}
 	if lp != nil {
 		// Exporter errors must bypass the OTLP handler to avoid feeding failed exports back into it.
-		diagnostics := slog.New(slog.NewTextHandler(os.Stderr, nil))
+		diagnostics := slog.New(stdout)
 		otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 			diagnostics.Error("OpenTelemetry export failed", "err", err)
 		}))
 	}
-	return newLogger(mode, res, lp), shutdown, nil
+	return newLogger(mode, res, stdout, level, lp), shutdown, nil
 }
 
 func otlpConfigured(signal string) bool {
@@ -122,13 +130,57 @@ func otlpConfigured(signal string) bool {
 		os.Getenv("OTEL_EXPORTER_OTLP_"+signal+"_ENDPOINT") != ""
 }
 
-func newLogger(mode string, res *resource.Resource, provider *sdklog.LoggerProvider) *slog.Logger {
+// newMeterProvider also measures the Go runtime: goroutines, heap and GC.
+func newMeterProvider(res *resource.Resource, reader sdkmetric.Reader) (*sdkmetric.MeterProvider, error) {
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res), sdkmetric.WithReader(reader))
+	if err := runtime.Start(runtime.WithMeterProvider(mp)); err != nil {
+		return nil, err
+	}
+	return mp, nil
+}
+
+// newLogHandler writes to w what LOG_LEVEL (debug, info, warn or error; info by
+// default) lets through, as LOG_FORMAT (json by default, or text).
+func newLogHandler(w io.Writer) (slog.Handler, slog.Level, error) {
+	level := slog.LevelInfo
+	if value := os.Getenv("LOG_LEVEL"); value != "" {
+		if err := level.UnmarshalText([]byte(value)); err != nil {
+			return nil, level, fmt.Errorf("LOG_LEVEL: %w", err)
+		}
+	}
+	opts := &slog.HandlerOptions{AddSource: true, Level: level}
+	switch format := os.Getenv("LOG_FORMAT"); format {
+	case "", "json":
+		return slog.NewJSONHandler(w, opts), level, nil
+	case "text":
+		return slog.NewTextHandler(w, opts), level, nil
+	default:
+		return nil, level, fmt.Errorf("LOG_FORMAT: unknown format %q, want json or text", format)
+	}
+}
+
+// minLevel drops records below level. The OTLP handler takes every record.
+type minLevel struct {
+	slog.Handler
+	level slog.Level
+}
+
+func (h minLevel) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= h.level && h.Handler.Enabled(ctx, level)
+}
+
+func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return minLevel{h.Handler.WithAttrs(attrs), h.level}
+}
+
+func (h minLevel) WithGroup(name string) slog.Handler {
+	return minLevel{h.Handler.WithGroup(name), h.level}
+}
+
+func newLogger(mode string, res *resource.Resource, handler slog.Handler, level slog.Level, provider *sdklog.LoggerProvider) *slog.Logger {
 	name, _ := res.Set().Value("service.name")
 	stdout := log.NewLogger(
-		slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-			AddSource: true,
-			Level:     slog.LevelInfo,
-		}),
+		handler,
 		log.WithExtractor(tracing.TraceAttrs),
 	).With(
 		"service.id", id,
@@ -140,5 +192,5 @@ func newLogger(mode string, res *resource.Resource, provider *sdklog.LoggerProvi
 		return stdout
 	}
 	otlp := otelslog.NewHandler("{{SERVICE_NAME}}", otelslog.WithLoggerProvider(provider))
-	return slog.New(slog.NewMultiHandler(stdout.Handler(), otlp))
+	return slog.New(slog.NewMultiHandler(stdout.Handler(), minLevel{otlp, level}))
 }

@@ -61,9 +61,10 @@ var skeletonDrift = map[string]driftRule{
 	"cmd/server/components/cronjob/app.go": {
 		// The example's job expires stale orders; the skeleton's is a placeholder.
 		replace: [][2]string{
-			{`"github.com/viktorngo/go-fullstack/internal/biz"`, `"github.com/viktorngo/go-fullstack/internal/service"`},
+			{"\t\"github.com/viktorngo/go-fullstack/internal/biz\"\n\t\"github.com/viktorngo/go-fullstack/internal/observability\"\n",
+				"\t\"github.com/viktorngo/go-fullstack/internal/observability\"\n\t\"github.com/viktorngo/go-fullstack/internal/service\"\n"},
 			{"job *biz.MaintenanceUsecase)", "job *service.OrderExpiryJob)"},
-			{"kratos.BeforeStart(job.Run),", "kratos.BeforeStart(job.ExpireStaleOrders),"},
+			{`"maintenance", job.Run)`, `"expire_stale_orders", job.ExpireStaleOrders)`},
 		},
 	},
 	"cmd/server/components/cronjob/wire.go": {

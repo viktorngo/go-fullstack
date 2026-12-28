@@ -1,3 +1,5 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
 .PHONY: config api build generate all test lint-arch
 
 config:
@@ -39,7 +41,7 @@ test-frontend: web/node_modules/.package-lock.json
 endif
 
 build:
-	go build -o bin/server ./cmd/server
+	go build -ldflags "-X main.Version=$(VERSION)" -o bin/server ./cmd/server
 
 generate:
 	go mod tidy

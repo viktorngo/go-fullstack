@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -12,6 +15,11 @@ import (
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
 
+	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -25,6 +33,14 @@ func (poolTestDriver) Open(string) (driver.Conn, error) { return poolTestConn{},
 type poolTestConn struct{ driver.Conn }
 
 func (poolTestConn) Close() error { return nil }
+
+func (poolTestConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.ResultNoRows, nil
+}
+
+func (poolTestConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return nil, errors.New("the fake driver has no rows")
+}
 
 // TestDatabasePoolLimits checks the pool NewData opens: how many connections
 // it allows, that it keeps them all for reuse, and that it replaces each one
@@ -81,5 +97,61 @@ func TestDatabaseNeedsSource(t *testing.T) {
 	_, _, err := NewData(&conf.Data{Database: &conf.Data_Database{Driver: "pooltest"}}, slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "KRATOS_DATABASE_SOURCE") {
 		t.Fatalf("NewData without a source = %v, want an error that names KRATOS_DATABASE_SOURCE", err)
+	}
+}
+
+// TestDatabaseTelemetry: a statement joins the trace of its request, one that
+// runs outside any trace (a poll, a probe) starts none, and the pool is measured.
+func TestDatabaseTelemetry(t *testing.T) {
+	previousMeter, previousTracer := otel.GetMeterProvider(), otel.GetTracerProvider()
+	reader, spans := sdkmetric.NewManualReader(), tracetest.NewSpanRecorder()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	t.Cleanup(func() {
+		otel.SetMeterProvider(previousMeter)
+		otel.SetTracerProvider(previousTracer)
+	})
+	d, cleanup, err := NewData(&conf.Data{Database: &conf.Data_Database{Driver: "pooltest", Source: "secret-dsn"}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	exec := func(ctx context.Context) {
+		t.Helper()
+		if _, err := d.driver.DB().ExecContext(ctx, "UPDATE widgets SET name = ?", "private value"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	exec(t.Context())
+	if got := len(spans.Ended()); got != 0 {
+		t.Errorf("a statement outside a trace recorded %d spans, want 0", got)
+	}
+	ctx, parent := otel.Tracer("test").Start(t.Context(), "request")
+	exec(ctx)
+	ended := spans.Ended()
+	if len(ended) != 1 || ended[0].Parent().SpanID() != parent.SpanContext().SpanID() {
+		t.Fatalf("recorded %d spans, want one child of the request", len(ended))
+	}
+	recorded := fmt.Sprint(ended[0].Attributes())
+	if !strings.Contains(recorded, "UPDATE widgets") {
+		t.Errorf("the span does not show the statement: %s", recorded)
+	}
+	if strings.Contains(recorded, "private value") || strings.Contains(recorded, "secret-dsn") {
+		t.Errorf("the span shows an argument or the DSN: %s", recorded)
+	}
+
+	var metrics metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &metrics); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, scope := range metrics.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			names = append(names, m.Name)
+		}
+	}
+	if !slices.Contains(names, "db.sql.connection.open") {
+		t.Errorf("no pool metric among %v", names)
 	}
 }
