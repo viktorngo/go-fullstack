@@ -1,8 +1,8 @@
 diff --git a/internal/biz/order.go b/internal/biz/order.go
-index b7d7aad..dbe9b9b 100644
+index eff1d68..c6d129e 100644
 --- a/internal/biz/order.go
 +++ b/internal/biz/order.go
-@@ -112,6 +112,8 @@ type Order struct {
+@@ -117,6 +117,8 @@ type Order struct {
  	CreatedAt    time.Time
  	UpdatedAt    time.Time
  	Version      int64
@@ -10,12 +10,12 @@ index b7d7aad..dbe9b9b 100644
 +	Source *orderv1.Order
  }
  
- // LinesTotal returns the sum of quantity * unit price over the lines.
+ // LinesTotal returns the sum of quantity * unit price over the lines, or
 diff --git a/internal/service/order.go b/internal/service/order.go
-index 089fa18..1b38386 100644
+index 47906a3..bfb7940 100644
 --- a/internal/service/order.go
 +++ b/internal/service/order.go
-@@ -209,7 +209,7 @@ func convertOrder(order *v1.Order) *biz.Order {
+@@ -217,7 +217,7 @@ func convertOrder(order *v1.Order) *biz.Order {
  	for _, line := range order.GetLines() {
  		lines = append(lines, biz.OrderLine{SKU: line.GetSku(), Quantity: line.GetQuantity()})
  	}

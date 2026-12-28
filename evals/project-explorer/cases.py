@@ -68,7 +68,7 @@ CASES = {
             "server.NewKafkaServer": (SERVER_KAFKA, "func NewKafkaServer("),
             "service.OrderEventHandler.HandleOrderEvent": (SERVICE_EVENT, "func (h *OrderEventHandler) HandleOrderEvent("),
             "biz.OrderEventUsecase.HandleOrderEvent": (BIZ_EVENT, "func (uc *OrderEventUsecase) HandleOrderEvent("),
-            "biz.OrderWorkflowStarter.StartOrderFulfillment": (BIZ_EVENT, "StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) error"),
+            "biz.OrderWorkflowStarter.StartOrderFulfillment": (BIZ_EVENT, "StartOrderFulfillment(ctx context.Context, orderID uuid.UUID) (running bool, err error)"),
             "data.orderWorkflowStarter.StartOrderFulfillment": (DATA_WORKFLOW, "func (s *orderWorkflowStarter) StartOrderFulfillment("),
         },
         relations={
@@ -99,11 +99,11 @@ CASES = {
             "biz.OrderEventPublisher.PublishOrderEvent": (BIZ_EVENT, "PublishOrderEvent(context.Context, *OrderEvent) error"),
             "data.orderEventPublisher.PublishOrderEvent": (DATA_EVENT, "func (orderEventPublisher) PublishOrderEvent("),
             "biz.OrderUsecase.publish": (BIZ_ORDER, "func (uc *OrderUsecase) publish("),
-            "biz.OrderUsecase.Create": (BIZ_ORDER, "func (uc *OrderUsecase) Create("),
+            "biz.OrderUsecase.place": (BIZ_ORDER, "func (uc *OrderUsecase) place("),
             "biz.OrderUsecase.change": (BIZ_ORDER, "func (uc *OrderUsecase) change("),
         },
         relations={
-            ("call", "biz.OrderUsecase.Create", "biz.OrderUsecase.publish"):
+            ("call", "biz.OrderUsecase.place", "biz.OrderUsecase.publish"):
                 (BIZ_ORDER, "return uc.publish(ctx, OrderEventPlaced, created)"),
             ("call", "biz.OrderUsecase.change", "biz.OrderUsecase.publish"):
                 (BIZ_ORDER, "return uc.publish(ctx, orderEventTypes[target], changed)"),

@@ -1,8 +1,8 @@
 diff --git a/internal/biz/order.go b/internal/biz/order.go
-index b7d7aad..a5a3a81 100644
+index eff1d68..037018a 100644
 --- a/internal/biz/order.go
 +++ b/internal/biz/order.go
-@@ -7,6 +7,7 @@ import (
+@@ -8,6 +8,7 @@ import (
  	"slices"
  	"strings"
  	"time"
@@ -10,7 +10,7 @@ index b7d7aad..a5a3a81 100644
  
  	orderv1 "github.com/viktorngo/go-fullstack/api/order/v1"
  
-@@ -481,6 +482,9 @@ func validateNewOrder(order *Order) error {
+@@ -512,6 +513,9 @@ func validateNewOrder(order *Order) error {
  		if strings.TrimSpace(line.SKU) == "" || line.Quantity <= 0 {
  			return ErrOrderInvalidArgument
  		}
@@ -21,10 +21,10 @@ index b7d7aad..a5a3a81 100644
  	}
  	// order_lines is unique on (order_id, sku): a sku may appear only once.
 diff --git a/internal/biz/order_test.go b/internal/biz/order_test.go
-index 0defc03..1dbb27d 100644
+index d6dc9a8..dc711cf 100644
 --- a/internal/biz/order_test.go
 +++ b/internal/biz/order_test.go
-@@ -354,6 +354,7 @@ func TestOrderCreateRejectsInvalidInput(t *testing.T) {
+@@ -406,6 +406,7 @@ func TestOrderCreateRejectsInvalidInput(t *testing.T) {
  		"no customer":       {Lines: []OrderLine{line}},
  		"no lines":          {CustomerID: "alice"},
  		"empty sku":         {CustomerID: "alice", Lines: []OrderLine{{SKU: " ", Quantity: 1}}},

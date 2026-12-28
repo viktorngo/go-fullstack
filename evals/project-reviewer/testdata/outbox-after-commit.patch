@@ -1,10 +1,10 @@
 diff --git a/internal/biz/order.go b/internal/biz/order.go
-index b7d7aad..e7329c3 100644
+index eff1d68..d508060 100644
 --- a/internal/biz/order.go
 +++ b/internal/biz/order.go
-@@ -286,14 +286,16 @@ func (uc *OrderUsecase) Create(ctx context.Context, order *Order) (*Order, error
+@@ -344,14 +344,16 @@ func (uc *OrderUsecase) place(ctx context.Context, order *Order) (*Order, error)
  	var created *Order
- 	err := uc.tx.InTx(ctx, func(ctx context.Context) error {
+ 	err = uc.tx.InTx(ctx, func(ctx context.Context) error {
  		var err error
 -		if created, err = uc.repo.CreateOrder(ctx, placed); err != nil {
 -			return err
