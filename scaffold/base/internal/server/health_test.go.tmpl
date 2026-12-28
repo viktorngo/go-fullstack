@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"context"
 	"errors"
 	"net/http"
@@ -45,5 +48,35 @@ func TestHealthServerBoundsIdleConnections(t *testing.T) {
 	srv := NewHealthServer("127.0.0.1:0")
 	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 {
 		t.Fatalf("ReadHeaderTimeout = %v, IdleTimeout = %v; want both set", srv.ReadHeaderTimeout, srv.IdleTimeout)
+	}
+}
+
+// TestHealthServerLogsWhyNotReady: a probe sees only a 503, so the log has to
+// name the cause, once for each outage.
+func TestHealthServerLogsWhyNotReady(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	var err error
+	srv := NewHealthServer("127.0.0.1:0", func(context.Context) error { return err })
+	probe := func() string {
+		logs.Reset()
+		srv.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		return logs.String()
+	}
+	if got := probe(); got != "" {
+		t.Errorf("a ready probe logged %q", got)
+	}
+	err = errors.New("dependency down")
+	if got := probe(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, "dependency down") {
+		t.Errorf("the first failure logged %q, want a warning with the cause", got)
+	}
+	if got := probe(); got != "" {
+		t.Errorf("a repeated failure logged %q", got)
+	}
+	err = nil
+	if got := probe(); !strings.Contains(got, "level=INFO") {
+		t.Errorf("the recovery logged %q, want an info line", got)
 	}
 }

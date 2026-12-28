@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -34,6 +36,7 @@ func boundConnections(srv *kratoshttp.Server) *kratoshttp.Server {
 type HealthServer struct {
 	*kratoshttp.Server
 	draining atomic.Bool
+	notReady atomic.Bool
 	checks   []func(context.Context) error
 }
 
@@ -55,19 +58,41 @@ func NewHealthServer(addr string, checks ...func(context.Context) error) *Health
 func (s *HealthServer) ready(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), readinessTimeout)
 	defer cancel()
-	if !s.draining.Load() {
-		for _, check := range s.checks {
-			if err := check(ctx); err != nil {
-				w.WriteHeader(http.StatusServiceUnavailable)
-				return
-			}
-		}
+	if s.draining.Load() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
 	}
-	if s.draining.Load() || ctx.Err() != nil {
+	err := s.check(ctx)
+	// A probe that hung up says nothing about the dependencies.
+	if !errors.Is(r.Context().Err(), context.Canceled) {
+		s.logChange(ctx, err)
+	}
+	if err != nil || s.draining.Load() {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func (s *HealthServer) check(ctx context.Context) error {
+	for _, check := range s.checks {
+		if err := check(ctx); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+// logChange logs why the process stopped being ready, and that it is ready
+// again. Probes repeat every few seconds, so it logs only a change.
+func (s *HealthServer) logChange(ctx context.Context, err error) {
+	if err != nil {
+		if s.notReady.CompareAndSwap(false, true) {
+			slog.WarnContext(ctx, "not ready", "err", err)
+		}
+	} else if s.notReady.CompareAndSwap(true, false) {
+		slog.InfoContext(ctx, "ready again")
+	}
 }
 
 func (s *HealthServer) BeginDrain() {

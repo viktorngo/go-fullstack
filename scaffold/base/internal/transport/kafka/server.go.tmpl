@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -452,7 +453,7 @@ func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler,
 		if err := spanCtx.Err(); err != nil {
 			return err
 		}
-		if err = safeHandle(spanCtx, h, msg); err == nil {
+		if err = s.safeHandle(spanCtx, h, msg); err == nil {
 			err = spanCtx.Err()
 			handled = err == nil
 			return err
@@ -478,11 +479,14 @@ func (s *Server) handleRecord(ctx context.Context, client pollClient, h Handler,
 }
 
 // safeHandle turns a handler panic into an error so one bad record cannot
-// crash the consumer without going through retry / dead-letter.
-func safeHandle(ctx context.Context, h Handler, msg *Message) (err error) {
+// crash the consumer without going through retry / dead-letter. The stack goes
+// to the log only: the error becomes a header of the dead letter.
+func (s *Server) safeHandle(ctx context.Context, h Handler, msg *Message) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("kafka: handler panic: %v", r)
+			s.logger.ErrorContext(ctx, "kafka: handler panicked",
+				"topic", msg.Topic, "panic", r, "stack", string(debug.Stack()))
 		}
 	}()
 	return h(ctx, msg)

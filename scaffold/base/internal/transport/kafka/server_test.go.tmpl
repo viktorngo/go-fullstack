@@ -345,3 +345,15 @@ func TestHandleRecordNamesTopic(t *testing.T) {
 		t.Errorf("log does not name the topic: %s", &logs)
 	}
 }
+
+func TestHandlerPanicLogsStack(t *testing.T) {
+	var logs bytes.Buffer
+	srv := NewServer(MaxRetries(0), DLQSuffix(""), Logger(slog.New(slog.NewTextHandler(&logs, nil))))
+	err := srv.handleRecord(t.Context(), nil, func(context.Context, *Message) error { panic("nil map") }, &kgo.Record{Topic: "events"})
+	if err == nil || strings.Contains(err.Error(), "goroutine") {
+		t.Errorf("handleRecord returned %v, want an error without the stack, which would reach the dead letter", err)
+	}
+	if !strings.Contains(logs.String(), "nil map") || !strings.Contains(logs.String(), "server_test.go") {
+		t.Errorf("log does not show where the handler panicked: %s", &logs)
+	}
+}
