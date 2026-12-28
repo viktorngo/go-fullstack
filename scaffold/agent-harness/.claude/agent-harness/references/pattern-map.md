@@ -40,7 +40,7 @@ resource. The step-by-step checklist is in `add-a-resource.md`.
 | A gRPC server-streaming RPC | `examples/order/internal/service/order.go.txt` |
 | Service tests with a faked usecase | `examples/order/internal/service/order_test.go.txt` |
 | A second service with its own scopes (operator stock management) | `examples/order/internal/service/inventory.go.txt` |
-| Per-caller ownership (the customer sees only their orders) | `examples/order/internal/service/caller.go.txt` |
+| Per-caller ownership (the customer sees only their orders); a project with `rest` or `grpc` already has `internal/service/caller.go`, so extend its `Caller` instead of adding a type | `examples/order/internal/service/caller.go.txt` |
 | Mapping each RPC to an OAuth2 scope | `examples/order/internal/server/oauth2.go.txt` |
 | A caller identity when OAuth2 is off (local development) | `examples/order/internal/server/caller.go.txt` |
 | Registering gRPC services | `examples/order/internal/server/grpc.go.txt` |

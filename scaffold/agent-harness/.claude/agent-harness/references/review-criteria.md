@@ -16,6 +16,7 @@ MySQL tests skip without `MYSQL_TEST_DSN`.
 | a Kafka handler | `NewKafkaServer` registers its topic. A repeated or late message does no harm. Input that no retry can fix is wrapped in `kafka.Permanent` |
 | an error or a handler | Typed messages contain no driver, SQL or host text, and an unexpected error stays untyped so that the server masks and logs it. A hand-written HTTP handler runs through `ctx.Middleware` |
 | the API or a DTO | Clients read the JSON of `openapi.yaml`: camelCase names and enums as strings. No field whose zero value is valid input is `REQUIRED`, because the HTTP server rejects that zero |
+| an RPC on data that belongs to a user | Every read, list and write is limited to `caller.Subject` from `CallerFromContext`, never to an owner id taken from the request, and a request without a caller is rejected. An RPC for operators that reaches every row has its own scope. A test shows that one caller cannot reach the data of another |
 | a provider or component | Every injector that needs it provides it, and `wire_gen.go` was regenerated |
 | `web/` | Vitest covers the new behavior and its error state |
 | a form or client that sends a version | After a 409, the user sees what the other writer saved before the next save can replace it. A form that loads the new version and keeps the old input without showing the difference loses that update |

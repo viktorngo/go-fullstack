@@ -177,6 +177,18 @@ using the `ProviderSet`s, so add new constructors there as well. A consumer
 handler runs only after `NewKafkaServer` in `internal/server/kafka.go` registers
 its topic.
 
+In a project with the `oauth2` component, map every new RPC to a scope in
+`requiredOAuth2Scope` (`internal/server/oauth2.go`). An RPC without a scope
+answers 403 to every token, and tests that run with OAuth2 off do not show it.
+Do not add OAuth2 to a project that does not have it unless the user asks.
+
+When each row belongs to a user, read the caller in the REST or gRPC handler
+with `CallerFromContext` (`internal/service/caller.go`), reject the request when
+there is none, and pass `caller.Subject` to the usecase as an argument. Limit
+every read, list and write to that owner, and answer for a row of another owner
+as for a missing one. While OAuth2 is off there is no caller, except in a project
+generated with `--example order`, where every request runs as `LocalCaller`.
+
 Compose creates only the topics that `KAFKA_TOPICS` of the `kafka-topics` service
 lists. Set it in `compose.override.yaml` to every topic and its `.dlq` topic,
 separated by spaces. When a mode starts to use the database, Kafka or Temporal,
@@ -186,6 +198,8 @@ check in the Compose files that it has the address and the `depends_on`.
 - `examples/order/internal/service/order_test.go.txt`
 - `examples/order/internal/service/order_event.go.txt`
 - `examples/order/internal/service/order_workflow.go.txt`
+- `examples/order/internal/service/caller.go.txt`
+- `examples/order/internal/server/oauth2.go.txt`
 - `examples/order/internal/server/grpc.go.txt`
 - `examples/order/internal/server/http.go.txt`
 - `examples/order/internal/server/kafka.go.txt`
