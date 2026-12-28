@@ -123,5 +123,9 @@ func TestEachLayerHasProviderSet(t *testing.T) {
 }
 
 func TestBizDoesNotImportDatabaseSQL(t *testing.T) {
-	run(t, checkBizStorageImports, "databasesql")
+	run(t, checkStorageImports, "databasesql")
+}
+
+func TestServiceDoesNotImportDatabaseSQL(t *testing.T) {
+	run(t, checkStorageImports, "servicesql")
 }

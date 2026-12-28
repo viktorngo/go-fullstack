@@ -3,7 +3,8 @@
 # layering contract: service speaks DTO <-> DO, biz owns the DO, data owns
 # the PO. internal/archtest (`go test ./...`) holds the rules this tool cannot
 # express, such as "biz uses api/... only for error reasons" and the
-# database/sql ban in biz (the tool always allows the standard library).
+# database/sql ban in biz and service (the tool always allows the standard
+# library).
 version: 3
 workdir: .
 allow:
@@ -43,28 +44,40 @@ components:
 
 commonComponents: [conf]
 
-# Third-party code biz may use. Storage clients and drivers (entgo.io/ent,
-# database drivers, Kafka, Temporal) are not listed, so biz cannot import
-# them. Add a vendor here only when it carries no storage or transport.
+# Third-party code biz and service may use. Storage clients and drivers
+# (entgo.io/ent, database drivers) and the Kafka and Temporal clients are not
+# listed, so neither can import them. Add a vendor here only when it carries no
+# storage, and give biz only those that carry no transport either.
 vendors:
-  kratos: { in: github.com/go-kratos/kratos/** }
-  wire:   { in: github.com/google/wire }
-  uuid:   { in: github.com/google/uuid }
-  aip:    { in: go.einride.tech/aip/** }
-  otel:   { in: go.opentelemetry.io/otel/** }
+  kratos-errors: { in: github.com/go-kratos/kratos/*/errors }
+  kratos:        { in: github.com/go-kratos/kratos/** }
+  wire:          { in: github.com/google/wire }
+  uuid:          { in: github.com/google/uuid }
+  aip:           { in: go.einride.tech/aip/** }
+  otel:          { in: go.opentelemetry.io/otel/** }
+  protobuf:      { in: [google.golang.org/protobuf/**, google.golang.org/genproto/**] }
+  grpc:          { in: google.golang.org/grpc/** }
+  # Workflow and activity code, not go.temporal.io/sdk/client: data starts
+  # workflows.
+  workflow:
+    in:
+      - go.temporal.io/sdk/workflow
+      - go.temporal.io/sdk/activity
+      - go.temporal.io/sdk/temporal
+      - go.temporal.io/sdk/log
 
 deps:
   biz:
     # api only for the error reason enums; internal/archtest checks the symbols.
     mayDependOn: [api]
-    canUse: [kratos, wire, uuid, aip, otel]
+    canUse: [kratos-errors, wire, uuid, aip, otel]
   data:
     # api only for the event publisher, which builds the topic record.
     mayDependOn: [biz, ent, api, security]
     anyVendorDeps: true
   service:
     mayDependOn: [biz, api, transport]
-    anyVendorDeps: true
+    canUse: [kratos, wire, uuid, aip, otel, protobuf, grpc, workflow]
   server:
     mayDependOn: [root, api, biz, service, transport, observability, security]
     anyVendorDeps: true

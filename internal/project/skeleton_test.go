@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -916,6 +917,59 @@ func TestArchLintFailsOnBadImport(t *testing.T) {
 	output, err = archLintCheck(t, dir)
 	if err == nil || !strings.Contains(output, "Component data shouldn't depend on example.com/skeleton/internal/service") {
 		t.Fatalf("go-arch-lint accepted a data sub-package importing service: %v\n%s", err, output)
+	}
+}
+
+// TestArchLintLimitsVendors proves .go-arch-lint.yml keeps transports out of
+// biz and storage and messaging clients out of both biz and service.
+func TestArchLintLimitsVendors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("go run downloads go-arch-lint")
+	}
+	dir := newSkeleton(t)
+	refused := map[string][]string{
+		"biz": {
+			"github.com/go-kratos/kratos/v3/transport/http",
+			"github.com/twmb/franz-go/pkg/kgo",
+		},
+		"service": {
+			"entgo.io/ent/dialect/sql",
+			"github.com/go-sql-driver/mysql",
+			"github.com/twmb/franz-go/pkg/kgo",
+			"go.temporal.io/sdk/client",
+		},
+	}
+	allowed := map[string][]string{
+		"biz":     {"github.com/go-kratos/kratos/v3/errors", "go.einride.tech/aip/filtering"},
+		"service": {"github.com/go-kratos/kratos/v3/transport", "go.temporal.io/sdk/workflow", "google.golang.org/protobuf/proto"},
+	}
+	for _, layer := range []string{"biz", "service"} {
+		var src strings.Builder
+		fmt.Fprintf(&src, "package %s\n\nimport (\n", layer)
+		for _, path := range append(slices.Clone(refused[layer]), allowed[layer]...) {
+			fmt.Fprintf(&src, "\t_ %q\n", path)
+		}
+		src.WriteString(")\n")
+		if err := os.WriteFile(filepath.Join(dir, "internal", layer, "arch_vendors.go"), []byte(src.String()), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output, _ := archLintCheck(t, dir)
+	for _, layer := range []string{"biz", "service"} {
+		notice := "Component " + layer + " shouldn't depend on "
+		for _, path := range refused[layer] {
+			if !strings.Contains(output, notice+path+" ") {
+				t.Errorf("go-arch-lint let %s import %s", layer, path)
+			}
+		}
+		for _, path := range allowed[layer] {
+			if strings.Contains(output, notice+path+" ") {
+				t.Errorf("go-arch-lint refused %s in %s", path, layer)
+			}
+		}
+	}
+	if t.Failed() {
+		t.Log(output)
 	}
 }
 

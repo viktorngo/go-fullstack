@@ -324,17 +324,18 @@ func isWireNewSet(spec *ast.ValueSpec, i int, wireNames map[string]bool) bool {
 	return ok && fn == "NewSet"
 }
 
-// checkBizStorageImports enforces that biz never imports database/sql or its
-// subpackages. go-arch-lint always allows the standard library, so this rule
+// checkStorageImports enforces that biz and service never import database/sql
+// or its subpackages. go-arch-lint always allows the standard library, so this rule
 // lives here; third-party storage drivers are rejected by .go-arch-lint.yml.
-func checkBizStorageImports(p project) report {
+func checkStorageImports(p project) report {
 	var r report
 	isSQL := under("database/sql")
-	for _, f := range layerFiles(p, biz, true, &r) {
+	files := append(layerFiles(p, biz, true, &r), layerFiles(p, service, true, &r)...)
+	for _, f := range files {
 		for _, spec := range f.ast.Imports {
 			importPath, _ := strconv.Unquote(spec.Path.Value)
 			if isSQL(importPath) {
-				r.violations = append(r.violations, fmt.Sprintf("%s: biz imports %s; storage belongs in internal/data behind a biz repo interface", f.pos(spec.Pos()), importPath))
+				r.violations = append(r.violations, fmt.Sprintf("%s: %s imports %s; storage belongs in internal/data behind a biz repo interface", f.pos(spec.Pos()), f.layer, importPath))
 			}
 		}
 	}

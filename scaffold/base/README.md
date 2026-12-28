@@ -213,8 +213,8 @@ those two by hand if they need them. Run `make lint-arch` (go-arch-lint, `.go-ar
 check layer imports; `go test ./internal/archtest/` checks repo constructors,
 context flow and provider sets, and CI runs both.
 
-`biz` may use only the third-party libraries listed under `deps.biz.canUse` in
-`.go-arch-lint.yml`. To allow a new library in `biz`, declare it under
+`biz` and `service` may use only the third-party libraries listed under their
+`canUse` in `.go-arch-lint.yml`. To allow a new library, declare it under
 `vendors` and add its name to `canUse`. Do not add storage drivers, Kafka or
 Temporal clients there; those belong in `internal/data`.
 
