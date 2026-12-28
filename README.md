@@ -617,18 +617,24 @@ endpoint to export all three signals. Set `OTEL_SERVICE_NAME` and
 The SDK batches traces and logs, exports metrics periodically, and flushes
 telemetry on graceful shutdown.
 
-The Compose playground includes Grafana with Tempo, Loki, and Prometheus.
-The Kubernetes guide covers configuration of the Collector endpoint and
-backlog alerts for your deployment. [Local observability playground](#observability-playground)
-· [Kubernetes deployment guide](demos/deploy/kubernetes/README.md)
+A generated project has Prometheus alerting rules and a Grafana dashboard in
+`deploy/observability/`
+([template source](scaffold/base/deploy/observability)). The Order example adds
+rules for its outbox in
+[`outbox-alerts.yaml`](scaffold/examples/order/deploy/observability/outbox-alerts.yaml).
+Load the rules into Prometheus or Mimir, import the dashboard, and set the
+thresholds from what the service does on a normal day. The
+[generated project guide](scaffold/base/README.md#observability) lists the
+metrics.
 
 ## Kubernetes
 
-The [Kubernetes deployment guide](demos/deploy/kubernetes/README.md) covers
-the migration Job, API and worker Deployments, and the rolling-update test.
-
-Use the [staging handoff checklist](demos/deploy/kubernetes/STAGING-CHECKLIST.md)
-to verify gRPC Ingress, rollback, and alert delivery before the production canary.
+A generated project has a manifest for each of its components and a migration
+Job in `deploy/kubernetes/`. The
+[Kubernetes deployment guide](scaffold/base/deploy/kubernetes/README.md) covers
+the settings, Secrets and Kafka topics to prepare, how to release a version,
+and what the manifests leave to your platform: Ingress or Gateway, TLS,
+NetworkPolicy and autoscaling.
 
 ## Docker
 
