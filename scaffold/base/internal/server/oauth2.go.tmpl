@@ -145,8 +145,13 @@ func (a *OAuth2Authorizer) middleware(next middleware.Handler) middleware.Handle
 		if err != nil {
 			return nil, invalidToken()
 		}
+		// RFC 9068 types access tokens at+jwt, but many authorization servers
+		// send plain JWT. ID tokens are JWT too: the audience check rejects
+		// them, so the audience must name this API, never a client ID.
 		tokenType, _ := accessToken.Header["typ"].(string)
-		if !strings.EqualFold(tokenType, "at+jwt") && !strings.EqualFold(tokenType, "application/at+jwt") {
+		switch strings.ToLower(tokenType) {
+		case "at+jwt", "application/at+jwt", "jwt":
+		default:
 			return nil, invalidToken()
 		}
 		// RFC 9068 requires sub; it is the caller the request runs for.

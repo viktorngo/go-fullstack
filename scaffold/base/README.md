@@ -302,9 +302,11 @@ The Kubernetes manifests turn it on: an API deployed there does not start until
 The API fetches the JWKS at startup and caches the public keys for local
 signature verification. It refreshes the JWKS every five minutes and can
 refresh on an unknown key ID subject to rate limiting. The token needs a
-`typ` header of `at+jwt` or `application/at+jwt`, the matching `iss` and `aud`,
-an unexpired `exp`, a `sub`, and a space-separated `scope`. The API also checks
-`nbf` when present. Token validity and scope are checked when a request
+`typ` header of `at+jwt`, `application/at+jwt` or `JWT`, the matching `iss` and
+`aud`, an unexpired `exp`, a `sub`, and a space-separated `scope`. The API also
+checks `nbf` when present. ID tokens are of type `JWT` too and are told apart by
+their `aud`, which is a client ID, so give the API an audience of its own and
+never reuse a client ID. Token validity and scope are checked when a request
 or stream starts. Use short-lived access tokens so permission changes take
 effect when the token expires.
 [JWT Profile for OAuth 2.0 Access Tokens (RFC 9068)](https://www.rfc-editor.org/rfc/rfc9068.html#section-4)

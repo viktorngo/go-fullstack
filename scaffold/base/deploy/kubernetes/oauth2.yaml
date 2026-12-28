@@ -11,6 +11,7 @@ data:
   KRATOS_OAUTH2_JWKS_URL: https://idp.example.com/.well-known/jwks.json
   # Exactly the iss claim of the tokens.
   KRATOS_OAUTH2_ISSUER: https://idp.example.com
-  # The audience the authorization server issues for this API.
+  # The audience the authorization server issues for this API. Never a client
+  # ID: ID tokens carry that audience and could then pass as access tokens.
   KRATOS_OAUTH2_AUDIENCE: {{KUBE_NAME}}
   KRATOS_OAUTH2_SIGNING_ALG: RS256

@@ -69,7 +69,15 @@ func TestHTTPOAuth2Scopes(t *testing.T) {
 	notYetValid := readToken(func(_ *jwt.Token, claims *accessTokenClaims) {
 		claims.NotBefore = jwt.NewNumericDate(time.Now().Add(time.Minute))
 	})
-	idToken := readToken(func(token *jwt.Token, _ *accessTokenClaims) { token.Header["typ"] = "JWT" })
+	// An ID token is a JWT too, but its audience is the client, not this API.
+	idToken := readToken(func(token *jwt.Token, claims *accessTokenClaims) {
+		token.Header["typ"] = "JWT"
+		claims.Audience = []string{"web-client"}
+	})
+	withType := func(typ string) string {
+		return readToken(func(token *jwt.Token, _ *accessTokenClaims) { token.Header["typ"] = typ })
+	}
+	missingType := readToken(func(token *jwt.Token, _ *accessTokenClaims) { delete(token.Header, "typ") })
 	missingSubject := readToken(func(_ *jwt.Token, claims *accessTokenClaims) { claims.Subject = " " })
 	wrongAlgorithm := readToken(func(token *jwt.Token, _ *accessTokenClaims) {
 		token.Method = jwt.SigningMethodRS512
@@ -89,6 +97,8 @@ func TestHTTPOAuth2Scopes(t *testing.T) {
 		{"wrong issuer", wrongIssuer, invalidToken, http.StatusUnauthorized},
 		{"wrong audience", wrongAudience, invalidToken, http.StatusUnauthorized},
 		{"ID token", idToken, invalidToken, http.StatusUnauthorized},
+		{"logout token type", withType("logout+jwt"), invalidToken, http.StatusUnauthorized},
+		{"missing type", missingType, invalidToken, http.StatusUnauthorized},
 		{"expired", expired, invalidToken, http.StatusUnauthorized},
 		{"missing expiration", missingExpiry, invalidToken, http.StatusUnauthorized},
 		{"not yet valid", notYetValid, invalidToken, http.StatusUnauthorized},
@@ -98,6 +108,8 @@ func TestHTTPOAuth2Scopes(t *testing.T) {
 		// A valid token reaches the scope check, which denies an operation
 		// without a scope whatever the token grants.
 		{"valid token, unmapped operation", signTestAccessToken(t, key, "profile api.read api.write"), insufficientScope, http.StatusForbidden},
+		{"valid token of type JWT", withType("JWT"), insufficientScope, http.StatusForbidden},
+		{"valid token of type application/at+jwt", withType("application/at+jwt"), insufficientScope, http.StatusForbidden},
 		{"valid token without scopes", signTestAccessToken(t, key, ""), insufficientScope, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
