@@ -4,3 +4,7 @@
 bin
 web/node_modules
 web/dist
+**/.env
+**/.env.*
+**/*.key
+**/*.cert

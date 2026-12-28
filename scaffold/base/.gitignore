@@ -26,6 +26,11 @@ go.work
 Thumbs.db
 .DS_Store
 
+# Local environment files hold credentials
+.env
+.env.*
+!.env.example
+
 # project
 /.boilerplate.lock/
 *.cert

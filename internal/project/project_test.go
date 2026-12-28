@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -29,14 +30,26 @@ func TestRenderGitLabCI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var pipeline map[string]struct {
+			var sections map[string]yaml.Node
+			if err := yaml.Unmarshal(files[".gitlab-ci.yml"], &sections); err != nil {
+				t.Fatal(err)
+			}
+			type job struct {
 				Script    []string          `yaml:"script"`
 				Variables map[string]string `yaml:"variables"`
 			}
-			if err := yaml.Unmarshal(files[".gitlab-ci.yml"], &pipeline); err != nil {
-				t.Fatal(err)
+			pipeline := map[string]job{}
+			for name, section := range sections {
+				if section.Kind != yaml.MappingNode { // stages
+					continue
+				}
+				var j job
+				if err := section.Decode(&j); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				pipeline[name] = j
 			}
-			for _, job := range []string{"go-check", "arch-lint", "mysql-test", "frontend-check"} {
+			for _, job := range []string{"go-check", "arch-lint", "vuln-check", "mysql-test", "frontend-check", "image"} {
 				if len(pipeline[job].Script) == 0 {
 					t.Errorf("generated .gitlab-ci.yml has no script for %s", job)
 				}
@@ -51,6 +64,20 @@ func TestRenderGitLabCI(t *testing.T) {
 			}
 			if script := strings.Join(pipeline["frontend-check"].Script, "\n"); !strings.Contains(script, "npm --prefix web test") {
 				t.Error("frontend-check does not run the frontend's tests")
+			}
+			goCheck := strings.Join(pipeline["go-check"].Script, "\n")
+			for _, command := range []string{"go vet ./...", "go test -race ./..."} {
+				if !strings.Contains(goCheck, command) {
+					t.Errorf("go-check does not run %q", command)
+				}
+			}
+			if script := strings.Join(pipeline["image"].Script, "\n"); !strings.Contains(script, "--build-arg VERSION=") {
+				t.Error("image does not set the version of the binary")
+			}
+			for _, name := range []string{".gitignore", ".dockerignore"} {
+				if !regexp.MustCompile(`(?m)^(\*\*/)?\.env$`).Match(files[name]) {
+					t.Errorf("%s does not exclude .env", name)
+				}
 			}
 		})
 	}
