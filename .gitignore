@@ -39,6 +39,9 @@ scaffold/frontend/*/dist/
 **/web/node_modules/
 **/web/dist/
 
+# Local AI working notes (specs and plans)
+/docs/superpowers/
+
 # Develop tools
 .vscode/
 .idea/
