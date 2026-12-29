@@ -307,13 +307,31 @@ func overlayReplacements(t *testing.T) []string {
 	return targets
 }
 
-// realSource is the baseDir template file for target, with or without ".tmpl".
+// realSource is the template file for target, with or without ".tmpl": the one
+// of the MySQL layer, which the Order example uses, or else the one of baseDir.
 func realSource(root, target string) string {
-	p := filepath.Join(root, baseDir, target)
-	if fileExists(p) {
-		return p
+	for _, dir := range []string{filepath.Join(databaseDir, DatabaseMySQL), baseDir} {
+		p := filepath.Join(root, dir, target)
+		for _, name := range []string{p, p + ".tmpl"} {
+			if fileExists(name) {
+				return name
+			}
+		}
 	}
-	return p + ".tmpl"
+	return filepath.Join(root, baseDir, target+".tmpl")
+}
+
+// readSkeleton is the skeleton file as a MySQL project gets it.
+func readSkeleton(t *testing.T, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content, err = selectDatabase(content, DatabaseMySQL); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return string(content)
 }
 
 func fileExists(p string) bool {
@@ -412,11 +430,8 @@ func TestSkeletonCopiesMatchRealFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		skeleton, err := os.ReadFile(skeletonPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := checkDrift(string(real), string(skeleton), rule); err != nil {
+		skeleton := readSkeleton(t, skeletonPath)
+		if err := checkDrift(string(real), skeleton, rule); err != nil {
 			t.Errorf("%s drifted from %s: %v\nApply the change to both files or update skeletonDrift.", skeletonPath, realPath, err)
 		}
 	}
@@ -431,10 +446,7 @@ func TestSkeletonDriftDetectsEdits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		skeleton, err := os.ReadFile(skeletonPath)
-		if err != nil {
-			t.Fatal(err)
-		}
+		skeleton := readSkeleton(t, skeletonPath)
 		copyPath := filepath.Join(t.TempDir(), filepath.Base(src))
 		// Insert a line after the first shared line (line 1 is never example-only).
 		lines := strings.Split(string(real), "\n")
@@ -446,7 +458,7 @@ func TestSkeletonDriftDetectsEdits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if checkDrift(string(edited), string(skeleton), rule) == nil {
+		if checkDrift(string(edited), skeleton, rule) == nil {
 			t.Errorf("%s: an edit to a copy of %s went unnoticed", target, src)
 		}
 	}

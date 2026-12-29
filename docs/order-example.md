@@ -144,7 +144,7 @@ rejects network calls outside `web/src/api/`.
 | A Wire injector or provider set | `make generate` |
 | Several of these | `make all` |
 
-Then run `make build` and `go test ./...`. `make test-mysql` starts the MySQL of
+Then run `make build` and `go test ./...`. `make test-db` starts the MySQL of
 Compose and runs the storage tests on it. Commit the generated files together with
 their source.
 

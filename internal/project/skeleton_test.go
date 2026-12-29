@@ -180,7 +180,7 @@ func TestGeneratedProjectLicense(t *testing.T) {
 
 // rootTreeDirs are the directories that make up the example-free skeleton and
 // must not mention the example's domain.
-var rootTreeDirs = []string{baseDir, frontendDir}
+var rootTreeDirs = []string{baseDir, databaseDir, frontendDir}
 
 // rootTodoExempt lists the tracked files under rootTreeDirs allowed to mention
 // todo. The only one is a template: baseDir/compose.yaml, the Compose model

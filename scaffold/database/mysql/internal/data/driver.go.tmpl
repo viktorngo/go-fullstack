@@ -1,0 +1,22 @@
+package data
+
+import (
+	"strings"
+
+	"entgo.io/ent/dialect"
+	_ "github.com/go-sql-driver/mysql"
+)
+
+// sqlDriverName returns the name the driver of data.database.driver is
+// registered with in database/sql.
+func sqlDriverName(driver string) string { return driver }
+
+// databaseSystem returns the db.system.name attribute of the driver.
+func databaseSystem(driver string) string { return driver }
+
+// repeatsStatements reports whether a statement with arguments runs twice.
+// Without interpolateParams the MySQL driver refuses arguments on the
+// connection, and database/sql repeats the call on a prepared statement.
+func repeatsStatements(driver, source string) bool {
+	return driver == dialect.MySQL && !strings.Contains(source, "interpolateParams=true")
+}

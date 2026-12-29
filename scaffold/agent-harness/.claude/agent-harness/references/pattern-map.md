@@ -61,5 +61,5 @@ resource. The step-by-step checklist is in `add-a-resource.md`.
   `add-a-resource.md` and the layering contract in `kratos-ddd.md`, and guard
   the update with a version like `UpdateItem` in
   `examples/order/internal/data/inventory.go.txt`.
-- **Database migration**: Atlas generates it from the Ent schema. Follow step 3
+- **Database migration**: if the project has `atlas.hcl`, Atlas generates it from the Ent schema. Follow step 3
   of `add-a-resource.md`.

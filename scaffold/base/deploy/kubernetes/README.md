@@ -71,7 +71,8 @@ If the wait ends without success, read `kubectl logs "$job"` and do not roll out
 - The processes run as a user without privileges on a read-only file system. A
   process that writes files needs a volume for them.
 - Database connections add up: replicas × `max_open_conns` of all processes, one
-  extra replica of each during a rollout, must stay below the limit of MySQL.
+  extra replica of each during a rollout, must stay below the limit of the
+  database server.
 - More consumer replicas than topic partitions sit idle.
 - Nothing is reachable from outside the cluster. Add the Ingress or Gateway,
   TLS, NetworkPolicy and autoscaling of your platform.

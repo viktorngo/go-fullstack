@@ -480,11 +480,13 @@ func TestHarnessChecksImagesAndStack(t *testing.T) {
 	}
 }
 
-// TestGuidesUseComposeMySQL keeps an agent on the MySQL that the project
+// TestGuidesUseComposeDatabase keeps an agent on the database that the project
 // already has in Compose: every text that sends it to the storage tests names
-// the target that uses that server, and no guide starts another one.
-func TestGuidesUseComposeMySQL(t *testing.T) {
-	separate := regexp.MustCompile(`docker run[^\n]*mysql`)
+// the target that uses that server, and no guide starts another one. The
+// harness is the same for every database, so outside the Order examples it
+// names none.
+func TestGuidesUseComposeDatabase(t *testing.T) {
+	separate := regexp.MustCompile(`docker run[^\n]*(mysql|postgres)`)
 	for _, example := range []string{exampleNone, exampleOrder} {
 		dir := filepath.Join(t.TempDir(), "service")
 		if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, example); err != nil {
@@ -505,13 +507,30 @@ func TestGuidesUseComposeMySQL(t *testing.T) {
 				t.Error(err)
 				continue
 			}
-			if !strings.Contains(string(text), "make test-mysql") {
-				t.Errorf("%s: %s does not mention make test-mysql", example, name)
+			if !strings.Contains(string(text), "make test-db") {
+				t.Errorf("%s: %s does not mention make test-db", example, name)
 			}
 			if found := separate.Find(text); found != nil {
-				t.Errorf("%s: %s starts a MySQL besides the one in Compose: %s", example, name, found)
+				t.Errorf("%s: %s starts a database besides the one in Compose: %s", example, name, found)
 			}
 		}
+	}
+	named := regexp.MustCompile(`(?i)mysql|postgres`)
+	err := fs.WalkDir(templateFiles, agentHarnessSource, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || strings.Contains(name, "/references/examples/") {
+			return err
+		}
+		text, err := templateFiles.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if found := named.Find(text); found != nil {
+			t.Errorf("%s names one database (%s); every project gets this file", name, found)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

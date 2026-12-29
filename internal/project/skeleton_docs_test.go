@@ -150,6 +150,9 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if readme, err = selectDatabase(readme, DatabaseMySQL); err != nil {
+		t.Fatal(err)
+	}
 	guides := map[string]string{"README.md": string(readme)}
 	for _, guide := range []string{".claude/agent-harness/references/add-a-resource.md"} {
 		content, err := os.ReadFile(filepath.Join(repoPath(agentHarnessSource), filepath.FromSlash(guide)))

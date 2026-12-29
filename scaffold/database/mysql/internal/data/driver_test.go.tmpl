@@ -1,0 +1,38 @@
+package data
+
+import (
+	"database/sql"
+	"slices"
+	"testing"
+)
+
+func TestDriverNames(t *testing.T) {
+	for _, tt := range []struct{ driver, name, system string }{
+		{"mysql", "mysql", "mysql"},
+		{"pooltest", "pooltest", "pooltest"},
+	} {
+		if name, system := sqlDriverName(tt.driver), databaseSystem(tt.driver); name != tt.name || system != tt.system {
+			t.Errorf("%s: name %q, system %q; want %q, %q", tt.driver, name, system, tt.name, tt.system)
+		}
+		if !slices.Contains(sql.Drivers(), sqlDriverName(tt.driver)) {
+			t.Errorf("%s: database/sql has no driver %q", tt.driver, sqlDriverName(tt.driver))
+		}
+	}
+}
+
+// TestRepeatsStatements: a statement the driver runs twice is recorded once, on
+// the prepared statement; one it runs once is recorded on the connection.
+func TestRepeatsStatements(t *testing.T) {
+	for _, tt := range []struct {
+		driver, source string
+		want           bool
+	}{
+		{"mysql", "app@tcp(mysql:3306)/app?parseTime=true", true},
+		{"mysql", "app@tcp(mysql:3306)/app?interpolateParams=true", false},
+		{"pooltest", "pool", false},
+	} {
+		if got := repeatsStatements(tt.driver, tt.source); got != tt.want {
+			t.Errorf("repeatsStatements(%q, %q) = %t, want %t", tt.driver, tt.source, got, tt.want)
+		}
+	}
+}

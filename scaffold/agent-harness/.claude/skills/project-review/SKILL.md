@@ -58,7 +58,7 @@ production?", covers the current source:
 ## Criteria and report
 
 Apply [review criteria](../../agent-harness/references/review-criteria.md) to every change,
-in direct and delegated review. In the handoff, say whether the MySQL and
+in direct and delegated review. In the handoff, say whether the database and
 frontend tests ran, were skipped or are not affected. Before delegating a change
 that adds or removes work per item, request, or retry, check the project README
 and any relevant deployment or limit files. Include the documented workload,

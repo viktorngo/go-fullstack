@@ -210,7 +210,7 @@ var base = []string{
 
 // migrationFiles are the Atlas config, the migrate command and the migration
 // test of every project with a database mode; each example adds its own SQL.
-var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "deploy/kubernetes/migration/job.yaml"}
+var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_mysql_test.go", "deploy/kubernetes/migration/job.yaml"}
 
 var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations", "internal/data/migrations_schema_test.go")
 
@@ -224,7 +224,7 @@ var exampleFiles = append([]string{
 	"api/order/v1/order_event.proto",
 	"configs/order.yaml", "deploy/observability/outbox-alerts.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
 	"internal/biz/order_event.go", "internal/biz/payment.go", "internal/biz/payment_test.go",
-	"internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/outbox_metrics.go",
+	"internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/driver.go", "internal/data/driver_test.go", "internal/data/clients_test.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
@@ -261,7 +261,7 @@ var observabilityFiles = []string{
 // baseDir holds their example-free form; example "order" takes data.go and
 // operation.go from the overlay and its own ProviderSets from exampleFiles.
 var noneSharedFiles = append([]string{
-	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/transaction.go", "internal/data/transaction_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
+	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/transaction.go", "internal/data/transaction_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/driver.go", "internal/data/driver_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
 	"api/.gitkeep", "configs/database.yaml",
 	"internal/security", "internal/service/service.go",
 }, observabilityFiles...)
@@ -380,7 +380,8 @@ func sourcePaths(names []string, example string) []string {
 // sourceFiles reads the template files of one logical source path (a file or a
 // directory), keyed by their logical path. The harnessPaths are read from
 // agentHarnessSource and web/ from frontendLayers; every other source comes from
-// baseDir. For example "order" overlaySource is merged on top.
+// baseDir with the layer of the database merged on top. For example "order"
+// overlaySource is merged last.
 func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 	if slices.Contains(harnessPaths, source) {
 		return layerFiles(templateFiles, agentHarnessSource, source, false)
@@ -392,6 +393,11 @@ func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	layer, err := layerFiles(templateFiles, databaseDir+"/"+DatabaseMySQL, source, false)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(files, layer)
 	if example == exampleOrder {
 		overlay, err := overlaySource(source)
 		if err != nil {
@@ -400,7 +406,7 @@ func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 		maps.Copy(files, overlay)
 	}
 	if len(files) == 0 {
-		// Neither baseDir nor the overlay has this source.
+		// No layer has this source.
 		return nil, &fs.PathError{Op: "open", Path: baseDir + "/" + source, Err: fs.ErrNotExist}
 	}
 	return files, nil
@@ -505,10 +511,13 @@ func render(files []string, names []string, module, example string) (map[string]
 			continue
 		}
 		for _, name := range slices.Sorted(maps.Keys(contents)) {
-			content := contents[name]
 			target := name
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
+			}
+			content, err := selectDatabase(contents[name], DatabaseMySQL)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			// baseDir files are the example-free skeleton and name the service
 			// with tokens; order overlay files carry none.
@@ -607,6 +616,9 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 	if _, present := files["Makefile"]; !present {
 		data, err := readBase("Makefile")
 		if err != nil {
+			return err
+		}
+		if data, err = selectDatabase(data, DatabaseNone); err != nil {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(dir, "Makefile"), data, 0644); err != nil {

@@ -4,12 +4,10 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/viktorngo/go-fullstack/internal/conf"
 
-	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/XSAM/otelsql"
 	"go.opentelemetry.io/otel/attribute"
@@ -24,14 +22,14 @@ const (
 // openDatabase opens the configured database with a bounded connection pool.
 // database/sql alone opens any number of connections, keeps two for reuse and
 // never replaces one, so a burst exhausts the server and a connection the
-// server closed fails the next query. It refuses an empty source, which the
-// MySQL driver would take as a server on 127.0.0.1.
+// server closed fails the next query. It refuses an empty source, which a
+// driver may take as a server on 127.0.0.1.
 func openDatabase(c *conf.Data_Database) (*entsql.Driver, error) {
 	if c.GetSource() == "" {
 		return nil, errors.New("data.database.source is empty: set KRATOS_DATABASE_SOURCE")
 	}
 	telemetry := databaseTelemetry(c)
-	db, err := otelsql.Open(c.GetDriver(), c.GetSource(), telemetry...)
+	db, err := otelsql.Open(sqlDriverName(c.GetDriver()), c.GetSource(), telemetry...)
 	if err != nil {
 		return nil, err
 	}
@@ -59,11 +57,10 @@ func openDatabase(c *conf.Data_Database) (*entsql.Driver, error) {
 // measured but starts no trace of its own. Spans hold the text of a statement,
 // never its arguments.
 func databaseTelemetry(c *conf.Data_Database) []otelsql.Option {
-	// Without interpolateParams the MySQL driver refuses arguments on the
-	// connection, and database/sql repeats the call on a prepared statement.
-	repeats := c.GetDriver() == dialect.MySQL && !strings.Contains(c.GetSource(), "interpolateParams=true")
+	// A repeated statement is recorded once, on its second run.
+	repeats := repeatsStatements(c.GetDriver(), c.GetSource())
 	return []otelsql.Option{
-		otelsql.WithAttributes(attribute.String("db.system.name", c.GetDriver())),
+		otelsql.WithAttributes(attribute.String("db.system.name", databaseSystem(c.GetDriver()))),
 		otelsql.WithDisableSkipErrMeasurement(true),
 		otelsql.WithSpanOptions(otelsql.SpanOptions{
 			DisableErrSkip:       true,

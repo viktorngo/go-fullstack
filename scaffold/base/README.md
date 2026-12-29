@@ -36,7 +36,9 @@ docker compose ps
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `{{ENV_PREFIX}}_HTTP_PORT` |
 | `grpc` | `127.0.0.1:9000` | `{{ENV_PREFIX}}_GRPC_PORT` |
 | `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Frontend](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
+<!-- @database mysql -->
 | MySQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:13306` | `{{ENV_PREFIX}}_MYSQL_PORT` |
+<!-- @end -->
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
@@ -71,8 +73,8 @@ modified and check for conflicts without writing to the project.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
-| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL (Compose) once a database is configured |
-| `grpc` | gRPC on port 9000 | MySQL (Compose) once a database is configured |
+| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | The database (Compose) once one is configured |
+| `grpc` | gRPC on port 9000 | The database (Compose) once one is configured |
 | `consumer` | Kafka consumer transport; idles until a handler is registered | Kafka |
 | `worker` | Temporal worker | Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
@@ -117,7 +119,7 @@ client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
 ## Before you start
 
 - **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
-  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_DRIVER`
+  installed, Compose starts the database and passes `KRATOS_DATABASE_DRIVER`
   and `KRATOS_DATABASE_SOURCE` to these modes and to `cronjob`. A process started
   directly opens no database until you set both (see
   [Run components directly](#run-components-directly)).
@@ -239,7 +241,7 @@ the same contract in
      commit the reviewed SQL and `atlas.sum`; `atlas.hcl`, the Dockerfile stage
      and the Compose service are already there (see
      [Database migrations](#database-migrations));
-   - test the repo on the database that `newMigratedMySQL` in
+   - test the repo on the database that `newMigratedDB` in
      `internal/data/migrations_test.go` returns, so it runs on the migrated schema.
    Take the connection of each call from `d.conn(ctx)`, for example
    `ent.NewClient(ent.Driver(d.conn(ctx)))`, so that the repo joins the
@@ -369,7 +371,7 @@ branch to avoid duplicate runs.
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `vuln-check` | Every pipeline | Known vulnerabilities that the code calls (`govulncheck`). Only a warning on a merge request |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
-| `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations |
+| `database-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable database server: applies the migrations |
 | `image` | Default branch and tags, with a container registry in GitLab | Builds the images and pushes them, tagged with the Git tag or the commit. Docker in Docker needs a privileged runner |
 
 ## Agent Harness Kit
@@ -434,10 +436,14 @@ project. If you use the commit gate, run its `install` command again.
 ## Docker Compose configuration
 
 The Compose files are for local development only; they hold sample passwords and
-publish ports on `127.0.0.1` only. Their `mysql` service is the project's local
-database, for the app and for `make test-mysql`. Do not start another MySQL.
+publish ports on `127.0.0.1` only.
 
-MySQL is available for modes that use a database, the consumer adds Kafka, and
+<!-- @database mysql -->
+Their `mysql` service is the project's local database, for the app and for
+`make test-db`. Do not start another MySQL.
+<!-- @end -->
+
+The database is available for modes that use one, the consumer adds Kafka, and
 the worker adds Temporal. `rest`, `grpc`, `consumer`, `worker` and `cronjob` get
 the addresses of all three that are installed; a project with only `cronjob` has
 none of them. The `cronjob` mode runs once per start, so
@@ -504,6 +510,7 @@ Secrets they need and how to release a version.
 
 ## Run components directly
 
+<!-- @database mysql -->
 `configs/database.yaml` leaves the database driver empty, so a process started
 directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
 `KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true&loc=UTC`. Compose
@@ -519,11 +526,12 @@ docker compose run --rm --build migrate
 export KRATOS_DATABASE_DRIVER=mysql
 export KRATOS_DATABASE_SOURCE="$(docker compose exec -T mysql printenv MYSQL_USER):$(docker compose exec -T mysql printenv MYSQL_PASSWORD)@tcp($(docker compose port mysql 3306))/$(docker compose exec -T mysql printenv MYSQL_DATABASE)?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
 ```
+<!-- @end -->
 
 Each process opens at most 25 connections and replaces them after 3 minutes.
 Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and
 `KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below
-MySQL's `max_connections`.
+the limit of the database server.
 
 ### Run the frontend
 
@@ -552,10 +560,14 @@ same default, so start `go run ./cmd/server rest` for API calls.
 ### Database migrations
 
 `deploy/migrations` holds the SQL that Atlas applies, listed in `atlas.sum`.
-Compose runs a one-shot `migrate` service before any mode that uses MySQL;
-it does nothing while the directory is empty. To run a mode directly, install
-the Atlas CLI, set `ATLAS_DATABASE_URL` to the URL of the migration account
-(`mysql://...`, not the DSN of the app) and run `go run ./cmd/server migrate`.
+Compose runs a one-shot `migrate` service before any mode that uses the
+database; it does nothing while the directory is empty. To run a mode directly,
+install the Atlas CLI, set `ATLAS_DATABASE_URL` to the URL of the migration
+account and run `go run ./cmd/server migrate`.
+
+<!-- @database mysql -->
+That URL starts with `mysql://`; it is not the DSN of the app.
+<!-- @end -->
 
 After you change an Ent schema, run `go generate ./internal/data/ent`, then
 `atlas migrate diff <name> --env ent` with the standard Atlas CLI (its
@@ -563,15 +575,15 @@ After you change an Ent schema, run `go generate ./internal/data/ent`, then
 and commit it with `atlas.sum`. Never edit a migration that has been applied.
 
 `go test ./internal/data` checks `atlas.sum`. The tests that apply the
-migrations run on the MySQL of Compose:
+migrations run on the database of Compose:
 
 ```bash
-make test-mysql
+make test-db
 ```
 
-It starts only the `mysql` service, when it is not running yet. The tests create
-and drop databases of their own, so the data of the app stays. In
-`go test ./...` these tests skip, because `MYSQL_TEST_DSN` is not set.
+It starts only the database service, when it is not running yet. The tests
+create and drop databases of their own, so the data of the app stays. In
+`go test ./...` these tests skip, because `DATABASE_TEST_DSN` is not set.
 
 ### Configuration
 
@@ -627,11 +639,15 @@ Database:
 
 | Variable | Default | Meaning |
 |---|---|---|
+<!-- @database mysql -->
 | `KRATOS_DATABASE_DRIVER` | none | `mysql` opens the database; empty opens none |
 | `KRATOS_DATABASE_SOURCE` | none | **Secret.** DSN with `parseTime=true&loc=UTC` |
+<!-- @end -->
 | `KRATOS_DATABASE_MAX_OPEN_CONNS` | `25` | Connections one process may open |
 | `KRATOS_DATABASE_CONN_MAX_LIFETIME` | `180s` | Age at which a connection is replaced |
+<!-- @database mysql -->
 | `ATLAS_DATABASE_URL` | none | **Secret.** `mysql://...` URL of the migration account, read only by the `migrate` command |
+<!-- @end -->
 
 Kafka:
 

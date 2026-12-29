@@ -345,24 +345,26 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 
 // TestOverlayGoIsFormatted keeps every overlay Go file valid and gofmt-clean.
 func TestOverlayGoIsFormatted(t *testing.T) {
-	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {
-			return err
-		}
-		data, err := templateFiles.ReadFile(name)
+	for _, dir := range []string{databaseDir, exampleOverlayDir} {
+		err := fs.WalkDir(templateFiles, dir, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {
+				return err
+			}
+			data, err := templateFiles.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			formatted, err := format.Source(data)
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			} else if !bytes.Equal(formatted, data) {
+				t.Errorf("%s is not gofmt-formatted", name)
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		formatted, err := format.Source(data)
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-		} else if !bytes.Equal(formatted, data) {
-			t.Errorf("%s is not gofmt-formatted", name)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

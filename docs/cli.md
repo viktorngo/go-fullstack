@@ -221,7 +221,7 @@ Compose starts what the installed components depend on. The Compose files are fo
 local development, not for production.
 
 - **MySQL.** This is the project's development database; you do not need another
-  one. `make test-mysql` starts only this service and runs the tests that need
+  one. `make test-db` starts only this service and runs the tests that need
   MySQL.
 - **Frontend without `rest`.** Point `FRONTEND_API` to a REST backend that the
   container can reach. The default in Compose is

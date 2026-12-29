@@ -110,7 +110,7 @@ jobs:
 
       - name: Generate, vet and test the skeleton
         env:
-          MYSQL_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
+          DATABASE_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
         run: make test-skeleton DIR="$RUNNER_TEMP/skeleton"
 
       - name: Generated skeleton code is up to date
@@ -226,7 +226,7 @@ jobs:
         working-directory: ${{ runner.temp }}/example-order
         env:
           ORDER_OUTBOX_TEST_MYSQL_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/order_test?parseTime=true&timeout=5s
-          MYSQL_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
+          DATABASE_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
         run: go test ./...
 
       - name: Ent code is up to date

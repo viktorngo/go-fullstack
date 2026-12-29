@@ -52,13 +52,13 @@ ifneq ($(wildcard internal/data/migrations_test.go),)
 # Run the storage tests on the MySQL of this project's Compose file. They create
 # and drop databases of their own, so the development data stays. The password
 # is read from the container and never printed.
-.PHONY: test-mysql
-test-mysql:
+.PHONY: test-db
+test-db:
 	docker compose up -d --wait mysql
 	@docker compose exec -T mysql sh -c 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS order_test; CREATE DATABASE order_test"'
 	@password="$$(docker compose exec -T mysql printenv MYSQL_ROOT_PASSWORD)" && \
 	address="$$(docker compose port mysql 3306)" && \
-	export MYSQL_TEST_DSN="root:$$password@tcp($$address)/?timeout=5s" && \
+	export DATABASE_TEST_DSN="root:$$password@tcp($$address)/?timeout=5s" && \
 	export ORDER_OUTBOX_TEST_MYSQL_DSN="root:$$password@tcp($$address)/order_test?parseTime=true&timeout=5s" && \
 	go test -count=1 ./internal/data/...
 endif

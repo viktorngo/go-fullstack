@@ -42,15 +42,14 @@ message, to build its record. If another import seems needed, fix the design.
 | `make config` | Regenerate after changing `internal/conf/conf.proto` |
 | `make generate` | Refresh Wire, Ent and `go.mod` |
 | `make all` | All three |
-| `atlas migrate diff <name> --env ent` | Create a migration after `make generate` |
-| `go test ./...` | Go tests without MySQL |
-| `make test-mysql` | MySQL tests; no need to ask |
+| `atlas migrate diff <name> --env ent` | Create a migration, if `atlas.hcl` exists |
+| `go test ./...` | Go tests without a database |
+| `make test-db` | Database tests, if any; no need to ask |
 | `make lint-arch` | Check the import rules |
 | `make lint-frontend test-frontend frontend` | Check `web/` |
 | `npm run dev` | Dev server, in `web/` |
 
-The `mysql` service in Compose is the local database. Never start or ask for
-another MySQL.
+The local database is the one in Compose. Do not start another.
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
 outside its schema, and `web/src/api/generated/`. Change the source and

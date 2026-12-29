@@ -14,7 +14,7 @@ import (
 // TestMigrationsMatchSchemaMySQL applies every migration to a new database
 // and expects Ent to find nothing left to change.
 func TestMigrationsMatchSchemaMySQL(t *testing.T) {
-	client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.MySQL, newMigratedMySQL(t))))
+	client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.MySQL, newMigratedDB(t))))
 	var diff bytes.Buffer
 	if err := client.Schema.WriteTo(t.Context(), &diff, schema.WithDropColumn(true), schema.WithDropIndex(true)); err != nil {
 		t.Fatal(err)
