@@ -106,6 +106,9 @@ Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `cons
 | `rest` | `8000` | `<PREFIX>_HTTP_PORT` |
 | `grpc` | `9000` | `<PREFIX>_GRPC_PORT` |
 | `frontend-react`, `frontend-vue` hoặc `frontend-vanilla` | `3000` | `<PREFIX>_FRONTEND_PORT` |
+| MySQL (khi có `rest`, `grpc`, `consumer` hoặc `worker`) | `13306` | `<PREFIX>_MYSQL_PORT` |
+
+MySQL trong Compose là database của project khi phát triển trên máy; không cần mở thêm MySQL khác. `make test-mysql` khởi động riêng service này rồi chạy các test cần MySQL. File Compose chỉ dùng cho môi trường local, không dùng cho production.
 
 Đặt biến trong môi trường hoặc trong file `.env` của Compose nếu cổng đang được dùng. Ví dụ, trong project `--example order`, đặt `ORDER_FRONTEND_PORT=3100` rồi truy cập frontend ở `http://127.0.0.1:3100`. Đặt các tùy chỉnh Compose trong `compose.override.yaml`. Nếu project dùng file Compose riêng, thêm `./compose.boilerplate.yaml` vào `include` để dùng các dịch vụ CLI sinh ra.
 
@@ -143,7 +146,7 @@ Sau khi cập nhật, chạy `<PREFIX>_SWAGGER_ENABLED=true docker compose up --
 
 Trong project đã sinh, chạy mỗi mode trong một tiến trình riêng. Giá trị mặc định khi bỏ tên mode là component chạy được đầu tiên theo thứ tự checklist lúc tạo project. Dùng tên mode rõ ràng khi viết script.
 
-Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, chuẩn bị MySQL và đặt `KRATOS_DATABASE_SOURCE` theo cấu hình trong README của project; DSN cần `parseTime=true&loc=UTC`. Khung rỗng chưa cần database. Sau đó chạy:
+Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, khởi động MySQL trong Compose và đặt `KRATOS_DATABASE_SOURCE` bằng các lệnh ở mục "Run components directly" trong README của project; DSN cần `parseTime=true&loc=UTC`. Khung rỗng chưa cần database. Sau đó chạy:
 
 ```sh
 # Terminal 1

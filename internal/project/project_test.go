@@ -1372,3 +1372,49 @@ func TestClientTSOnlyWithRestAndFrontend(t *testing.T) {
 		}
 	}
 }
+
+// TestMakeTestMySQLUsesCompose checks that a project with storage tests runs
+// them on the MySQL of its own Compose file, and that the recipe prints no
+// password.
+func TestMakeTestMySQLUsesCompose(t *testing.T) {
+	for _, example := range []string{exampleNone, exampleOrder} {
+		for _, names := range [][]string{{"rest"}, {"frontend-react"}} {
+			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
+				dir := filepath.Join(t.TempDir(), "service")
+				if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+					t.Fatal(err)
+				}
+				cmd := exec.Command("make", "-n", "test-mysql")
+				cmd.Dir = dir
+				output, err := cmd.CombinedOutput()
+				if names[0] != "rest" {
+					if err == nil || !strings.Contains(string(output), "No rule to make target") {
+						t.Errorf("make -n test-mysql: %v; want no such target\n%s", err, output)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("make -n test-mysql: %v\n%s", err, output)
+				}
+				wants := []string{"docker compose up -d --wait mysql", "docker compose port mysql 3306", "MYSQL_TEST_DSN=", "go test -count=1 ./internal/data/..."}
+				if example == exampleOrder {
+					wants = append(wants, "ORDER_OUTBOX_TEST_MYSQL_DSN=")
+				}
+				for _, want := range wants {
+					if !strings.Contains(string(output), want) {
+						t.Errorf("make -n test-mysql lacks %q:\n%s", want, output)
+					}
+				}
+				makefile, err := os.ReadFile(filepath.Join(dir, "Makefile"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for line := range strings.Lines(string(makefile)) {
+					if strings.Contains(line, "MYSQL_ROOT_PASSWORD") && strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, "\t@") {
+						t.Errorf("make echoes the line that reads the password: %s", line)
+					}
+				}
+			})
+		}
+	}
+}

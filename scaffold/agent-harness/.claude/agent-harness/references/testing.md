@@ -17,7 +17,8 @@ Use targeted checks while iterating and the project's required checks before del
 For concurrent changes, consider the race detector and cancellation/lifecycle tests;
 record limitations. For a Go module, the default can be `go test ./...` and `go vet ./...`
 when the project has no preferred commands. Run from the actual module root and
-respect build tags. Do not silently install tooling or start external services.
+respect build tags. Do not silently install tooling or start external services;
+`make test-mysql` is the exception and needs no permission.
 
 Report commands, working directories, exit status, relevant failures, and coverage
 limits. Describe exercised behavior: a package without local test files can still
@@ -28,12 +29,14 @@ describe a skipped check or an earlier passing run as verification of the final 
 
 ## Tests that a green `go test ./...` can miss
 
-- **MySQL**: the storage tests that need MySQL skip when `MYSQL_TEST_DSN` is
-  not set. After a change to a schema, migration or query, run
-  `go test -count=1 -v ./internal/data/...` with it set to a disposable server
-  and check that they ran. The project README shows how to start one; get
-  authorization first. If you cannot, report these tests as not run. CI runs
-  them in the `mysql-test` job.
+- **MySQL**: the storage tests that need MySQL skip in `go test ./...`. After a
+  change to a schema, migration or query, run `make test-mysql`. It starts only
+  the `mysql` service of the project's Compose files and sets the variables the
+  tests read; they use databases of their own, so the development data stays.
+  Do not ask first, and do not start or ask for another MySQL. When port 13306
+  is taken, set the port variable that the project README lists. Only when Docker
+  is not running, say so and report these tests as not run. CI runs them in the
+  `mysql-test` job.
 - **Frontend**: `make test-frontend` runs Vitest in `web/`, and
   `make lint-frontend frontend` lints and builds it. Put a test beside the code
   as `*.test.ts` or `*.test.tsx`.

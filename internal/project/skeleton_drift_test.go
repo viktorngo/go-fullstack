@@ -234,7 +234,12 @@ var skeletonDrift = map[string]driftRule{
 			{first: "# The project ships without proto files, so there is nothing to generate yet.", last: "# README.md (Add your first resource) has their content."},
 			{first: "@if [ -f buf.api.yaml ] && [ -f buf.gen.yaml ]; then \\", last: "fi"},
 		},
-		realOnly: []hunk{{first: "buf generate --config buf.api.yaml --template buf.gen.yaml"}},
+		realOnly: []hunk{
+			{first: "buf generate --config buf.api.yaml --template buf.gen.yaml"},
+			// The order outbox tests need a database and a variable of their own.
+			{first: `@docker compose exec -T mysql sh -c 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS order_test; CREATE DATABASE order_test"'`},
+			{first: `export ORDER_OUTBOX_TEST_MYSQL_DSN="root:$$password@tcp($$address)/order_test?parseTime=true&timeout=5s" && \`},
+		},
 	},
 	".gitlab-ci.yml": {
 		// The order outbox tests need a database and a variable of their own.

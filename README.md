@@ -516,21 +516,22 @@ go test ./...
 
 ## Run Locally
 
-Every mode that uses MySQL needs a running MySQL 8.4 server and an existing
-database. Set `KRATOS_DATABASE_SOURCE` to your MySQL DSN with
-`parseTime=true&loc=UTC`; the sample config has no default DSN, and a process
-without one fails at startup. Install the Atlas CLI, then run the migration command from
-the project root with a MySQL URL for the migration account. The account needs
-permission to create and modify the application tables and maintain
-`atlas_schema_revisions`.
+A generated project already has a MySQL for local development: the `mysql`
+service of its Compose files, on `127.0.0.1:13306` (`<PREFIX>_MYSQL_PORT`). In
+the project, `make test-mysql` starts that service and runs the storage tests on
+it. The Compose files are not meant for production.
 
-```bash
-export ATLAS_DATABASE_URL="mysql://root:${MYSQL_ROOT_PASSWORD}@127.0.0.1:3306/test"
-go run ./cmd/server migrate
-```
+To run a mode directly, set `KRATOS_DATABASE_SOURCE` to a MySQL DSN with
+`parseTime=true&loc=UTC`; the sample config has no default DSN, and a process
+without one fails at startup. "Run components directly" in the generated README
+has the commands that migrate the MySQL of Compose and take the DSN from it.
 
 Docker Compose builds Atlas into the backend image and runs `./server migrate`
-in a one-shot service. The other modes wait for it to succeed.
+in a one-shot service. The other modes wait for it to succeed. To migrate another
+server, install the Atlas CLI and run `go run ./cmd/server migrate` with
+`ATLAS_DATABASE_URL` set to a MySQL URL for the migration account. The account
+needs permission to create and modify the application tables and maintain
+`atlas_schema_revisions`.
 
 ### Change the Order schema
 

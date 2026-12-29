@@ -59,7 +59,7 @@ func newMySQLTestData(t *testing.T) *Data {
 	t.Helper()
 	dsn := os.Getenv(mysqlTestDSNEnv)
 	if dsn == "" {
-		t.Skipf("set %s to an empty disposable MySQL database", mysqlTestDSNEnv)
+		t.Skipf("%s is not set; run make test-mysql", mysqlTestDSNEnv)
 	}
 	d, cleanup, err := NewData(&conf.Data{
 		Database: &conf.Data_Database{Driver: "mysql", Source: dsn},

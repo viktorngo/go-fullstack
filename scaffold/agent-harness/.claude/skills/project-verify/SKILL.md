@@ -16,11 +16,10 @@ Run the checks from the appropriate directories with the required environment.
 For Go changes, run `go test ./...`, `go vet ./...` and `make lint-arch` when the
 Makefile has that target. Its first run downloads the tool. For frontend changes, use the verification steps in
 [frontend-change](../frontend-change/SKILL.md). For a schema, migration or query
-change, run the MySQL tests that
-[testing guidance](../../agent-harness/references/testing.md) describes; `go test ./...` skips
-them without `MYSQL_TEST_DSN`. Include targeted regression
+change, run `make test-mysql`, which uses the project's own MySQL in Compose and
+needs no permission; `go test ./...` skips those tests. Include targeted regression
 evidence and concurrency checks when warranted. Obtain authorization before
-installing tools or starting external services.
+installing tools or starting any other service.
 
 Passing tests do not show that the images build or that the processes start.
 [Testing guidance](../../agent-harness/references/testing.md) says which changes

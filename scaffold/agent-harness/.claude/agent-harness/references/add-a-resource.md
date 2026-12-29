@@ -209,7 +209,7 @@ check in the Compose files that it has the address and the `depends_on`.
 Run `make all` to refresh Wire and `go.mod`, then `go test ./...`,
 `go vet ./...` and `make lint-arch`. With `rest` and a frontend, run
 `make client-ts` to regenerate the SDK. With a changed table or query, also run
-the MySQL tests; with a changed frontend,
+`make test-mysql`; with a changed frontend,
 `make lint-frontend test-frontend frontend`. Run
 `docker compose build`, and ask the user before you start the stack to try the
 resource. See [testing](testing.md).

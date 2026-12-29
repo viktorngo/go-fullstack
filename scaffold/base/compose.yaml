@@ -102,6 +102,8 @@ services:
       MYSQL_DATABASE: todo
       MYSQL_USER: todo
       MYSQL_PASSWORD: todo
+    ports:
+      - "127.0.0.1:${TODO_MYSQL_PORT:-13306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

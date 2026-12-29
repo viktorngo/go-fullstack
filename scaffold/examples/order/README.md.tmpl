@@ -23,6 +23,7 @@ Once the service is ready, open the URL for an installed component.
 | --- | --- | --- |
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `ORDER_HTTP_PORT` |
 | `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Order app](http://127.0.0.1:3000) | `ORDER_FRONTEND_PORT` |
+| MySQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:13306` | `ORDER_MYSQL_PORT` |
 
 Try placing an order in the app and watching its status change. With
 `rest` installed, Compose connects the frontend to the API and starts MySQL.
@@ -239,6 +240,10 @@ project. If you use the commit gate, run its `install` command again.
 
 ## Docker Compose configuration
 
+The Compose files are for local development only; they hold sample passwords and
+publish ports on `127.0.0.1` only. Their `mysql` service is the project's local
+database, for the app and for `make test-mysql`. Do not start another MySQL.
+
 Order services use MySQL, the consumer adds Kafka and initializes its topics,
 and the worker adds Temporal. The `cronjob` mode runs once per start.
 `go-fullstack add` updates
@@ -299,28 +304,22 @@ Secrets they need and how to release a version.
 
 `configs/order.yaml` has no default DSN, so a process started directly fails at startup until `KRATOS_DATABASE_SOURCE` is set to a MySQL DSN that includes `parseTime=true&loc=UTC`; with another `loc`, hosts in different time zones store different times for the same instant. Never write a DSN with a password in a file of the project.
 
-For a local server, choose a password, export it as `MYSQL_ROOT_PASSWORD` and start MySQL, which takes it from the environment:
+Use the MySQL of Compose: the first command starts it and applies the
+migrations. Run the second one in every shell that starts a process; it takes
+the settings from the container.
 
 ```bash
-docker run --rm -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=test mysql:8.4
-```
-
-In every shell that starts a process, with the same variable exported:
-
-```bash
-export KRATOS_DATABASE_SOURCE="root:${MYSQL_ROOT_PASSWORD}@tcp(127.0.0.1:3306)/test?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
+docker compose run --rm --build migrate
+export KRATOS_DATABASE_SOURCE="$(docker compose exec -T mysql printenv MYSQL_USER):$(docker compose exec -T mysql printenv MYSQL_PASSWORD)@tcp($(docker compose port mysql 3306))/$(docker compose exec -T mysql printenv MYSQL_DATABASE)?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
 ```
 
 Each process opens at most 25 connections and replaces them after 3 minutes. Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and `KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below MySQL's `max_connections`.
 
-Compose runs a one-shot `migrate` service before any mode that uses MySQL. To run
-the server directly, install the Atlas CLI and apply the same SQL first. The
-Atlas setting is a URL, so percent-encode special characters in its password.
-
-```bash
-export ATLAS_DATABASE_URL="mysql://root:${MYSQL_ROOT_PASSWORD}@127.0.0.1:3306/test"
-go run ./cmd/server migrate
-```
+Compose runs the same one-shot `migrate` service before any mode that uses MySQL.
+To migrate another server, install the Atlas CLI, set `ATLAS_DATABASE_URL` to the
+URL of the migration account (`mysql://...`, not the DSN of the app;
+percent-encode special characters in its password) and run
+`go run ./cmd/server migrate`.
 
 After editing an Ent schema, run `go generate ./internal/data/ent` and
 `atlas migrate diff <name> --env ent` with the standard Atlas CLI for its
@@ -328,15 +327,17 @@ After editing an Ent schema, run `go generate ./internal/data/ent` and
 `auto_migrate` disabled while using the shared Atlas history.
 
 `go test ./internal/data` checks `atlas.sum`. The tests that apply the
-migrations and compare them with the Ent schema need a disposable MySQL server
-on which the account may create databases; they skip when `MYSQL_TEST_DSN` is
-not set:
+migrations, compare them with the Ent schema and check the outbox run on the
+MySQL of Compose:
 
 ```bash
-docker run --rm -d --name migration-test -p 127.0.0.1:13307:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4
-MYSQL_TEST_DSN='root@tcp(127.0.0.1:13307)/' go test -count=1 ./internal/data/...
-docker rm -f migration-test
+make test-mysql
 ```
+
+It starts only the `mysql` service, when it is not running yet. The tests create
+and drop databases of their own (`order_test` among them), so the data of the app stays. In
+`go test ./...` these tests skip, because `MYSQL_TEST_DSN` and
+`ORDER_OUTBOX_TEST_MYSQL_DSN` are not set.
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
 

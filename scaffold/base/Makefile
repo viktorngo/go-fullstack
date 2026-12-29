@@ -55,6 +55,19 @@ all: config
 test:
 	go test ./...
 
+ifneq ($(wildcard internal/data/migrations_test.go),)
+# Run the storage tests on the MySQL of this project's Compose file. They create
+# and drop databases of their own, so the development data stays. The password
+# is read from the container and never printed.
+.PHONY: test-mysql
+test-mysql:
+	docker compose up -d --wait mysql
+	@password="$$(docker compose exec -T mysql printenv MYSQL_ROOT_PASSWORD)" && \
+	address="$$(docker compose port mysql 3306)" && \
+	export MYSQL_TEST_DSN="root:$$password@tcp($$address)/?timeout=5s" && \
+	go test -count=1 ./internal/data/...
+endif
+
 # Check the import rules in .go-arch-lint.yml.
 lint-arch:
 	go run github.com/fe3dback/go-arch-lint@v1.19.3 check

@@ -206,7 +206,7 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	compose := string(data)
-	for _, want := range []string{"${ORDER_HTTP_PORT:-8000}", "${ORDER_GRPC_PORT:-9000}", "${ORDER_FRONTEND_PORT:-3000}", "${ORDER_SWAGGER_ENABLED:-}", "FRONTEND_API"} {
+	for _, want := range []string{"${ORDER_HTTP_PORT:-8000}", "${ORDER_GRPC_PORT:-9000}", "${ORDER_FRONTEND_PORT:-3000}", "127.0.0.1:${ORDER_MYSQL_PORT:-13306}:3306", "${ORDER_SWAGGER_ENABLED:-}", "FRONTEND_API"} {
 		if !strings.Contains(compose, want) {
 			t.Errorf("compose lacks %s:\n%s", want, compose)
 		}

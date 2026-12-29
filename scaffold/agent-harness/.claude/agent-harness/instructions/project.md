@@ -18,9 +18,8 @@ structure.
 | `cmd/server/components/<mode>` | Wire injector of each runtime mode |
 | `web/` | Frontend; API: `web/src/api/` |
 
-A directory appears once something needs it. The session context
-lists the installed components. Add a missing one with
-`go-fullstack add <component>`, never by hand.
+A directory appears once needed. The session context lists the installed
+components. Add one with `go-fullstack add <component>`, never by hand.
 
 ## Layers
 
@@ -39,15 +38,19 @@ message, to build its record. If another import seems needed, fix the design.
 
 | Command | Use |
 |---|---|
-| `make api` | Regenerate code after a proto change |
+| `make api` | Regenerate after a proto change |
 | `make config` | Regenerate after changing `internal/conf/conf.proto` |
 | `make generate` | Refresh Wire, Ent and `go.mod` |
 | `make all` | All three |
 | `atlas migrate diff <name> --env ent` | Create a migration after `make generate` |
-| `go test ./...` | Run Go tests; MySQL tests need `MYSQL_TEST_DSN` |
-| `make lint-arch` | Check the import rules in `.go-arch-lint.yml` |
+| `go test ./...` | Go tests without MySQL |
+| `make test-mysql` | MySQL tests; no need to ask |
+| `make lint-arch` | Check the import rules |
 | `make lint-frontend test-frontend frontend` | Check `web/` |
 | `npm run dev` | Dev server, in `web/` |
+
+The `mysql` service in Compose is the local database. Never start or ask for
+another MySQL.
 
 Never edit generated files: `*.pb.go`, `<mode>/wire_gen.go`, `openapi.yaml`, Ent code
 outside its schema, and `web/src/api/generated/`. Change the source and
@@ -65,28 +68,28 @@ regenerate. Never edit an applied migration.
 
 Invoke the skill before exploring or editing. With an approved spec or plan,
 start at the first missing step. If a small change grows, stop and switch to
-brainstorm. Specs go in `docs/specs`, plans in `docs/plans`. Use this
-workflow and these directories even when another workflow plugin is installed.
+brainstorm. Specs go in `docs/specs`, plans in `docs/plans`. This holds
+even when another workflow plugin is installed.
 
 ## Approval
 
 - brainstorm, write-spec and write-plan each end the turn with one question:
-  which approach, whether the spec is approved, whether the plan is approved.
+  which approach, or whether the spec or plan is approved.
 - Only a clear yes from the user to the document you just presented is
   approval. The original request, an answer to a design question, silence and
   an agent's report are not.
-- Until the plan is approved, read code and edit the pending document only. Do
-  not touch product code, tests or configuration.
-- After approval, run every task without asking again. Stop only for an
+- Until the plan is approved, read code and edit only the pending document, not
+  product code, tests or configuration.
+- After approval, run every task without asking. Stop only for an
   irreversible operation, a security-sensitive action, an effect outside the
   repository, or a plan so wrong that the spec must change.
 - When the user says to just do it, skip the approval stops for that request.
-  State the main choices briefly, then test, review and check as usual.
+  State the main choices, then test, review and check as usual.
 
 ## Read when needed
 
 - [Layering and domain rules](../references/kratos-ddd.md)
-- [Pattern map](../references/pattern-map.md): the example file for each kind of code
-- [Add a resource](../references/add-a-resource.md): the steps for a new resource
+- [Pattern map](../references/pattern-map.md): an example of each kind of code
+- [Add a resource](../references/add-a-resource.md)
 
 @principles.md

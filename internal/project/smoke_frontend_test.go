@@ -33,6 +33,7 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 
 	compose := smokeComposeProject(t, project, composeFile,
 		"ORDER_HTTP_PORT=0",
+		"ORDER_MYSQL_PORT=0",
 		"ORDER_TEMPORAL_UI_PORT=0",
 		"ORDER_FRONTEND_PORT=0",
 	)
@@ -121,7 +122,7 @@ func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
 	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
 	checkSmokeComponents(t, project, components)
 	addSmokeGreeter(t, ctx, project)
-	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_PORT=0")
+	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_MYSQL_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_PORT=0")
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 	defer cancel()
 	// The cronjob ends by itself, which "up --wait" reports as a failure.

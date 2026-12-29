@@ -43,7 +43,7 @@ func newMigratedMySQL(t *testing.T) *stdsql.DB {
 	t.Helper()
 	dsn := os.Getenv(mysqlDSNEnv)
 	if dsn == "" {
-		t.Skipf("set %s to run against MySQL", mysqlDSNEnv)
+		t.Skipf("%s is not set; run make test-mysql", mysqlDSNEnv)
 	}
 	config, err := mysql.ParseDSN(dsn)
 	if err != nil {

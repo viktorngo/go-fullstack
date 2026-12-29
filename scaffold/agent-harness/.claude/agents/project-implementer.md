@@ -37,9 +37,10 @@ example file, the relevant source, and:
    rules.
 
 Use Bash only to run tests, static checks and the project's code generation,
-which includes `atlas migrate diff`. Report MySQL tests that skipped as not run. Do
-not install tools, start services, change Git state, or use the shell to edit
-files.
+which includes `atlas migrate diff`. Run the MySQL tests with `make test-mysql`,
+which starts the project's own MySQL in Compose; report them as not run if they
+skipped. Do not install tools, start any other service, change Git state, or use
+the shell to edit files.
 
 If the task would break a layer rule, needs a file outside its scope, or
 conflicts with the source, stop and report the conflict and the scope it needs.

@@ -52,6 +52,7 @@ docker compose ps
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `{{ENV_PREFIX}}_HTTP_PORT` |
 | `grpc` | `127.0.0.1:9000` | `{{ENV_PREFIX}}_GRPC_PORT` |
 | `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Frontend](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
+| MySQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:13306` | `{{ENV_PREFIX}}_MYSQL_PORT` |
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
@@ -417,6 +418,10 @@ project. If you use the commit gate, run its `install` command again.
 
 ## Docker Compose configuration
 
+The Compose files are for local development only; they hold sample passwords and
+publish ports on `127.0.0.1` only. Their `mysql` service is the project's local
+database, for the app and for `make test-mysql`. Do not start another MySQL.
+
 MySQL is available for modes that use a database, the consumer adds Kafka, and
 the worker adds Temporal. `rest`, `grpc`, `consumer`, `worker` and `cronjob` get
 the addresses of all three that are installed; a project with only `cronjob` has
@@ -490,6 +495,16 @@ directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
 sets both. With another `loc`, hosts in different time zones store different
 times for the same instant.
 
+To use the MySQL of Compose, apply the migrations and take the settings from the
+container, which also starts it. Never write a DSN with a password in a file of
+the project.
+
+```bash
+docker compose run --rm --build migrate
+export KRATOS_DATABASE_DRIVER=mysql
+export KRATOS_DATABASE_SOURCE="$(docker compose exec -T mysql printenv MYSQL_USER):$(docker compose exec -T mysql printenv MYSQL_PASSWORD)@tcp($(docker compose port mysql 3306))/$(docker compose exec -T mysql printenv MYSQL_DATABASE)?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
+```
+
 Each process opens at most 25 connections and replaces them after 3 minutes.
 Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and
 `KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below
@@ -533,14 +548,15 @@ After you change an Ent schema, run `go generate ./internal/data/ent`, then
 and commit it with `atlas.sum`. Never edit a migration that has been applied.
 
 `go test ./internal/data` checks `atlas.sum`. The tests that apply the
-migrations need a disposable MySQL server on which the account may create
-databases; they skip when `MYSQL_TEST_DSN` is not set:
+migrations run on the MySQL of Compose:
 
 ```bash
-docker run --rm -d --name migration-test -p 127.0.0.1:13307:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4
-MYSQL_TEST_DSN='root@tcp(127.0.0.1:13307)/' go test -count=1 ./internal/data/...
-docker rm -f migration-test
+make test-mysql
 ```
+
+It starts only the `mysql` service, when it is not running yet. The tests create
+and drop databases of their own, so the data of the app stays. In
+`go test ./...` these tests skip, because `MYSQL_TEST_DSN` is not set.
 
 ### Configuration
 

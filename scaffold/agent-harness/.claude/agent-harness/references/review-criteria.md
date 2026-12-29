@@ -4,7 +4,7 @@
 
 Check each row that the diff touches, and every row in a review of the whole
 project. A green `go test ./...` does not cover the storage rows, because the
-MySQL tests skip without `MYSQL_TEST_DSN`.
+MySQL tests skip there; `make test-mysql` runs them.
 
 | The diff changes | Check |
 |---|---|
