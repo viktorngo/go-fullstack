@@ -200,7 +200,7 @@ func checkFrontendConflict(installed, requested []string) error {
 }
 
 var base = []string{
-	".gitignore", ".dockerignore", "LICENSE", "README.md", "Dockerfile", "Makefile",
+	".gitignore", ".dockerignore", "THIRD_PARTY_NOTICES.md", "README.md", "Dockerfile", "Makefile",
 	".gitlab-ci.yml", ".go-arch-lint.yml", "internal/archtest",
 	"configs/config.yaml", "buf.yaml", "buf.gen.config.yaml",
 	"cmd/server/main.go", "cmd/server/main_test.go", "cmd/server/config_test.go", "cmd/server/telemetry.go", "cmd/server/telemetry_test.go", "cmd/server/components/components.go",

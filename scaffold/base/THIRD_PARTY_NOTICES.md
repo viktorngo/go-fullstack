@@ -1,6 +1,18 @@
+# Third-party notices
+
+This project was generated with
+[go-fullstack](https://github.com/viktorngo/go-fullstack), whose templates started
+from [kratos-layout](https://github.com/go-kratos/kratos-layout).
+
+The notice below covers only the code that comes from those templates. Keep this
+file while the project contains that code. It is not the license of this project:
+its owner chooses one and adds it as `LICENSE`.
+
+```text
 MIT License
 
 Copyright (c) 2020 go-kratos
+Copyright (c) 2026 viktorngo
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +31,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```

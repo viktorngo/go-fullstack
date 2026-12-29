@@ -108,4 +108,5 @@ Work on this repository:
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). A generated project gets no license of its own: you choose one, and
+keep the `THIRD_PARTY_NOTICES.md` that the CLI writes for the template code.

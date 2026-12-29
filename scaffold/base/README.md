@@ -19,6 +19,7 @@ OpenAPI document. [Quick Start](#quick-start) runs it, and
 - [Observability](#observability)
 - [Kubernetes](#kubernetes)
 - [Run components directly](#run-components-directly)
+- [License](#license)
 
 ## Quick Start
 
@@ -675,3 +676,9 @@ Logs and telemetry:
 | `LOG_FORMAT` | `json` | `json` or `text` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | OpenTelemetry Collector to export to; see [Observability](#observability) |
 | `OTEL_SERVICE_NAME` | `{{SERVICE_NAME}}` | Service name in the exported data |
+
+## License
+
+This project has no license yet. Its owner chooses one and adds it as `LICENSE`.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) holds the MIT notice of the template
+code; keep it with the source.

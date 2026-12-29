@@ -156,6 +156,28 @@ func TestSkeletonHasNoExample(t *testing.T) {
 	}
 }
 
+// TestGeneratedProjectLicense checks that a project gets the MIT notice of the
+// template code, in step with the root LICENSE, but no LICENSE of its own: its
+// owner chooses that.
+func TestGeneratedProjectLicense(t *testing.T) {
+	license, err := os.ReadFile(repoPath("LICENSE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, example := range []string{exampleNone, exampleOrder} {
+		files, err := render(base, []string{"rest"}, "example.com/service", example)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := files["LICENSE"]; ok {
+			t.Errorf("example %s: the project gets a LICENSE", example)
+		}
+		if !strings.Contains(string(files["THIRD_PARTY_NOTICES.md"]), strings.TrimSpace(string(license))) {
+			t.Errorf("example %s: THIRD_PARTY_NOTICES.md does not hold the root LICENSE text", example)
+		}
+	}
+}
+
 // rootTreeDirs are the directories that make up the example-free skeleton and
 // must not mention the example's domain.
 var rootTreeDirs = []string{baseDir, frontendDir}

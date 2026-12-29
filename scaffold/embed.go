@@ -13,7 +13,7 @@ import "embed"
 // node_modules and dist directories there are never embedded.
 //
 //go:embed base/.gitignore base/.dockerignore base/.gitlab-ci.yml base/.go-arch-lint.yml
-//go:embed base/LICENSE base/README.md base/Dockerfile base/Makefile base/compose.yaml
+//go:embed base/THIRD_PARTY_NOTICES.md base/README.md base/Dockerfile base/Makefile base/compose.yaml
 //go:embed base/atlas.hcl all:base/deploy base/buf.yaml base/buf.gen.config.yaml base/oauth2-disabled.go.tmpl
 //go:embed all:base/api base/cmd base/configs base/internal
 //go:embed base/web/tsconfig.json base/web/eslint.config.mjs base/web/openapi-ts.config.mjs base/web/src
