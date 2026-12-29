@@ -52,9 +52,11 @@ func TestSmokeBoilerplate(t *testing.T) {
 	t.Run("delivery", func(t *testing.T) {
 		testSmokeDelivery(t, ctx, cli)
 	})
-	t.Run("skeleton-stack", func(t *testing.T) {
-		testSmokeSkeletonStack(t, ctx, cli)
-	})
+	for _, database := range []string{DatabaseMySQL, DatabasePostgres} {
+		t.Run("skeleton-stack-"+database, func(t *testing.T) {
+			testSmokeSkeletonStack(t, ctx, cli, database)
+		})
+	}
 	for _, framework := range []string{"react", "vue"} {
 		t.Run(framework, func(t *testing.T) {
 			testSmokeFrontend(t, ctx, cli, framework)
@@ -62,8 +64,8 @@ func TestSmokeBoilerplate(t *testing.T) {
 	}
 }
 
-// TestSmokeSkeleton builds and tests the default project, which has no Order
-// example. It needs network for Go modules but no Docker.
+// TestSmokeSkeleton builds and tests the project without an example on each
+// database. It needs network for Go modules but no Docker.
 func TestSmokeSkeleton(t *testing.T) {
 	ctx, cancel := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -71,9 +73,19 @@ func TestSmokeSkeleton(t *testing.T) {
 	temp := t.TempDir()
 	cli := filepath.Join(temp, "go-fullstack")
 	buildSmokeCommand(t, ctx, repoRoot, "go", "build", "-o", cli, ".")
+	for _, database := range []string{DatabaseMySQL, DatabasePostgres} {
+		t.Run(database, func(t *testing.T) {
+			testSmokeSkeleton(t, ctx, cli, database)
+		})
+	}
+}
+
+func testSmokeSkeleton(t *testing.T, ctx context.Context, cli, database string) {
+	t.Helper()
+	temp := t.TempDir()
 	project := filepath.Join(temp, "skeleton")
 	components := []string{"rest", "grpc", "consumer", "worker"}
-	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
+	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","), "--database", database)
 	checkSmokeComponents(t, project, components)
 	root, err := os.OpenRoot(project)
 	smokeOK(t, err, "open generated project")
@@ -82,6 +94,9 @@ func TestSmokeSkeleton(t *testing.T) {
 	smokeOK(t, err, "read generated manifest")
 	if state.Example != exampleNone {
 		t.Fatalf("default project example = %q, want %q", state.Example, exampleNone)
+	}
+	if state.Database != database {
+		t.Fatalf("project database = %q, want %q", state.Database, database)
 	}
 	for _, name := range []string{"internal/biz/order.go", "internal/data/order.go", "internal/service/order.go", "api/order"} {
 		if _, err := root.Stat(name); err == nil {

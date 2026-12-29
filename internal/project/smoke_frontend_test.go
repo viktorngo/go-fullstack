@@ -109,28 +109,40 @@ func testSmokeFrontend(t *testing.T, ctx context.Context, cli, framework string)
 	t.Logf("%s served its SPA and placed and read order %s through internal REST", frontend, order.ID)
 }
 
-// testSmokeSkeletonStack takes the default project through its first API: it adds
+// testSmokeSkeletonStack takes a project without an example, on the given
+// database, through its first API: it adds
 // a proto, a service, a topic and an SPA that imports the generated SDK, then
 // builds every image and runs every mode through Compose. "go test ./..." in the
 // project passes even when an image does not build or a mode cannot start.
-func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
+func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli, database string) {
 	t.Helper()
 	temp := t.TempDir()
 	project := filepath.Join(temp, "skeleton")
 	const frontend = "frontend-react"
 	components := []string{"rest", "grpc", "consumer", "worker", "cronjob", frontend}
-	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","))
+	buildSmokeCommand(t, ctx, temp, cli, "new", "skeleton", "--module", "example.com/boilerplate-smoke/skeleton", "--components", strings.Join(components, ","), "--database", database)
 	checkSmokeComponents(t, project, components)
 	addSmokeGreeter(t, ctx, project)
-	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_MYSQL_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_PORT=0")
+	compose := smokeComposeProject(t, project, "", "SKELETON_HTTP_PORT=0", "SKELETON_GRPC_PORT=0", "SKELETON_MYSQL_PORT=0", "SKELETON_POSTGRES_PORT=0", "SKELETON_TEMPORAL_UI_PORT=0", "SKELETON_FRONTEND_PORT=0")
 	upCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 	defer cancel()
 	// The cronjob ends by itself, which "up --wait" reports as a failure.
 	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "--wait", "--wait-timeout", "100", "rest", "grpc", "consumer", "worker", "frontend")
 	services := strings.Fields(runSmokeCompose(t, ctx, compose, "ps", "--all", "--services"))
 	slices.Sort(services)
-	if want := []string{"consumer", "frontend", "grpc", "kafka", "kafka-topics", "migrate", "mysql", "rest", "temporal", "worker"}; !slices.Equal(services, want) {
+	want := []string{"consumer", "frontend", "grpc", "kafka", "kafka-topics", "migrate", database, "rest", "temporal", "worker"}
+	slices.Sort(want)
+	if !slices.Equal(services, want) {
 		t.Fatalf("started services %v, want %v", services, want)
+	}
+	if state := runSmokeCompose(t, ctx, compose, "ps", "--all", "--format", "{{.State}} {{.ExitCode}}", "migrate"); state != "exited 0" {
+		t.Fatalf("migrate %s, want exit code 0", state)
+	}
+	// Readiness includes the database. The health port is not published.
+	ready := runSmokeCompose(t, ctx, compose, "exec", "-T", "rest", "bash", "-ec",
+		`exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; read -r _ status _ <&3; echo "$status"`)
+	if ready != "200" {
+		t.Fatalf("GET /readyz of rest returned %s, want 200", ready)
 	}
 	runSmokeCompose(t, upCtx, compose, "up", "--build", "-d", "cronjob")
 	for {
@@ -170,7 +182,7 @@ func testSmokeSkeletonStack(t *testing.T, ctx context.Context, cli string) {
 	if reply.Message != "Hello smoke" {
 		t.Fatalf("SayHello through the frontend proxy returned %q", reply.Message)
 	}
-	t.Logf("%s served the intro page and called the first API through internal REST", frontend)
+	t.Logf("%s served the intro page and called the first API through internal REST on %s", frontend, database)
 }
 
 // addSmokeGreeter adds a first API to a skeleton project the way its README

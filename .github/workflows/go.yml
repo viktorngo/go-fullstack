@@ -70,12 +70,30 @@ jobs:
           done
 
   skeleton:
-    name: Skeleton
+    name: Skeleton (${{ matrix.database }})
     # Generates an example-none project with every component (make
     # test-skeleton) and runs go vet and go test in it: the skeleton's own
     # tests (cmd/server, internal/server, transports, archtest) run only there.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mysql, postgres, none]
+    # A job cannot choose its services by matrix, so each database starts both.
     services:
+      postgres:
+        image: postgres:17
+        env:
+          # A disposable CI database: it has no password and is reachable only
+          # from this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
       mysql:
         image: mysql:8.4
         env:
@@ -109,9 +127,26 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Generate, vet and test the skeleton
+        run: |
+          case "$DATABASE" in
+            mysql) dsn="root@tcp(127.0.0.1:$MYSQL_PORT)/?timeout=5s" ;;
+            postgres) dsn="postgres://postgres@127.0.0.1:$POSTGRES_PORT/postgres?sslmode=disable" ;;
+            none) dsn="" ;;
+          esac
+          echo "DATABASE_TEST_DSN=$dsn" >> "$GITHUB_ENV"
+          DATABASE_TEST_DSN="$dsn" make test-skeleton DATABASE="$DATABASE" DIR="$RUNNER_TEMP/skeleton"
         env:
-          DATABASE_TEST_DSN: root@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/?timeout=5s
-        run: make test-skeleton DIR="$RUNNER_TEMP/skeleton"
+          DATABASE: ${{ matrix.database }}
+          MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+
+      - name: Migrations apply to the database
+        if: matrix.database != 'none'
+        working-directory: ${{ runner.temp }}/skeleton
+        # The test skips without a database, which go test reports as success.
+        run: |
+          go test -count=1 -run '^TestMigrationsApply$' -v ./internal/data | tee "$RUNNER_TEMP/migrations.log"
+          grep -q '^--- PASS: TestMigrationsApply' "$RUNNER_TEMP/migrations.log"
 
       - name: Generated skeleton code is up to date
         working-directory: ${{ runner.temp }}/skeleton
