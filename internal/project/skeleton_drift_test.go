@@ -53,6 +53,10 @@ var skeletonDrift = map[string]driftRule{
 			{"data.Readiness(d), ks.Ready), ks)", "data.OrderReadiness(d), ks.Ready, relay.Ready), ks, relay)"},
 		},
 	},
+	"cmd/server/components/consumer/security_test.go": {
+		// The example always opens its database; the skeleton may have none.
+		replace: [][2]string{{"&conf.Data{},", `&conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: "app@tcp(127.0.0.1:1)/app"}},`}},
+	},
 	"cmd/server/components/worker/wire.go": {
 		// The example lists its constructors; the skeleton uses the layer sets.
 		realOnly:     []hunk{{first: "data.NewData,", last: "service.NewOrderActivities,"}},

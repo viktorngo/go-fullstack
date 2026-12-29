@@ -89,6 +89,23 @@ func TestSkeletonBuilds(t *testing.T) {
 	}
 }
 
+// TestOrderProjectTests: the tests that an Order project ships pass, the ones it
+// shares with the skeleton included.
+func TestOrderProjectTests(t *testing.T) {
+	if testing.Short() {
+		t.Skip("tests a generated project")
+	}
+	dir := filepath.Join(t.TempDir(), "order")
+	if err := newProject(testPins, dir, "example.com/order", skeletonComponents, exampleOrder, ""); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "./...")
+	cmd.Dir = dir
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go test: %v\n%s", err, output)
+	}
+}
+
 var frontendNames = []string{"frontend-react", "frontend-vue", "frontend-vanilla"}
 
 // newFrontendSkeleton generates a none project with the given SPA. It is kept apart from
