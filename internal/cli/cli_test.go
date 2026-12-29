@@ -19,6 +19,9 @@ func TestRunHelp(t *testing.T) {
 		if err := Run(project.Pins{}, args, os.Stdin, &out); err != nil || !strings.HasPrefix(out.String(), "go-fullstack project generator\n") {
 			t.Errorf("%v: %q, %v", args, out.String(), err)
 		}
+		if !strings.Contains(out.String(), "--database mysql|postgres|none") {
+			t.Errorf("%v: help does not name --database: %q", args, out.String())
+		}
 	}
 }
 
@@ -35,6 +38,9 @@ func TestRunRejectsBadArguments(t *testing.T) {
 		// The removed Todo example is rejected and the message names the valid value.
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--example", "todo"}, `unknown example "todo" (valid value: order)`},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "nope"}, `unknown component "nope"`},
+		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "rest", "--database", "oracle"}, `unknown database "oracle"`},
+		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "rest", "--example", "order", "--database", "postgres"}, "example order supports only mysql"},
+		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "cronjob", "--database", "postgres"}, "--database needs rest, grpc, consumer or worker"},
 	} {
 		if err := Run(project.Pins{}, tc.args, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: %v; want %q", tc.args, err, tc.want)

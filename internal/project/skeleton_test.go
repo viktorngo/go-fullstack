@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -61,7 +62,7 @@ var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob
 func newSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none", ""); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -88,7 +89,7 @@ var frontendNames = []string{"frontend-react", "frontend-vue", "frontend-vanilla
 func newFrontendSkeleton(t *testing.T, name string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(testPins, dir, "example.com/skeleton", []string{"rest", name}, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", []string{"rest", name}, "none", ""); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -165,7 +166,7 @@ func TestGeneratedProjectLicense(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, example := range []string{exampleNone, exampleOrder} {
-		files, err := render(base, []string{"rest"}, "example.com/service", example)
+		files, err := render(base, []string{"rest"}, "example.com/service", example, DatabaseMySQL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -326,7 +327,7 @@ func TestExampleExemptionIsLimitedToHarnessExamples(t *testing.T) {
 // order reference examples (they live in the harness of every project).
 func TestHarnessExamplesShipInEveryProject(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "p")
-	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none"); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
@@ -422,7 +423,7 @@ func TestSkeletonShippedConfigTest(t *testing.T) {
 	} {
 		t.Run(tc.example+" "+strings.Join(tc.names, ","), func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "skeleton")
-			if err := newProject(testPins, dir, "example.com/skeleton", tc.names, tc.example); err != nil {
+			if err := newProject(testPins, dir, "example.com/skeleton", tc.names, tc.example, ""); err != nil {
 				t.Fatal(err)
 			}
 			run := func() (string, error) {
@@ -678,7 +679,7 @@ func TestGoSkipsFrontendDependencies(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "service")
-			if err := newProject(testPins, dir, "example.com/service", c.components, exampleNone); err != nil {
+			if err := newProject(testPins, dir, "example.com/service", c.components, exampleNone, ""); err != nil {
 				t.Fatal(err)
 			}
 			if c.add != "" {
@@ -687,7 +688,7 @@ func TestGoSkipsFrontendDependencies(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer root.Close()
-				if _, err := addComponents(testPins, root, []string{c.add}); err != nil {
+				if _, err := addComponents(testPins, root, io.Discard, []string{c.add}, ""); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := updateProject(testPins, root, false); err != nil {
@@ -711,7 +712,7 @@ func TestProjectHasOnlyItsFramework(t *testing.T) {
 		for _, name := range frontendNames {
 			t.Run(example+" "+name, func(t *testing.T) {
 				dir := filepath.Join(t.TempDir(), "service")
-				if err := newProject(testPins, dir, "example.com/service", []string{"rest", name}, example); err != nil {
+				if err := newProject(testPins, dir, "example.com/service", []string{"rest", name}, example, ""); err != nil {
 					t.Fatal(err)
 				}
 				var manifest struct {
@@ -770,7 +771,7 @@ func TestProjectHasOnlyItsFramework(t *testing.T) {
 // frontend, and backend as the image a plain docker build makes.
 func TestBackendOnlyProjectHasNoWeb(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "service")
-	if err := newProject(testPins, dir, "example.com/service", []string{"rest", "grpc"}, exampleNone); err != nil {
+	if err := newProject(testPins, dir, "example.com/service", []string{"rest", "grpc"}, exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "web")); !errors.Is(err, fs.ErrNotExist) {
@@ -1031,7 +1032,7 @@ func TestArchLintCleanOnGeneratedProjects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "proj")
-			if err := newProject(testPins, dir, "example.com/proj", tc.names, tc.example); err != nil {
+			if err := newProject(testPins, dir, "example.com/proj", tc.names, tc.example, ""); err != nil {
 				t.Fatal(err)
 			}
 			if output, err := archLintCheck(t, dir); err != nil || !strings.Contains(output, "OK - No warnings found") {

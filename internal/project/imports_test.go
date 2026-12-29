@@ -25,7 +25,7 @@ func TestEveryComponentShipsItsPackages(t *testing.T) {
 			t.Run(example+" "+item.name, func(t *testing.T) {
 				t.Parallel()
 				dir := filepath.Join(t.TempDir(), "proj")
-				if err := newProject(testPins, dir, module, []string{item.name}, example); err != nil {
+				if err := newProject(testPins, dir, module, []string{item.name}, example, ""); err != nil {
 					t.Fatal(err)
 				}
 				files := map[string]bool{}

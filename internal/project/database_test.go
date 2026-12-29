@@ -2,7 +2,13 @@ package project
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -78,5 +84,187 @@ func TestDatabaseBlocksParse(t *testing.T) {
 	}
 	if marked == 0 {
 		t.Error("no file in " + baseDir + " has a database block")
+	}
+}
+
+func TestResolveDatabase(t *testing.T) {
+	const orderOnly = "example order supports only mysql"
+	for _, tc := range []struct {
+		name, example, database, want, wantErr string
+	}{
+		{"rest", exampleNone, "", DatabaseMySQL, ""},
+		{"worker", exampleNone, DatabasePostgres, DatabasePostgres, ""},
+		{"rest", exampleNone, DatabaseNone, DatabaseNone, ""},
+		{"rest", exampleNone, "oracle", "", "valid values: mysql, postgres, none"},
+		{"cronjob", exampleNone, "", "", ""},
+		{"cronjob", exampleNone, DatabasePostgres, "", "--database needs rest, grpc, consumer or worker"},
+		{"frontend-react", exampleOrder, "", DatabaseMySQL, ""},
+		{"rest", exampleOrder, DatabasePostgres, "", orderOnly},
+		{"rest", exampleOrder, DatabaseNone, "", orderOnly},
+	} {
+		got, err := resolveDatabase([]string{tc.name}, tc.example, tc.database)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("resolveDatabase(%s, %s, %q) error = %v, want %q", tc.name, tc.example, tc.database, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("resolveDatabase(%s, %s, %q) = %q, %v; want %q", tc.name, tc.example, tc.database, got, err, tc.want)
+		}
+	}
+}
+
+// TestManifestDatabase reads the manifests of v0.5.x, which name no database.
+func TestManifestDatabase(t *testing.T) {
+	for _, tc := range []struct{ manifest, want, wantErr string }{
+		{`{"version":3,"components":["rest"],"example":"none"}`, DatabaseMySQL, ""},
+		{`{"version":3,"components":["rest"],"example":"none","database":"postgres"}`, DatabasePostgres, ""},
+		{`{"version":3,"components":["cronjob"],"example":"none"}`, "", ""},
+		{`{"version":3,"components":["rest"],"example":"none","database":"oracle"}`, "", `unknown database "oracle"`},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, manifestName), []byte(tc.manifest), 0644); err != nil {
+			t.Fatal(err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, _, err := readManifest(root)
+		root.Close()
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s: error = %v, want %q", tc.manifest, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || state.Database != tc.want {
+			t.Errorf("%s: database = %q, %v; want %q", tc.manifest, state.Database, err, tc.want)
+		}
+	}
+}
+
+// TestAddRejectsAnotherDatabase: a project keeps its database, also when the
+// requested component is already installed and add would have nothing to do.
+func TestAddRejectsAnotherDatabase(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleNone, ""); err != nil {
+		t.Fatal(err)
+	}
+	if manifest, err := os.ReadFile(filepath.Join(dir, manifestName)); err != nil || !bytes.Contains(manifest, []byte(`"database": "mysql"`)) {
+		t.Fatalf("manifest = %s, %v; want database mysql", manifest, err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	before := readTree(t, dir)
+	for _, name := range []string{"rest", "grpc"} {
+		added, err := addComponents(testPins, root, io.Discard, []string{name}, DatabasePostgres)
+		if err == nil || !strings.Contains(err.Error(), "this project uses mysql") {
+			t.Errorf("add %s: added %v, error = %v; want %q", name, added, err, "this project uses mysql")
+		}
+		if !reflect.DeepEqual(readTree(t, dir), before) {
+			t.Errorf("add %s changed the project", name)
+		}
+	}
+}
+
+func TestNewRejectsDatabaseBeforeWriting(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "service")
+	err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleOrder, DatabasePostgres)
+	if err == nil || !strings.Contains(err.Error(), "example order supports only mysql") {
+		t.Errorf("error = %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("project directory: %v, want it absent", err)
+	}
+	if left, err := os.ReadDir(parent); err != nil || len(left) != 0 {
+		t.Errorf("left %v, %v", left, err)
+	}
+}
+
+// databaseFiles are the shared files whose content depends on the database.
+var databaseFiles = []string{".gitlab-ci.yml", "Makefile", "README.md", "deploy/kubernetes/config.yaml"}
+
+// addFirstDatabase creates a project with only a cronjob, lets edit change it,
+// adds REST with database, and returns the files before and after and what add
+// printed.
+func addFirstDatabase(t *testing.T, database string, edit func(dir string)) (before, after map[string][]byte, out string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"cronjob"}, exampleNone, ""); err != nil {
+		t.Fatal(err)
+	}
+	if edit != nil {
+		edit(dir)
+	}
+	before = readTree(t, dir)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var printed bytes.Buffer
+	if _, err := addComponents(testPins, root, &printed, []string{"rest"}, database); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := readManifest(root)
+	if err != nil || state.Database != database {
+		t.Fatalf("manifest database = %q, %v; want %q", state.Database, err, database)
+	}
+	return before, readTree(t, dir), printed.String()
+}
+
+// TestFirstDatabaseUpdatesPristineFiles: the first component with a data layer
+// gives the shared files of the project the parts of its database.
+func TestFirstDatabaseUpdatesPristineFiles(t *testing.T) {
+	names := []string{"rest", "cronjob"}
+	want, err := render(base, names, "example.com/service", exampleNone, DatabaseMySQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, after, out := addFirstDatabase(t, DatabaseMySQL, nil)
+	for _, name := range databaseFiles {
+		if bytes.Equal(before[name], want[name]) {
+			t.Errorf("%s does not depend on the database", name)
+		}
+		if !bytes.Equal(after[name], want[name]) {
+			t.Errorf("%s differs from a project created with mysql", name)
+		}
+	}
+	if out != "" {
+		t.Errorf("printed %q", out)
+	}
+}
+
+func TestFirstDatabaseKeepsEditedFiles(t *testing.T) {
+	edited := []string{"Makefile", "README.md"}
+	before, after, out := addFirstDatabase(t, DatabaseMySQL, func(dir string) {
+		for _, name := range edited {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(readFile(t, dir, name)+"# mine\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Remove(filepath.Join(dir, "deploy/kubernetes/config.yaml")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, name := range edited {
+		if !bytes.Equal(after[name], before[name]) {
+			t.Errorf("add changed the edited %s", name)
+		}
+	}
+	if bytes.Equal(after[".gitlab-ci.yml"], before[".gitlab-ci.yml"]) {
+		t.Error("add did not update the pristine .gitlab-ci.yml")
+	}
+	if _, ok := after["deploy/kubernetes/config.yaml"]; ok {
+		t.Error("add restored a deleted file")
+	}
+	if want := "Kept your changes in Makefile, README.md. Add the database parts by hand; see docs/cli.md in go-fullstack.\n"; out != want {
+		t.Errorf("printed %q, want %q", out, want)
 	}
 }

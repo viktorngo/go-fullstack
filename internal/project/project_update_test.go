@@ -132,11 +132,11 @@ func newHTTPServer(cfg *conf.Server) *HTTPServer {
 // a working project alone, and refuses to add a hook that would not compile.
 func TestUpdateKeepsBooleanSwaggerSetting(t *testing.T) {
 	names := []string{"rest"}
-	files, err := render(sourcePaths(names, exampleNone), names, "example.com/service", exampleNone)
+	files, err := render(sourcePaths(names, exampleNone, DatabaseMySQL), names, "example.com/service", exampleNone, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[manifestName], err = marshalManifest(names, exampleNone)
+	files[manifestName], err = marshalManifest(names, exampleNone, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestUpdateDryRunPreservesPendingTransaction(t *testing.T) {
 func TestUpdateKeepsExampleProject(t *testing.T) {
 	dir := t.TempDir()
 	names := []string{"rest", "grpc", "consumer", "worker"}
-	files, err := render(sourcePaths(names, exampleOrder), names, "example.com/legacy", exampleOrder)
+	files, err := render(sourcePaths(names, exampleOrder, DatabaseMySQL), names, "example.com/legacy", exampleOrder, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}

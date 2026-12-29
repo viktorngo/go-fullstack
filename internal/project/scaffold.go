@@ -303,7 +303,7 @@ func isSkeletonOnlyPath(name string) bool {
 	return slices.Contains(skeletonOnlyFiles, name)
 }
 
-func sourcePaths(names []string, example string) []string {
+func sourcePaths(names []string, example, database string) []string {
 	withExample := example != exampleNone
 	var files []string
 	needsExample := false
@@ -382,7 +382,7 @@ func sourcePaths(names []string, example string) []string {
 // agentHarnessSource and web/ from frontendLayers; every other source comes from
 // baseDir with the layer of the database merged on top. For example "order"
 // overlaySource is merged last.
-func sourceFiles(source, framework, example string) (map[string][]byte, error) {
+func sourceFiles(source, framework, example, database string) (map[string][]byte, error) {
 	if slices.Contains(harnessPaths, source) {
 		return layerFiles(templateFiles, agentHarnessSource, source, false)
 	}
@@ -393,11 +393,13 @@ func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	layer, err := layerFiles(templateFiles, databaseDir+"/"+DatabaseMySQL, source, false)
-	if err != nil {
-		return nil, err
+	if database != "" && database != DatabaseNone {
+		layer, err := layerFiles(templateFiles, databaseDir+"/"+database, source, false)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(files, layer)
 	}
-	maps.Copy(files, layer)
 	if example == exampleOrder {
 		overlay, err := overlaySource(source)
 		if err != nil {
@@ -499,10 +501,10 @@ func layerFiles(fsys fs.FS, dir, logical string, skipReadme bool) (map[string][]
 	return files, nil
 }
 
-func render(files []string, names []string, module, example string) (map[string][]byte, error) {
+func render(files, names []string, module, example, database string) (map[string][]byte, error) {
 	result := make(map[string][]byte)
 	for _, source := range files {
-		contents, err := sourceFiles(source, frameworkOf(names), example)
+		contents, err := sourceFiles(source, frameworkOf(names), example, database)
 		if err != nil {
 			return nil, err
 		}
@@ -515,7 +517,7 @@ func render(files []string, names []string, module, example string) (map[string]
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
 			}
-			content, err := selectDatabase(contents[name], DatabaseMySQL)
+			content, err := selectDatabase(contents[name], database)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
@@ -735,7 +737,7 @@ type Pins struct {
 	GoMod, GoSum []byte
 }
 
-func pinnedMod(pins Pins, withOAuth2 bool) (*modfile.File, []byte, error) {
+func pinnedMod(pins Pins, withOAuth2 bool, database string) (*modfile.File, []byte, error) {
 	mod, err := modfile.Parse("template/go.mod", pins.GoMod, nil)
 	if err != nil {
 		return nil, nil, err

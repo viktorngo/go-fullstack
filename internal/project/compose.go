@@ -49,7 +49,7 @@ func exampleUsesDatabase(name, example string) bool {
 }
 
 func renderCompose(names []string, withMigrations bool) ([]byte, error) {
-	return renderComposeFor(names, withMigrations, exampleOrder, templateModule)
+	return renderComposeFor(names, withMigrations, exampleOrder, templateModule, DatabaseMySQL)
 }
 
 // renderComposeFor renders the Compose model. The template compose.yaml is
@@ -58,7 +58,7 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 // for example "none" it is replaced with a prefix derived from the module and
 // the Kafka topic job starts with an empty list, since the skeleton declares no
 // topics.
-func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
+func renderComposeFor(names []string, withMigrations bool, example, module, database string) ([]byte, error) {
 	skeleton := example == exampleNone
 	data, err := readBase("compose.yaml")
 	if err != nil {
@@ -219,8 +219,8 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	return []byte(rename.Replace(out.String())), nil
 }
 
-func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module string) ([]rewrite, error) {
-	generated, err := renderComposeFor(names, withMigrations, example, module)
+func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module, database string) ([]rewrite, error) {
+	generated, err := renderComposeFor(names, withMigrations, example, module, database)
 	if err != nil {
 		return nil, err
 	}

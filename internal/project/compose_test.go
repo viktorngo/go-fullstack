@@ -80,7 +80,7 @@ func TestComposeTemporalByExample(t *testing.T) {
 		{exampleNone, []string{"rest", "grpc", "consumer", "worker", "cronjob"}, []string{"consumer", "cronjob", "grpc", "rest", "worker"}},
 	} {
 		t.Run(tc.example+" "+strings.Join(tc.modes, ","), func(t *testing.T) {
-			data, err := renderComposeFor(tc.modes, true, tc.example, "example.com/acme/shop")
+			data, err := renderComposeFor(tc.modes, true, tc.example, "example.com/acme/shop", DatabaseMySQL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +146,7 @@ func TestComposePassesOAuth2ConfigToAPIs(t *testing.T) {
 func TestComposePaymentSandbox(t *testing.T) {
 	names := []string{"rest", "grpc", "consumer", "worker", "cronjob"}
 	for _, example := range []string{exampleOrder, exampleNone} {
-		data, err := renderComposeFor(names, true, example, "example.com/service")
+		data, err := renderComposeFor(names, true, example, "example.com/service", DatabaseMySQL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +201,7 @@ func testFrontendCompose(t *testing.T, service map[string]any, withREST bool) {
 // ORDER prefix, its database and topics are named order, and nothing of the
 // template's todo placeholder survives.
 func TestComposeEnvPrefixByExample(t *testing.T) {
-	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "frontend-react"}, false, exampleOrder, templateModule)
+	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "frontend-react"}, false, exampleOrder, templateModule, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestComposeEnvPrefixByExample(t *testing.T) {
 // layer gets the backends of the installed components, so a mode can use the
 // database, Kafka or Temporal without a Compose override.
 func TestComposeSkeletonBackends(t *testing.T) {
-	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "worker", "cronjob"}, true, exampleNone, "example.com/acme/shop")
+	data, err := renderComposeFor([]string{"rest", "grpc", "consumer", "worker", "cronjob"}, true, exampleNone, "example.com/acme/shop", DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestComposeSkeletonBackends(t *testing.T) {
 // and needs none, and that without the migrate job no mode waits for the
 // one-shot cronjob, which has no readiness check.
 func TestComposeCronjobDatabaseByExample(t *testing.T) {
-	data, err := renderComposeFor([]string{"cronjob"}, true, exampleNone, "example.com/acme/shop")
+	data, err := renderComposeFor([]string{"cronjob"}, true, exampleNone, "example.com/acme/shop", DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestComposeCronjobDatabaseByExample(t *testing.T) {
 		t.Fatalf("skeleton cronjob services = %v, want [cronjob]", services)
 	}
 
-	data, err = renderComposeFor([]string{"cronjob", "rest"}, false, exampleOrder, "example.com/acme/shop")
+	data, err = renderComposeFor([]string{"cronjob", "rest"}, false, exampleOrder, "example.com/acme/shop", DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}

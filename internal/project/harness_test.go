@@ -3,6 +3,7 @@ package project
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -29,7 +30,7 @@ func TestEveryNewProjectHasHarness(t *testing.T) {
 	for _, example := range []string{exampleNone, exampleOrder} {
 		for _, names := range [][]string{{"rest"}, {"rest", "grpc", "consumer"}} {
 			dir := filepath.Join(t.TempDir(), "service")
-			if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+			if err := newProject(testPins, dir, "example.com/service", names, example, ""); err != nil {
 				t.Fatal(err)
 			}
 			tree := readTree(t, dir)
@@ -56,7 +57,7 @@ func TestEveryNewProjectHasHarness(t *testing.T) {
 // kit's files, which belong to the project once it is created.
 func TestAddLeavesHarnessAlone(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "service")
-	if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleNone); err != nil {
+	if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)
@@ -70,7 +71,7 @@ func TestAddLeavesHarnessAlone(t *testing.T) {
 	if err := root.Remove(".claude/settings.json"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{"grpc"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"grpc"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := root.ReadFile("CLAUDE.md"); err != nil || string(got) != "mine\n" {
@@ -94,7 +95,7 @@ func TestParseNamesRejectsHarness(t *testing.T) {
 // name has a space, and returns that directory.
 func writeHarness(t *testing.T) string {
 	t.Helper()
-	files, err := render(harnessPaths, nil, "example.com/service", exampleNone)
+	files, err := render(harnessPaths, nil, "example.com/service", exampleNone, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -489,7 +490,7 @@ func TestGuidesUseComposeDatabase(t *testing.T) {
 	separate := regexp.MustCompile(`docker run[^\n]*(mysql|postgres)`)
 	for _, example := range []string{exampleNone, exampleOrder} {
 		dir := filepath.Join(t.TempDir(), "service")
-		if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, example); err != nil {
+		if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, example, ""); err != nil {
 			t.Fatal(err)
 		}
 		for _, name := range []string{

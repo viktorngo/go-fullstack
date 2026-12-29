@@ -24,7 +24,7 @@ const noFrontend = "none"
 const usage = `go-fullstack project generator
 
 Usage:
-  go-fullstack new <directory> [--module <go-module>] [--components <names>] [--example order]
+  go-fullstack new <directory> [--module <go-module>] [--components <names>] [--database mysql|postgres|none] [--example order]
   go-fullstack list
   go-fullstack add [names...]
   go-fullstack update [--dry-run]
@@ -47,7 +47,7 @@ func Run(pins project.Pins, args []string, in *os.File, out io.Writer) error {
 	switch args[0] {
 	case "new":
 		if len(args) == 1 {
-			return errors.New("usage: go-fullstack new <directory> [--module <go-module>] [--components <names>] [--example order]")
+			return errors.New("usage: go-fullstack new <directory> [--module <go-module>] [--components <names>] [--database mysql|postgres|none] [--example order]")
 		}
 		if args[1] == "--help" || args[1] == "-h" {
 			fmt.Fprintln(out, usage)
@@ -57,6 +57,7 @@ func Run(pins project.Pins, args []string, in *os.File, out io.Writer) error {
 		flags.SetOutput(out)
 		mod := flags.String("module", "", "new Go module path, for example example.com/my-service")
 		selected := flags.String("components", "", "comma-separated list of components")
+		database := flags.String("database", "", "database: mysql (default), postgres or none")
 		example := flags.String("example", "", "example domain to include: order")
 		if err := flags.Parse(args[2:]); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
@@ -110,7 +111,7 @@ func Run(pins project.Pins, args []string, in *os.File, out io.Writer) error {
 		if interactive {
 			fmt.Fprintln(out, "Creating project and generating protobuf bindings...")
 		}
-		if err := project.New(pins, directory, *mod, names, *example); err != nil {
+		if err := project.New(pins, directory, *mod, names, *example, *database); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Created %s with %s\n", directory, strings.Join(names, ", "))
@@ -142,7 +143,7 @@ func Run(pins project.Pins, args []string, in *os.File, out io.Writer) error {
 		return project.List(out)
 
 	case "add":
-		return project.Add(pins, out, args[1:], func(items []project.Component) ([]string, error) {
+		return project.Add(pins, out, args[1:], "", func(items []project.Component) ([]string, error) {
 			names, err := choose(in, out, reader, items, interactive)
 			if err == nil && interactive {
 				fmt.Fprintf(out, "Adding %s...\n", strings.Join(names, ", "))

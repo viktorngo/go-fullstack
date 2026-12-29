@@ -27,7 +27,7 @@ import (
 func TestRenderGitLabCI(t *testing.T) {
 	for _, example := range []string{exampleNone, exampleOrder} {
 		t.Run(example, func(t *testing.T) {
-			files, err := render(base, []string{"cronjob"}, "example.com/service", example)
+			files, err := render(base, []string{"cronjob"}, "example.com/service", example, DatabaseMySQL)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +90,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
+	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	added, err := addComponents(testPins, root, []string{"frontend-vanilla", "cronjob"})
+	added, err := addComponents(testPins, root, io.Discard, []string{"frontend-vanilla", "cronjob"}, "")
 	if err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
 		t.Fatalf("add = %v, %v", added, err)
 	}
@@ -137,7 +137,7 @@ func TestAddPreservesProjectAndIsIdempotent(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(current.Components, []string{"cronjob", "frontend-vanilla"}) {
 		t.Fatalf("components = %v, %v", current.Components, err)
 	}
-	if added, err := addComponents(testPins, root, []string{"cronjob"}); err != nil || len(added) != 0 {
+	if added, err := addComponents(testPins, root, io.Discard, []string{"cronjob"}, ""); err != nil || len(added) != 0 {
 		t.Fatalf("repeated add = %v, %v", added, err)
 	}
 }
@@ -148,7 +148,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"rest"}, exampleOrder)
+	state, err := marshalManifest([]string{"rest"}, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestAddAPIToOlderProjectInstallsDisabledAuthHook(t *testing.T) {
 	if err := writeStage(root.Name(), map[string][]byte{configBindings: bindings}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{"grpc"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"grpc"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	hook, active, err := existingOAuth2(root, []string{"rest", "grpc"})
@@ -192,11 +192,11 @@ func TestAddOAuth2Component(t *testing.T) {
 			}
 			defer root.Close()
 			modes := []string{mode}
-			files, err := render(sourcePaths(modes, exampleOrder), modes, "example.com/service", exampleOrder)
+			files, err := render(sourcePaths(modes, exampleOrder, DatabaseMySQL), modes, "example.com/service", exampleOrder, DatabaseMySQL)
 			if err != nil {
 				t.Fatal(err)
 			}
-			files[manifestName], err = marshalManifest(modes, exampleOrder)
+			files[manifestName], err = marshalManifest(modes, exampleOrder, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -211,7 +211,7 @@ func TestAddOAuth2Component(t *testing.T) {
 			if err := writeStage(root.Name(), files); err != nil {
 				t.Fatal(err)
 			}
-			if added, err := addComponents(testPins, root, []string{oauth2Component}); err != nil || !reflect.DeepEqual(added, []string{oauth2Component}) {
+			if added, err := addComponents(testPins, root, io.Discard, []string{oauth2Component}, ""); err != nil || !reflect.DeepEqual(added, []string{oauth2Component}) {
 				t.Fatalf("add oauth2 = %v, %v", added, err)
 			}
 			if actual, err := root.ReadFile(name); err != nil || !bytes.Equal(actual, files[name]) {
@@ -228,7 +228,7 @@ func TestAddOAuth2Component(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(state.Components, []string{mode, oauth2Component}) {
 				t.Fatalf("installed components = %v, %v", state.Components, err)
 			}
-			if added, err := addComponents(testPins, root, []string{oauth2Component}); err != nil || len(added) != 0 {
+			if added, err := addComponents(testPins, root, io.Discard, []string{oauth2Component}, ""); err != nil || len(added) != 0 {
 				t.Fatalf("repeat add oauth2 = %v, %v", added, err)
 			}
 		})
@@ -237,7 +237,7 @@ func TestAddOAuth2Component(t *testing.T) {
 
 func TestOAuth2RequiresAPI(t *testing.T) {
 	directory := t.TempDir() + "/service"
-	if err := newProject(testPins, directory, "example.com/service", []string{oauth2Component}, exampleOrder); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if err := newProject(testPins, directory, "example.com/service", []string{oauth2Component}, exampleOrder, ""); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("new oauth2 without API = %v", err)
 	}
 	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
@@ -248,14 +248,14 @@ func TestOAuth2RequiresAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"cronjob"}, exampleOrder)
+	state, err := marshalManifest([]string{"cronjob"}, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := root.WriteFile(manifestName, state, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
+	if _, err := addComponents(testPins, root, io.Discard, []string{oauth2Component}, ""); err == nil || !strings.Contains(err.Error(), "requires the rest or grpc") {
 		t.Fatalf("add oauth2 without API = %v", err)
 	}
 	if actual, err := root.ReadFile(manifestName); err != nil || !bytes.Equal(actual, state) {
@@ -273,11 +273,11 @@ func TestOAuth2RejectsInjectorWithoutAuthorizer(t *testing.T) {
 	}
 	defer root.Close()
 	names := []string{"rest"}
-	files, err := render(sourcePaths(names, exampleOrder), names, "example.com/service", exampleOrder)
+	files, err := render(sourcePaths(names, exampleOrder, DatabaseMySQL), names, "example.com/service", exampleOrder, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[manifestName], err = marshalManifest(names, exampleOrder)
+	files[manifestName], err = marshalManifest(names, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestOAuth2RejectsInjectorWithoutAuthorizer(t *testing.T) {
 	if err := writeStage(root.Name(), files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{oauth2Component}); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "regenerate the project") {
+	if _, err := addComponents(testPins, root, io.Discard, []string{oauth2Component}, ""); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "regenerate the project") {
 		t.Fatalf("add oauth2 over an injector without the authorizer = %v", err)
 	}
 	for _, name := range []string{manifestName, oauth2ServerFile, name, "go.mod"} {
@@ -325,11 +325,11 @@ func TestAddRefusesOlderAPIConfig(t *testing.T) {
 			if tc.add == "rest" {
 				installed = []string{"grpc"}
 			}
-			files, err := render(sourcePaths(installed, exampleOrder), installed, "example.com/service", exampleOrder)
+			files, err := render(sourcePaths(installed, exampleOrder, DatabaseMySQL), installed, "example.com/service", exampleOrder, DatabaseMySQL)
 			if err != nil {
 				t.Fatal(err)
 			}
-			files[manifestName], err = marshalManifest(installed, exampleOrder)
+			files[manifestName], err = marshalManifest(installed, exampleOrder, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -346,7 +346,7 @@ func TestAddRefusesOlderAPIConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := readTree(t, root.Name())
-			if _, err := addComponents(testPins, root, []string{tc.add}); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := addComponents(testPins, root, io.Discard, []string{tc.add}, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("add %s = %v, want an error that names %s", tc.add, err, tc.want)
 			}
 			for name, source := range before {
@@ -364,7 +364,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
+	state, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestAddRejectsFileCollision(t *testing.T) {
 		}
 	}
 
-	if _, err := addComponents(testPins, root, []string{"cronjob"}); err == nil || !strings.Contains(err.Error(), "internal/service/order_cronjob.go already exists") {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"cronjob"}, ""); err == nil || !strings.Contains(err.Error(), "internal/service/order_cronjob.go already exists") {
 		t.Fatalf("collision error = %v", err)
 	}
 	if _, err := root.Stat("cmd/server/cronjob_mode.go"); !os.IsNotExist(err) {
@@ -412,7 +412,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		nextManifest, err := marshalManifest([]string{"frontend-vanilla", "cronjob"}, exampleOrder)
+		nextManifest, err := marshalManifest([]string{"frontend-vanilla", "cronjob"}, exampleOrder, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -449,7 +449,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	before, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder)
+	before, err := marshalManifest([]string{"frontend-vanilla"}, exampleOrder, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +479,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "ready to interrupt\n" {
 		t.Fatalf("child reported %q, %v", line, err)
 	}
-	if _, err := addComponents(testPins, root, []string{"cronjob"}); !errors.Is(err, errProjectLocked) {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"cronjob"}, ""); !errors.Is(err, errProjectLocked) {
 		t.Fatalf("second add while the lock is held: %v", err)
 	}
 	if err := child.Process.Kill(); err != nil {
@@ -492,12 +492,13 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 	t.Chdir(dir)
 	errChosen := errors.New("menu closed")
 	var offered []string
-	err = Add(testPins, &bytes.Buffer{}, nil, func(items []Component) ([]string, error) {
+	err = Add(testPins, &bytes.Buffer{}, nil, "", func(items []Component) ([]string, error) {
 		for _, item := range items {
 			offered = append(offered, item.Name)
 		}
 		return nil, errChosen
 	})
+
 	if !errors.Is(err, errChosen) {
 		t.Fatalf("add menu after interruption: %v", err)
 	}
@@ -514,7 +515,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 			t.Fatalf("%s still exists after recovery: %v", name, err)
 		}
 	}
-	if added, err := addComponents(testPins, root, []string{"cronjob"}); err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
+	if added, err := addComponents(testPins, root, io.Discard, []string{"cronjob"}, ""); err != nil || !reflect.DeepEqual(added, []string{"cronjob"}) {
 		t.Fatalf("retry after recovery = %v, %v", added, err)
 	}
 }
@@ -585,7 +586,7 @@ func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 		{[]string{"rest", "oauth2"}, []string{"configs/rest.yaml", "configs/oauth2.yaml", "deploy/kubernetes/rest.yaml", "internal/server/http.go", "internal/server/http_stream.go", "internal/server/http_test.go", "internal/server/json_codec.go", "internal/server/json_codec_test.go", "internal/server/http_error_test.go", "internal/server/validation.go", "internal/server/validation_test.go", "internal/server/swagger.go", "internal/openapi/openapi.go", "cmd/server/components/rest", "internal/server/oauth2.go", "internal/server/oauth2_test.go", "deploy/kubernetes/oauth2.yaml", "internal/server/oauth2_http_test.go", "buf.lock", "buf.api.yaml", "buf.gen.yaml", "api/order/v1/order.proto", "api/order/v1/inventory.proto", "api/order/v1/error_reason.proto", "api/order/v1/order_event.proto", "configs/order.yaml", "deploy/observability/outbox-alerts.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go", "internal/biz/order_event.go", "internal/biz/payment.go", "internal/biz/payment_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/driver.go", "internal/data/driver_test.go", "internal/data/outbox_metrics.go", "internal/data/ent", "internal/data/transaction.go", "internal/data/order.go", "internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go", "internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go", "internal/data/payment.go", "internal/data/payment_test.go", "internal/security", "internal/data/clients_test.go", "internal/observability/job.go", "internal/observability/job_test.go", "internal/observability/operation.go", "internal/observability/operation_test.go", "internal/observability/public_error.go", "internal/observability/public_error_test.go", "atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_mysql_test.go", "deploy/kubernetes/migration/job.yaml", "internal/data/migrations_schema_test.go", "deploy/migrations", "internal/data/temporal.go", "internal/service/caller.go", "internal/service/order.go", "internal/service/order_test.go", "internal/service/inventory.go", "internal/service/inventory_test.go", "internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/providers.go", "internal/service/service.go", "internal/server/caller.go", "internal/server/caller_test.go", "internal/server/order_test.go"}},
 	}
 	for _, tc := range cases {
-		got, want := slices.Clone(sourcePaths(tc.names, exampleOrder)), slices.Clone(tc.want)
+		got, want := slices.Clone(sourcePaths(tc.names, exampleOrder, DatabaseMySQL)), slices.Clone(tc.want)
 		slices.Sort(got)
 		slices.Sort(want)
 		if !slices.Equal(got, want) {
@@ -598,13 +599,13 @@ func TestSourcePathsOrderMatchesLegacy(t *testing.T) {
 // the order data layer its recovery job needs, while for example none it adds
 // nothing and keeps the shared files another component brings.
 func TestSourcePathsCronjobByExample(t *testing.T) {
-	order := sourcePaths([]string{"cronjob"}, exampleOrder)
+	order := sourcePaths([]string{"cronjob"}, exampleOrder, DatabaseMySQL)
 	for _, want := range []string{"internal/biz/order_recovery.go", "internal/service/order_cronjob.go", "configs/order_cronjob.yaml", "internal/data/order.go", "internal/data/temporal.go", "deploy/migrations"} {
 		if !slices.Contains(order, want) {
 			t.Errorf("sourcePaths([cronjob], order) lacks %s", want)
 		}
 	}
-	none := sourcePaths([]string{"rest", "cronjob"}, exampleNone)
+	none := sourcePaths([]string{"rest", "cronjob"}, exampleNone, DatabaseMySQL)
 	for _, want := range noneSharedFiles {
 		if !slices.Contains(none, want) {
 			t.Errorf("sourcePaths([rest cronjob], none) lacks shared file %s", want)
@@ -614,7 +615,7 @@ func TestSourcePathsCronjobByExample(t *testing.T) {
 
 func TestSourcePathsNoneOmitsOrder(t *testing.T) {
 	for _, names := range [][]string{{"rest"}, {"grpc"}, {"rest", "consumer", "worker"}, {"rest", "oauth2"}, {"cronjob"}, {"frontend-vanilla"}, {"frontend-react"}, {"frontend-vue"}} {
-		for _, name := range sourcePaths(names, "none") {
+		for _, name := range sourcePaths(names, "none", DatabaseMySQL) {
 			for _, prefix := range []string{"api/order", "internal/biz/order", "internal/data/ent"} {
 				// The empty ent configuration is part of the skeleton.
 				if strings.HasPrefix(name, prefix) && !slices.Contains(noneSharedFiles, name) {
@@ -638,7 +639,7 @@ func TestSourcePathsNoneShipsMigrations(t *testing.T) {
 		{[]string{"rest"}, true}, {[]string{"grpc"}, true}, {[]string{"consumer"}, true}, {[]string{"worker"}, true},
 		{[]string{"cronjob"}, false}, {[]string{"frontend-vanilla"}, false},
 	} {
-		paths := sourcePaths(tc.names, exampleNone)
+		paths := sourcePaths(tc.names, exampleNone, DatabaseMySQL)
 		for _, name := range []string{"atlas.hcl", "cmd/server/migrate.go", "deploy/migrations/.gitkeep", "internal/data/migrations_test.go"} {
 			if got := slices.Contains(paths, name); got != tc.want {
 				t.Errorf("sourcePaths(%q, none) contains %s = %v, want %v", tc.names, name, got, tc.want)
@@ -672,7 +673,7 @@ func TestAddMigrationsToNoneProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			state, err := marshalManifest(tc.components, exampleNone)
+			state, err := marshalManifest(tc.components, exampleNone, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -690,7 +691,7 @@ func TestAddMigrationsToNoneProject(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := addComponents(testPins, root, []string{"grpc"}); err != nil {
+			if _, err := addComponents(testPins, root, io.Discard, []string{"grpc"}, ""); err != nil {
 				t.Fatal(err)
 			}
 			compose, err := root.ReadFile(generatedComposeFile)
@@ -768,7 +769,7 @@ func TestValidateExample(t *testing.T) {
 
 func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "service")
-	if err := newProject(testPins, directory, "example.com/service", []string{"rest"}, "none"); err != nil {
+	if err := newProject(testPins, directory, "example.com/service", []string{"rest"}, "none", ""); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(directory)
@@ -780,7 +781,7 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	if err != nil || state.Example != "none" || state.Version != 3 {
 		t.Fatalf("manifest = %+v, %v", state, err)
 	}
-	if _, err := addComponents(testPins, root, []string{"consumer"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"consumer"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -792,7 +793,7 @@ func TestAddKeepsNoneProjectExampleFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := addComponents(testPins, root, []string{"frontend-vanilla"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"frontend-vanilla"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
@@ -852,7 +853,7 @@ func TestAddKeepsExampleProjectFiles(t *testing.T) {
 	if err != nil || state.Example != "order" {
 		t.Fatalf("manifest = %+v, %v", state, err)
 	}
-	if _, err := addComponents(testPins, root, []string{"cronjob"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"cronjob"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := root.ReadFile("internal/biz/order.go"); err != nil || string(got) != custom {
@@ -878,7 +879,7 @@ func TestOldManifestRejected(t *testing.T) {
 		}
 		t.Chdir(dir)
 		for command, run := range map[string]func() error{
-			"add":    func() error { return Add(testPins, &bytes.Buffer{}, []string{"grpc"}, nil) },
+			"add":    func() error { return Add(testPins, &bytes.Buffer{}, []string{"grpc"}, "", nil) },
 			"list":   func() error { return List(&bytes.Buffer{}) },
 			"update": func() error { return Update(testPins, &bytes.Buffer{}, false) },
 		} {
@@ -891,7 +892,7 @@ func TestOldManifestRejected(t *testing.T) {
 
 func TestManifestVersion(t *testing.T) {
 	for _, example := range []string{exampleOrder, exampleNone} {
-		data, err := marshalManifest([]string{"rest"}, example)
+		data, err := marshalManifest([]string{"rest"}, example, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -963,10 +964,10 @@ func readTree(t *testing.T, dir string) map[string][]byte {
 func TestAddOnOrderProjectMatchesNew(t *testing.T) {
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleOrder); err != nil {
+	if err := newProject(testPins, added, "example.com/service", []string{"rest", "oauth2"}, exampleOrder, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := newProject(testPins, created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleOrder); err != nil {
+	if err := newProject(testPins, created, "example.com/service", []string{"rest", "oauth2", "grpc", "consumer", "worker"}, exampleOrder, ""); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(added)
@@ -974,7 +975,7 @@ func TestAddOnOrderProjectMatchesNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if _, err := addComponents(testPins, root, []string{"grpc", "consumer", "worker"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"grpc", "consumer", "worker"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, want := readTree(t, added), readTree(t, created)
@@ -1009,7 +1010,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 		return parsed
 	}
 	dir := filepath.Join(t.TempDir(), "two")
-	err := newProject(testPins, dir, "example.com/two", parse("rest,frontend-react,frontend-vue"), exampleNone)
+	err := newProject(testPins, dir, "example.com/two", parse("rest,frontend-react,frontend-vue"), exampleNone, "")
 	if want := "a project has one frontend; choose one of frontend-react, frontend-vue"; err == nil || err.Error() != want {
 		t.Fatalf("new with two frontends: %v; want %q", err, want)
 	}
@@ -1018,7 +1019,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 	}
 
 	dir = filepath.Join(t.TempDir(), "one")
-	if err := newProject(testPins, dir, "example.com/one", parse("frontend-react,frontend-react"), exampleNone); err != nil {
+	if err := newProject(testPins, dir, "example.com/one", parse("frontend-react,frontend-react"), exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	root, err := os.OpenRoot(dir)
@@ -1040,7 +1041,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 		{"other frontend", "frontend-vue", installed},
 		{"installed frontend", "frontend-react", ""},
 	} {
-		err := Add(testPins, io.Discard, []string{tc.add}, nil)
+		err := Add(testPins, io.Discard, []string{tc.add}, "", nil)
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != tc.want) {
 			t.Errorf("%s: add %s: %v; want %q", tc.name, tc.add, err, tc.want)
 		}
@@ -1048,18 +1049,18 @@ func TestOneFrontendPerProject(t *testing.T) {
 			t.Errorf("%s: add %s changed the project", tc.name, tc.add)
 		}
 	}
-	if _, err := addComponents(testPins, root, []string{"frontend-vue"}); err == nil || err.Error() != installed {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"frontend-vue"}, ""); err == nil || err.Error() != installed {
 		t.Errorf("addComponents: %v; want %q", err, installed)
 	}
 
 	// Two frontends asked of a project that has none.
 	bare := filepath.Join(t.TempDir(), "bare")
-	if err := newProject(testPins, bare, "example.com/bare", []string{"rest"}, exampleNone); err != nil {
+	if err := newProject(testPins, bare, "example.com/bare", []string{"rest"}, exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(bare)
 	before, beforeManifest = readTree(t, bare), readFile(t, bare, manifestName)
-	err = Add(testPins, io.Discard, []string{"frontend-react,frontend-vue"}, nil)
+	err = Add(testPins, io.Discard, []string{"frontend-react,frontend-vue"}, "", nil)
 	if want := "a project has one frontend; choose one of frontend-react, frontend-vue"; err == nil || err.Error() != want {
 		t.Errorf("add two frontends: %v; want %q", err, want)
 	}
@@ -1079,7 +1080,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 	}
 	for name, run := range map[string]func() error{
 		"list": func() error { return List(io.Discard) },
-		"add":  func() error { return Add(testPins, io.Discard, []string{"cronjob"}, nil) },
+		"add":  func() error { return Add(testPins, io.Discard, []string{"cronjob"}, "", nil) },
 	} {
 		if err := run(); err == nil || !strings.Contains(err.Error(), "frontend-react, frontend-vue") {
 			t.Errorf("%s with two frontends in the manifest: %v", name, err)
@@ -1097,7 +1098,7 @@ func TestAddFrontendRefusesUserFiles(t *testing.T) {
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "service")
-			if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, tc.example); err != nil {
+			if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, tc.example, ""); err != nil {
 				t.Fatal(err)
 			}
 			file := filepath.Join(dir, filepath.FromSlash(tc.file))
@@ -1113,7 +1114,7 @@ func TestAddFrontendRefusesUserFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			if _, err := addComponents(testPins, root, []string{"frontend-react"}); err == nil || !strings.Contains(err.Error(), tc.file) {
+			if _, err := addComponents(testPins, root, io.Discard, []string{"frontend-react"}, ""); err == nil || !strings.Contains(err.Error(), tc.file) {
 				t.Errorf("add frontend-react: %v; want an error naming %s", err, tc.file)
 			}
 			if !reflect.DeepEqual(readTree(t, dir), before) || readFile(t, dir, manifestName) != manifest {
@@ -1130,10 +1131,10 @@ func TestAddFrontendToRESTProject(t *testing.T) {
 		t.Run(example, func(t *testing.T) {
 			temp := t.TempDir()
 			added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-			if err := newProject(testPins, added, "example.com/service", []string{"rest"}, example); err != nil {
+			if err := newProject(testPins, added, "example.com/service", []string{"rest"}, example, ""); err != nil {
 				t.Fatal(err)
 			}
-			if err := newProject(testPins, created, "example.com/service", []string{"rest", "frontend-react"}, example); err != nil {
+			if err := newProject(testPins, created, "example.com/service", []string{"rest", "frontend-react"}, example, ""); err != nil {
 				t.Fatal(err)
 			}
 			root, err := os.OpenRoot(added)
@@ -1141,7 +1142,7 @@ func TestAddFrontendToRESTProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
-			if names, err := addComponents(testPins, root, []string{"frontend-react"}); err != nil || !slices.Equal(names, []string{"frontend-react"}) {
+			if names, err := addComponents(testPins, root, io.Discard, []string{"frontend-react"}, ""); err != nil || !slices.Equal(names, []string{"frontend-react"}) {
 				t.Fatalf("add frontend-react = %v, %v", names, err)
 			}
 			got, want := readTree(t, added), readTree(t, created)
@@ -1171,10 +1172,10 @@ func TestAddRESTToFrontendProject(t *testing.T) {
 	const config = "web/src/api/config.ts"
 	temp := t.TempDir()
 	added, created := filepath.Join(temp, "added"), filepath.Join(temp, "created")
-	if err := newProject(testPins, added, "example.com/service", []string{"frontend-react"}, exampleNone); err != nil {
+	if err := newProject(testPins, added, "example.com/service", []string{"frontend-react"}, exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := newProject(testPins, created, "example.com/service", []string{"rest", "frontend-react"}, exampleNone); err != nil {
+	if err := newProject(testPins, created, "example.com/service", []string{"rest", "frontend-react"}, exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := readTree(t, added)[config]; ok {
@@ -1185,7 +1186,7 @@ func TestAddRESTToFrontendProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if _, err := addComponents(testPins, root, []string{"rest"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"rest"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, want := readTree(t, added), readTree(t, created)
@@ -1206,7 +1207,7 @@ func TestFrontendProcessName(t *testing.T) {
 			for _, names := range [][]string{{framework}, {"rest", framework}} {
 				t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
 					dir := filepath.Join(t.TempDir(), "service")
-					if err := newProject(testPins, dir, "example.com/acme/service", names, example); err != nil {
+					if err := newProject(testPins, dir, "example.com/acme/service", names, example, ""); err != nil {
 						t.Fatal(err)
 					}
 					if mode := readFile(t, dir, "cmd/server/frontend_mode.go"); !strings.Contains(mode, `modes["frontend"] = spa.Mode("web/dist", newApp)`) {
@@ -1271,7 +1272,7 @@ func TestRestAndFrontendInEitherOrder(t *testing.T) {
 				create := func(names ...string) string {
 					t.Helper()
 					dir := filepath.Join(t.TempDir(), "service")
-					if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+					if err := newProject(testPins, dir, "example.com/service", names, example, ""); err != nil {
 						t.Fatal(err)
 					}
 					return dir
@@ -1284,7 +1285,7 @@ func TestRestAndFrontendInEitherOrder(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer root.Close()
-					if _, err := addComponents(testPins, root, []string{order[1]}); err != nil {
+					if _, err := addComponents(testPins, root, io.Discard, []string{order[1]}, ""); err != nil {
 						t.Fatal(err)
 					}
 					got := readTree(t, dir)
@@ -1309,7 +1310,7 @@ func TestRestAndFrontendInEitherOrder(t *testing.T) {
 func TestAddRestKeepsUserAPIConfig(t *testing.T) {
 	const config = "web/src/api/config.ts"
 	dir := filepath.Join(t.TempDir(), "service")
-	if err := newProject(testPins, dir, "example.com/service", []string{"frontend-react"}, exampleOrder); err != nil {
+	if err := newProject(testPins, dir, "example.com/service", []string{"frontend-react"}, exampleOrder, ""); err != nil {
 		t.Fatal(err)
 	}
 	edited := readFile(t, dir, config) + "// mine\n"
@@ -1322,7 +1323,7 @@ func TestAddRestKeepsUserAPIConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if _, err := addComponents(testPins, root, []string{"rest"}); err != nil {
+	if _, err := addComponents(testPins, root, io.Discard, []string{"rest"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, dir, config); got != edited {
@@ -1351,7 +1352,7 @@ func TestClientTSOnlyWithRestAndFrontend(t *testing.T) {
 		for _, names := range [][]string{{"rest"}, {"frontend-react"}, {"rest", "frontend-react"}} {
 			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
 				dir := filepath.Join(t.TempDir(), "service")
-				if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+				if err := newProject(testPins, dir, "example.com/service", names, example, ""); err != nil {
 					t.Fatal(err)
 				}
 				want := len(names) == 2
@@ -1386,7 +1387,7 @@ func TestMakeTestDBUsesCompose(t *testing.T) {
 		for _, names := range [][]string{{"rest"}, {"frontend-react"}} {
 			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
 				dir := filepath.Join(t.TempDir(), "service")
-				if err := newProject(testPins, dir, "example.com/service", names, example); err != nil {
+				if err := newProject(testPins, dir, "example.com/service", names, example, ""); err != nil {
 					t.Fatal(err)
 				}
 				cmd := exec.Command("make", "-n", "test-db")

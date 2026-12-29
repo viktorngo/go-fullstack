@@ -37,9 +37,9 @@ func components(items []component) []Component {
 type Chooser func(items []Component) ([]string, error)
 
 // New renders a project with the given components into directory, which must
-// not exist.
-func New(pins Pins, directory, module string, names []string, example string) error {
-	return newProject(pins, directory, module, names, example)
+// not exist. The empty example and database mean the defaults.
+func New(pins Pins, directory, module string, names []string, example, database string) error {
+	return newProject(pins, directory, module, names, example, database)
 }
 
 // RequireAbsent fails when name exists.
@@ -73,8 +73,8 @@ func List(out io.Writer) error {
 // Add installs components into the project in the working directory or its
 // parents. args are component names as ParseNames accepts them; with none,
 // choose picks from the components that can still be added, after an
-// interrupted add has been recovered.
-func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
+// interrupted add has been recovered. The empty database means none was asked for.
+func Add(pins Pins, out io.Writer, args []string, database string, choose Chooser) error {
 	root, _, err := openProject()
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 	if err != nil {
 		return err
 	}
-	added, err := addComponents(pins, root, requested)
+	added, err := addComponents(pins, root, out, requested, database)
 	if err != nil {
 		return err
 	}
