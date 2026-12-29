@@ -32,9 +32,12 @@ func TestDriverNames(t *testing.T) {
 // TestPostgresTelemetry: a statement with an argument runs once on PostgreSQL,
 // is recorded once, and its span does not show the argument.
 func TestPostgresTelemetry(t *testing.T) {
-	dsn := os.Getenv(databaseDSNEnv)
+	// Spelled out: migrations_test.go names it too, but a project whose
+	// Dockerfile has no migration stage does not have that file.
+	const dsnEnv = "DATABASE_TEST_DSN"
+	dsn := os.Getenv(dsnEnv)
 	if dsn == "" {
-		t.Skipf("set %s to run this test", databaseDSNEnv)
+		t.Skipf("set %s to run this test", dsnEnv)
 	}
 	previous := otel.GetTracerProvider()
 	spans := tracetest.NewSpanRecorder()

@@ -430,6 +430,42 @@ func TestAddKeepsDatabase(t *testing.T) {
 	}
 }
 
+// TestAddDatabaseWithoutMigrationStage: a project whose Dockerfile cannot build
+// the migrate job gets no migration files, and its tests still compile.
+func TestAddDatabaseWithoutMigrationStage(t *testing.T) {
+	for _, database := range []string{DatabaseMySQL, DatabasePostgres} {
+		t.Run(database, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "service")
+			if err := newProject(testPins, dir, "example.com/service", []string{"cronjob"}, exampleNone, ""); err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			dockerfile := strings.ReplaceAll(readFile(t, dir, "Dockerfile"), "FROM runtime AS migration", "FROM runtime AS migrate")
+			if err := root.WriteFile("Dockerfile", []byte(dockerfile), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := addComponents(testPins, root, io.Discard, []string{"rest"}, database); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := root.Stat("internal/data/migrations_test.go"); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("migrations_test.go: %v, want none", err)
+			}
+			if testing.Short() {
+				return
+			}
+			cmd := exec.Command("go", "vet", "-mod=readonly", "./...")
+			cmd.Dir = dir
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("go vet: %v\n%s", err, output)
+			}
+		})
+	}
+}
+
 // TestNoneFiles: a project without a database has no file that serves one.
 func TestNoneFiles(t *testing.T) {
 	dir := newDatabaseSkeleton(t, DatabaseNone)
