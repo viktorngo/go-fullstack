@@ -36,7 +36,9 @@ The commands on this page run in the generated project, not in this repository.
 
 - HTTP and gRPC APIs for orders and inventory, with OpenAPI.
 - An order lifecycle with stock reservations and optimistic locking.
-- An Ent repository on MySQL with a transactional outbox for order events.
+- An Ent repository on MySQL with a transactional outbox for order events. The
+  example supports only MySQL; a project without it can also use
+  [PostgreSQL or no database](cli.md#choose-a-database).
 - A Kafka consumer that starts the `OrderFulfillment` Temporal workflow.
 - A cronjob that recovers or expires stuck `PENDING` orders.
 - A gRPC server stream, `WatchOrder`.

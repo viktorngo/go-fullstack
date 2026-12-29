@@ -16,11 +16,13 @@ internal/project/        The generator: render, add, update, lock and
                          found by walking up to go.mod.
 internal/tools/          tools.go (build tag `tools`) blank-imports what the
                          templates use so `go mod tidy` keeps those pins.
-scaffold/embed.go        Package scaffold: embeds base, frontend,
+scaffold/embed.go        Package scaffold: embeds base, database, frontend,
                          examples/order and agent-harness for internal/project.
 scaffold/base/           The project skeleton: the files `go-fullstack new`
                          renders without `--example`, at their path in a
                          generated project. Go files end in `.go.tmpl`.
+scaffold/database/       The files that differ between databases (mysql,
+                         postgres, none), laid over scaffold/base.
 scaffold/frontend/       The SPA of each framework (react, vue, vanilla), laid
                          out like `web/` in a generated project.
 scaffold/examples/order/ Example overlay for `--example order`: the Order
@@ -47,7 +49,8 @@ it builds and tests only inside a generated project.
 2. Run `make test-skeleton` (or `make test-skeleton DIR=<new dir>` to keep
    the project). It generates an example-none project with every component
    and runs `go vet ./...` and `go test ./...` in it, skeleton tests
-   included. `go test ./...` at the root (without `-short`) also generates
+   included. Its database is MySQL; choose another with `DATABASE=postgres`
+   or `DATABASE=none`. `go test ./...` at the root (without `-short`) also generates
    projects and checks archtest, drift and docs.
 3. If the change affects generated code (`internal/conf/conf.proto`, a Wire
    injector or provider set), run `make skeleton-generated`. It generates a
@@ -61,8 +64,35 @@ it builds and tests only inside a generated project.
    while the two differ outside the differences its rules list, so change
    both sides together or update the rule.
 
+### Change the database files (`scaffold/database`)
+
+A skeleton uses MySQL, PostgreSQL or no database (`new --database`, `database`
+in `.boilerplate.json`). A file is read from these layers, a later one winning
+over an earlier one:
+
+1. `scaffold/base`.
+2. `scaffold/database/<mysql|postgres|none>`: whole files that differ, such as
+   `atlas.hcl` and `configs/database.yaml`. A project that needs no database
+   reads `none`.
+3. `scaffold/examples/order`, with `--example order` only. Order supports only
+   MySQL.
+
+A shared file that differs in a few lines (`README.md`, `Makefile`,
+`.gitlab-ci.yml`, `deploy/kubernetes/`) stays in `scaffold/base` and marks them:
+
+```
+# @database mysql postgres
+lines for these databases
+# @end
+```
+
+In Markdown the markers are `<!-- @database mysql -->` and `<!-- @end -->`.
+Blocks do not nest, and the CLI drops the marker lines. After a change here, run
+`make test-skeleton` with each `DATABASE`.
+
 `TestRootTreeHasNoOrder` and `TestRootTreeHasNoTodo` scan the tracked files
-of `scaffold/base` and `scaffold/frontend` (`rootTreeDirs`): no file there may
+of `scaffold/base`, `scaffold/database` and `scaffold/frontend`
+(`rootTreeDirs`): no file there may
 mention the Order domain, and only the files in `rootTodoExempt`
 (`scaffold/base/compose.yaml`, the Compose template `renderComposeFor`
 rewrites) may mention todo.
@@ -112,7 +142,8 @@ tests (MySQL outbox included), Ent/Wire drift and that the overlay's copies of
 the generated protobuf code and `openapi.yaml` match a fresh generation. CI job
 `frontend` materializes it for each framework and runs the lint, tests and build
 of the SPA and the TypeScript SDK drift check. CI job `skeleton` runs `make
-test-skeleton`. The CLI gofmt-formats rendered Go; `TestOverlayGoIsFormatted`
+test-skeleton` once per database and applies the migrations to a real MySQL or
+PostgreSQL. The CLI gofmt-formats rendered Go; `TestOverlayGoIsFormatted`
 keeps the overlay's `.go.tmpl` sources gofmt-clean.
 
 ## Generated project structure

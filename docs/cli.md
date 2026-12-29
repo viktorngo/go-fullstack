@@ -50,12 +50,15 @@ Run this from the directory that will contain the project. Replace
 go-fullstack new my-service --module example.com/my-service
 ```
 
-A menu asks two questions:
+A menu asks up to three questions:
 
 1. **Components.** Press ↑/↓ to move, Space to select and Enter to confirm.
 2. **Frontend.** Press ↑/↓ to move and Enter to pick `frontend-react`,
    `frontend-vue`, `frontend-vanilla` or `none`. `none` appears only when you
    selected a component in the first step.
+3. **Database.** Press ↑/↓ to move and Enter to pick MySQL, PostgreSQL or no
+   database. The menu asks only when you selected `rest`, `grpc`, `consumer` or
+   `worker`. [Choose a database](#choose-a-database)
 
 Select at least one component that runs. A project has at most one frontend; to
 change the framework, create a new project.
@@ -87,7 +90,30 @@ go-fullstack new my-service --module example.com/my-service --components rest,gr
 ```
 
 Without `--module`, the CLI suggests `example.com/my-service`. It never asks about
-`--example`; without that flag you get the empty skeleton.
+`--example`; without that flag you get the empty skeleton. With `--components` it
+does not ask about the database either: without `--database` you get MySQL.
+
+### Choose a database
+
+`rest`, `grpc`, `consumer` and `worker` share one database. Choose it with
+`--database` when you create the project:
+
+```sh
+go-fullstack new my-service --module example.com/my-service --components rest --database postgres
+```
+
+| Value | What the project gets |
+| --- | --- |
+| `mysql` (default) | MySQL 8.4 in Compose and CI, the MySQL driver, `configs/database.yaml`, Atlas migrations and storage tests |
+| `postgres` | The same for PostgreSQL 17, with the `pgx` driver |
+| `none` | No database service, driver, migrations or `migrate` job. The layers and the readiness check stay, so you can add another store in `internal/data` |
+
+- The Order example supports only `mysql`.
+- A project with only a frontend or `cronjob` has no database, and the CLI refuses
+  `--database` for it. You choose one when you add the first component that needs
+  it; see [Add](#add).
+- The CLI records the choice in `.boilerplate.json` and cannot change it later. A
+  project keeps one database.
 
 ### Empty skeleton or Order example
 
@@ -130,6 +156,9 @@ everyone on the team works with the same list of components.
 - `example` is `none` or `order`, and `go-fullstack add` follows it. The CLI
   rejects a manifest without this key or with a removed value such as `todo`, and
   lists the valid values.
+- `database` is `mysql`, `postgres` or `none`. It is absent while no component
+  needs a database, and in projects made before `--database` existed, which use
+  MySQL.
 - `version` is `3`. Projects made by an older CLI (version 1 or 2) are not
   supported: `list`, `add` and `update` refuse them and tell you to use
   go-fullstack v0.2.0.
@@ -169,8 +198,8 @@ runner that can run containers. The pipeline runs on pushes and merge requests:
 
 - It always builds and tests the Go code.
 - With a frontend, it lints, tests and builds the SPA.
-- With `rest`, `grpc`, `consumer` or `worker`, it applies the migrations to a
-  temporary MySQL. An Order project also compares the migrations with the Ent
+- With MySQL or PostgreSQL, it applies the migrations to a temporary database of
+  the same kind. An Order project also compares the migrations with the Ent
   schema and runs the outbox tests.
 
 The optional jobs pick up components that you add later with `go-fullstack add`.
@@ -182,20 +211,22 @@ A project can have several components, but only one of the three frontends.
 
 | Component | Purpose | Needs at run time |
 | --- | --- | --- |
-| `rest` | HTTP API with an OpenAPI contract | MySQL |
-| `grpc` | gRPC API with a protobuf contract | MySQL |
+| `rest` | HTTP API with an OpenAPI contract | The database |
+| `grpc` | gRPC API with a protobuf contract | The database |
 | `oauth2` | Checks JWTs against a JWKS, and the scopes of each API call | `rest` or `grpc`, and an identity provider once authentication is on |
-| `consumer` | Reads Kafka and relays events from the outbox | MySQL and Kafka |
-| `worker` | Runs Temporal workflows and activities | MySQL and Temporal |
+| `consumer` | Reads Kafka and relays events from the outbox | The database and Kafka |
+| `worker` | Runs Temporal workflows and activities | The database and Temporal |
 | `cronjob` | Runs a task once and exits | An external scheduler if it must run regularly |
 | `frontend-react` | SPA with React | A REST backend |
 | `frontend-vue` | SPA with Vue | A REST backend |
 | `frontend-vanilla` | SPA with plain TypeScript | A REST backend |
 
-The "Needs at run time" column describes an Order project. In an empty skeleton,
-Compose still starts MySQL for `rest`, `grpc`, `consumer` and `worker`, but the
-configuration declares no database, so the application does not connect to it.
-Only the `migrate` job does, to apply `deploy/migrations/`.
+"The database" is the one you [chose](#choose-a-database); with `none`, these
+components need no database. Compose starts it, applies `deploy/migrations/` with
+the `migrate` job and passes its driver and DSN to the application, which then
+checks it in `/readyz`. In an empty skeleton, a process that you start without
+Compose opens no database until you set `KRATOS_DATABASE_DRIVER` and
+`KRATOS_DATABASE_SOURCE`.
 
 Whichever framework you choose, the frontend's source is in `web/`, and its
 server mode, Compose service and Dockerfile target are all called `frontend`.
@@ -209,7 +240,8 @@ The Agent Harness Kit is always installed, so it is not in the menu.
 | `rest` | `8000` | `<PREFIX>_HTTP_PORT` |
 | `grpc` | `9000` | `<PREFIX>_GRPC_PORT` |
 | `frontend-react`, `frontend-vue` or `frontend-vanilla` | `3000` | `<PREFIX>_FRONTEND_PORT` |
-| MySQL (with `rest`, `grpc`, `consumer` or `worker`) | `13306` | `<PREFIX>_MYSQL_PORT` |
+| MySQL, when the project uses it | `13306` | `<PREFIX>_MYSQL_PORT` |
+| PostgreSQL, when the project uses it | `15432` | `<PREFIX>_POSTGRES_PORT` |
 
 If a port is taken, set its variable in the environment or in Compose's `.env`
 file. For example, with `ORDER_FRONTEND_PORT=3100` in an Order project, the
@@ -220,9 +252,10 @@ frontend is at `http://127.0.0.1:3100`.
 Compose starts what the installed components depend on. The Compose files are for
 local development, not for production.
 
-- **MySQL.** This is the project's development database; you do not need another
-  one. `make test-db` starts only this service and runs the tests that need
-  MySQL.
+- **MySQL or PostgreSQL.** This is the project's development database; you do not
+  need another one. `make test-db` starts only this service and runs the tests
+  that need a database. The PostgreSQL service accepts connections without a
+  password and listens only on `127.0.0.1` of your machine.
 - **Frontend without `rest`.** Point `FRONTEND_API` to a REST backend that the
   container can reach. The default in Compose is
   `http://host.docker.internal:8000`.
@@ -238,6 +271,7 @@ Run these commands in the project or in one of its subdirectories:
 go-fullstack list                      # [x] is installed, [ ] is not
 go-fullstack add grpc worker           # add by name
 go-fullstack add                       # choose from the remaining components
+go-fullstack add rest --database postgres  # first component that needs a database
 go-fullstack update                    # upgrade the installed components
 go-fullstack update --dry-run          # preview the files it would create or change
 go run ./cmd/server -h                 # show the installed modes
@@ -254,9 +288,44 @@ also update `go.mod`, `go.sum` and `compose.boilerplate.yaml`.
 - Adding an installed component again is safe.
 - Once the project has a frontend, the menu skips that step and `add` refuses a
   second one.
+- The first component that needs a database settles the database of the project.
+  Choose it with `--database` or in the menu; when the CLI cannot ask, it uses
+  MySQL. Afterwards `add` refuses another value.
 
 Afterwards, run `docker compose up --build -d` again, or restart the processes
 that you run directly.
+
+#### The first component that needs a database
+
+A project with only a frontend or `cronjob` was created without the database parts
+of shared files such as `README.md`, `Makefile` and `.gitlab-ci.yml`. When you add
+`rest`, `grpc`, `consumer` or `worker`, `add` writes those parts into the files
+that are still as generated. It leaves a file that you changed as it is, and names
+it:
+
+```text
+Kept your changes in Makefile. Add the database parts by hand; see docs/cli.md in go-fullstack.
+```
+
+To add them by hand, create a second project with the same directory name, module
+and components and the same `--database`, in another directory, and copy the
+missing parts from its files. In `Makefile` that is the `test-db` target, and in
+`.gitlab-ci.yml` the job that applies the migrations to a temporary database.
+
+**Projects made with v0.5.x.** Their shared files already have MySQL parts, which
+use older names. If such a project has only a frontend or `cronjob` and you add its
+first component that needs a database, `add` keeps these files as they are:
+`.gitlab-ci.yml`, `Makefile`, `README.md` and the ones in `deploy/kubernetes/`.
+
+When you choose MySQL, rename in `Makefile` and `.gitlab-ci.yml`:
+
+- the `test-mysql` target to `test-db`;
+- the `MYSQL_TEST_DSN` variable to `DATABASE_TEST_DSN`.
+
+Without the new variable name, the storage tests skip in CI. When you choose
+PostgreSQL or no database, replace the MySQL parts of every file that `add` names,
+as described above. `deploy/kubernetes/config.yaml` matters most, because it sets
+the database driver of the deployed application.
 
 ### Update
 
@@ -292,8 +361,10 @@ name the mode in scripts.
 
 This example has `rest` and `frontend-react` installed. An Order project needs a
 database first: start the MySQL of Compose and set `KRATOS_DATABASE_SOURCE` with
-the commands under "Run components directly" in the project's README. The DSN needs
-`parseTime=true&loc=UTC`. An empty skeleton needs no database yet.
+the commands under "Run components directly" in the project's README. An empty
+skeleton starts without a database; to use its MySQL or PostgreSQL, set
+`KRATOS_DATABASE_DRIVER` as well, with the commands in the same section. A MySQL
+DSN needs `parseTime=true&loc=UTC`.
 
 ```sh
 # Terminal 1

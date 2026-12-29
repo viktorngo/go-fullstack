@@ -13,7 +13,7 @@ It wires together established tools instead of adding a framework of its own:
 | Kafka consumers and producers | [franz-go](https://github.com/twmb/franz-go) |
 | Workflows | [Temporal](https://temporal.io/) |
 | Frontend | React, Vue or plain TypeScript, with [Vite](https://vite.dev/) |
-| Database | MySQL, with [Atlas](https://atlasgo.io/) migrations; the Order example uses [Ent](https://entgo.io/) |
+| Database | MySQL, PostgreSQL or none, with [Atlas](https://atlasgo.io/) migrations; the Order example uses MySQL with [Ent](https://entgo.io/) |
 | Authentication | JWT validation and scope checks (OAuth2) |
 | Observability | [OpenTelemetry](https://opentelemetry.io/) traces, metrics and logs, with alert rules and a dashboard |
 | Dependency injection | [Wire](https://github.com/google/wire) |
