@@ -33,12 +33,21 @@ func NeedsDatabase(names []string) bool {
 	return slices.ContainsFunc(names, usesDatabase)
 }
 
+// ValidateDatabase checks a --database value; the empty one means the flag was
+// not given.
+func ValidateDatabase(database string) error {
+	if database != "" && !slices.Contains(databases, database) {
+		return fmt.Errorf("unknown database %q (valid values: %s)", database, strings.Join(databases, ", "))
+	}
+	return nil
+}
+
 // resolveDatabase returns the database of a project with these components and
 // example. The empty database means none was asked for; the result is empty
 // while no component needs one.
 func resolveDatabase(names []string, example, database string) (string, error) {
-	if database != "" && !slices.Contains(databases, database) {
-		return "", fmt.Errorf("unknown database %q (valid values: %s)", database, strings.Join(databases, ", "))
+	if err := ValidateDatabase(database); err != nil {
+		return "", err
 	}
 	if example == exampleOrder {
 		if database != "" && database != DatabaseMySQL {

@@ -497,7 +497,7 @@ func TestAddRecoversInterruptedWrites(t *testing.T) {
 			offered = append(offered, item.Name)
 		}
 		return nil, errChosen
-	})
+	}, nil)
 
 	if !errors.Is(err, errChosen) {
 		t.Fatalf("add menu after interruption: %v", err)
@@ -879,7 +879,7 @@ func TestOldManifestRejected(t *testing.T) {
 		}
 		t.Chdir(dir)
 		for command, run := range map[string]func() error{
-			"add":    func() error { return Add(testPins, &bytes.Buffer{}, []string{"grpc"}, "", nil) },
+			"add":    func() error { return Add(testPins, &bytes.Buffer{}, []string{"grpc"}, "", nil, nil) },
 			"list":   func() error { return List(&bytes.Buffer{}) },
 			"update": func() error { return Update(testPins, &bytes.Buffer{}, false) },
 		} {
@@ -1041,7 +1041,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 		{"other frontend", "frontend-vue", installed},
 		{"installed frontend", "frontend-react", ""},
 	} {
-		err := Add(testPins, io.Discard, []string{tc.add}, "", nil)
+		err := Add(testPins, io.Discard, []string{tc.add}, "", nil, nil)
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != tc.want) {
 			t.Errorf("%s: add %s: %v; want %q", tc.name, tc.add, err, tc.want)
 		}
@@ -1060,7 +1060,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 	}
 	t.Chdir(bare)
 	before, beforeManifest = readTree(t, bare), readFile(t, bare, manifestName)
-	err = Add(testPins, io.Discard, []string{"frontend-react,frontend-vue"}, "", nil)
+	err = Add(testPins, io.Discard, []string{"frontend-react,frontend-vue"}, "", nil, nil)
 	if want := "a project has one frontend; choose one of frontend-react, frontend-vue"; err == nil || err.Error() != want {
 		t.Errorf("add two frontends: %v; want %q", err, want)
 	}
@@ -1080,7 +1080,7 @@ func TestOneFrontendPerProject(t *testing.T) {
 	}
 	for name, run := range map[string]func() error{
 		"list": func() error { return List(io.Discard) },
-		"add":  func() error { return Add(testPins, io.Discard, []string{"cronjob"}, "", nil) },
+		"add":  func() error { return Add(testPins, io.Discard, []string{"cronjob"}, "", nil, nil) },
 	} {
 		if err := run(); err == nil || !strings.Contains(err.Error(), "frontend-react, frontend-vue") {
 			t.Errorf("%s with two frontends in the manifest: %v", name, err)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,8 @@ func TestRunRejectsBadArguments(t *testing.T) {
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--example", "todo"}, `unknown example "todo" (valid value: order)`},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "nope"}, `unknown component "nope"`},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "rest", "--database", "oracle"}, `unknown database "oracle"`},
+		// Rejected before the menu, which has no input here.
+		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--database", "oracle"}, `unknown database "oracle"`},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "rest", "--example", "order", "--database", "postgres"}, "example order supports only mysql"},
 		{[]string{"new", filepath.Join(t.TempDir(), "x"), "--module", "example.com/x", "--components", "cronjob", "--database", "postgres"}, "--database needs rest, grpc, consumer or worker"},
 	} {
@@ -146,5 +149,135 @@ func TestSelectComponentsText(t *testing.T) {
 	}
 	if before, after = output("\r\r"); strings.Contains(before+after, "none") {
 		t.Errorf("none offered with nothing selected:\n%q", after)
+	}
+}
+
+func TestParseAddArgs(t *testing.T) {
+	for _, tc := range []struct {
+		args     []string
+		names    []string
+		database string
+		err      string
+	}{
+		{[]string{"rest", "--database", "postgres"}, []string{"rest"}, "postgres", ""},
+		{[]string{"--database=postgres", "rest"}, []string{"rest"}, "postgres", ""},
+		{[]string{"rest", "--database", "postgres", "worker"}, []string{"rest", "worker"}, "postgres", ""},
+		{[]string{"rest,grpc", "worker"}, []string{"rest,grpc", "worker"}, "", ""},
+		{[]string{"--database", "none"}, nil, "none", ""},
+		{nil, nil, "", ""},
+		{[]string{"rest", "--database"}, nil, "", "flag needs an argument: -database"},
+		{[]string{"rest", "--databse", "postgres"}, nil, "", "flag provided but not defined: -databse"},
+	} {
+		names, database, err := parseAddArgs(tc.args)
+		if tc.err != "" {
+			if err == nil || err.Error() != tc.err {
+				t.Errorf("%v: %v; want %q", tc.args, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(names, tc.names) || database != tc.database {
+			t.Errorf("%v: %v, %q, %v; want %v, %q", tc.args, names, database, err, tc.names, tc.database)
+		}
+	}
+}
+
+// TestAddPassesDatabase: the value of --database reaches the project, which
+// refuses another database than its own even when it has the component.
+func TestAddPassesDatabase(t *testing.T) {
+	dir := t.TempDir()
+	manifest := []byte(`{"version":3,"components":["rest"],"example":"none","database":"mysql"}` + "\n")
+	if err := os.WriteFile(filepath.Join(dir, ".boilerplate.json"), manifest, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for _, args := range [][]string{{"add", "rest", "--database", "postgres"}, {"add", "--database", "postgres"}} {
+		const want = "this project uses mysql; its database cannot be changed to postgres"
+		if err := Run(project.Pins{}, args, os.Stdin, &bytes.Buffer{}); err == nil || err.Error() != want {
+			t.Errorf("%v: %v; want %q", args, err, want)
+		}
+	}
+	if err := Run(project.Pins{}, []string{"add", "--database", "oracle"}, os.Stdin, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), `unknown database "oracle"`) {
+		t.Errorf("unknown database: %v", err)
+	}
+	var out bytes.Buffer
+	if err := Run(project.Pins{}, []string{"add", "--help"}, os.Stdin, &out); err != nil || !strings.Contains(out.String(), "go-fullstack add [names...] [--database") {
+		t.Errorf("add --help: %q, %v", &out, err)
+	}
+}
+
+// TestNewTextInputAsksOnce: a script that pipes the components into new gets
+// the default database and no second question.
+func TestNewTextInputAsksOnce(t *testing.T) {
+	var pins project.Pins
+	var err error
+	if pins.GoMod, err = os.ReadFile("../../go.mod"); err != nil {
+		t.Fatal(err)
+	}
+	if pins.GoSum, err = os.ReadFile("../../go.sum"); err != nil {
+		t.Fatal(err)
+	}
+	input, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	_, writeErr := writer.WriteString("rest\n")
+	if err := errors.Join(writeErr, writer.Close()); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "service")
+	var out bytes.Buffer
+	if err := Run(pins, []string{"new", dir, "--module", "example.com/service"}, input, &out); err != nil {
+		t.Fatalf("%v\n%s", err, &out)
+	}
+	if strings.Contains(strings.ToLower(out.String()), "database") {
+		t.Errorf("new asked for a database:\n%s", &out)
+	}
+	manifest, err := os.ReadFile(filepath.Join(dir, ".boilerplate.json"))
+	if err != nil || !regexp.MustCompile(`"database":\s*"mysql"`).Match(manifest) {
+		t.Errorf("manifest %s, %v; want mysql", manifest, err)
+	}
+}
+
+// TestDatabaseForNew: new asks only when the components need a database and
+// neither the flags nor the example settle it.
+func TestDatabaseForNew(t *testing.T) {
+	for _, tc := range []struct {
+		names             []string
+		example, database string
+		want              string
+		asked             bool
+	}{
+		{[]string{"rest"}, "", "", "postgres", true},
+		{[]string{"rest"}, "", "none", "none", false},
+		{[]string{"rest"}, "order", "", "", false},
+		{[]string{"cronjob", "frontend-vue"}, "", "", "", false},
+	} {
+		asked := false
+		got, err := databaseForNew(tc.names, tc.example, tc.database, func() (string, error) {
+			asked = true
+			return "postgres", nil
+		})
+		if err != nil || got != tc.want || asked != tc.asked {
+			t.Errorf("%+v: %q, asked %v, %v", tc, got, asked, err)
+		}
+	}
+}
+
+func TestSelectDatabase(t *testing.T) {
+	for keys, want := range map[string]string{"\r": "mysql", "j\r": "postgres", "\x1b[B\x1b[B\r": "none"} {
+		var out bytes.Buffer
+		got, err := selectDatabase(bufio.NewReader(strings.NewReader(keys)), &out)
+		if err != nil || got != want {
+			t.Errorf("%q: %q, %v; want %q", keys, got, err, want)
+		}
+		for _, text := range []string{"Select a database with ↑/↓, Enter to confirm.", "MySQL", "PostgreSQL", "No database"} {
+			if !strings.Contains(out.String(), text) {
+				t.Errorf("menu has no %q:\n%q", text, &out)
+			}
+		}
+	}
+	if _, err := selectDatabase(bufio.NewReader(strings.NewReader("\x03")), &bytes.Buffer{}); err == nil || err.Error() != "selection canceled" {
+		t.Errorf("cancel: %v", err)
 	}
 }

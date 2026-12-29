@@ -227,50 +227,61 @@ func addFirstDatabase(t *testing.T, database string, edit func(dir string)) (bef
 // TestFirstDatabaseUpdatesPristineFiles: the first component with a data layer
 // gives the shared files of the project the parts of its database.
 func TestFirstDatabaseUpdatesPristineFiles(t *testing.T) {
-	names := []string{"rest", "cronjob"}
-	want, err := render(base, names, "example.com/service", exampleNone, DatabaseMySQL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, after, out := addFirstDatabase(t, DatabaseMySQL, nil)
-	for _, name := range databaseFiles {
-		if bytes.Equal(before[name], want[name]) {
-			t.Errorf("%s does not depend on the database", name)
-		}
-		if !bytes.Equal(after[name], want[name]) {
-			t.Errorf("%s differs from a project created with mysql", name)
-		}
-	}
-	if out != "" {
-		t.Errorf("printed %q", out)
+	for _, database := range []string{DatabaseMySQL, DatabasePostgres} {
+		t.Run(database, func(t *testing.T) {
+			names := []string{"rest", "cronjob"}
+			want, err := render(base, names, "example.com/service", exampleNone, database)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, after, out := addFirstDatabase(t, database, nil)
+			for _, name := range databaseFiles {
+				if bytes.Equal(before[name], want[name]) {
+					t.Errorf("%s does not depend on the database", name)
+				}
+				if database == DatabasePostgres && bytes.Contains(bytes.ToLower(after[name]), []byte("mysql")) {
+					t.Errorf("%s mentions mysql", name)
+				}
+				if !bytes.Equal(after[name], want[name]) {
+					t.Errorf("%s differs from a project created with %s", name, database)
+				}
+			}
+			if out != "" {
+				t.Errorf("printed %q", out)
+			}
+		})
 	}
 }
 
 func TestFirstDatabaseKeepsEditedFiles(t *testing.T) {
-	edited := []string{"Makefile", "README.md"}
-	before, after, out := addFirstDatabase(t, DatabaseMySQL, func(dir string) {
-		for _, name := range edited {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(readFile(t, dir, name)+"# mine\n"), 0644); err != nil {
-				t.Fatal(err)
+	for _, database := range []string{DatabaseMySQL, DatabasePostgres} {
+		t.Run(database, func(t *testing.T) {
+			edited := []string{"Makefile", "README.md"}
+			before, after, out := addFirstDatabase(t, database, func(dir string) {
+				for _, name := range edited {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte(readFile(t, dir, name)+"# mine\n"), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Remove(filepath.Join(dir, "deploy/kubernetes/config.yaml")); err != nil {
+					t.Fatal(err)
+				}
+			})
+			for _, name := range edited {
+				if !bytes.Equal(after[name], before[name]) {
+					t.Errorf("add changed the edited %s", name)
+				}
 			}
-		}
-		if err := os.Remove(filepath.Join(dir, "deploy/kubernetes/config.yaml")); err != nil {
-			t.Fatal(err)
-		}
-	})
-	for _, name := range edited {
-		if !bytes.Equal(after[name], before[name]) {
-			t.Errorf("add changed the edited %s", name)
-		}
-	}
-	if bytes.Equal(after[".gitlab-ci.yml"], before[".gitlab-ci.yml"]) {
-		t.Error("add did not update the pristine .gitlab-ci.yml")
-	}
-	if _, ok := after["deploy/kubernetes/config.yaml"]; ok {
-		t.Error("add restored a deleted file")
-	}
-	if want := "Kept your changes in Makefile, README.md. Add the database parts by hand; see docs/cli.md in go-fullstack.\n"; out != want {
-		t.Errorf("printed %q, want %q", out, want)
+			if bytes.Equal(after[".gitlab-ci.yml"], before[".gitlab-ci.yml"]) {
+				t.Error("add did not update the pristine .gitlab-ci.yml")
+			}
+			if _, ok := after["deploy/kubernetes/config.yaml"]; ok {
+				t.Error("add restored a deleted file")
+			}
+			if want := "Kept your changes in Makefile, README.md. Add the database parts by hand; see docs/cli.md in go-fullstack.\n"; out != want {
+				t.Errorf("printed %q, want %q", out, want)
+			}
+		})
 	}
 }
 
@@ -438,5 +449,72 @@ func TestNoneFiles(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// TestAddAsksForDatabase: add asks for the database once, when the chosen
+// components are the first ones that need it.
+func TestAddAsksForDatabase(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		installed        []string
+		chosen, database string
+		want             string
+		asked            int
+	}{
+		{"first", []string{"cronjob"}, "rest", "", DatabasePostgres, 1},
+		{"flag", []string{"cronjob"}, "rest", DatabaseNone, DatabaseNone, 0},
+		{"not needed", []string{"cronjob"}, "frontend-vue", "", "", 0},
+		{"recorded", []string{"rest"}, "worker", "", DatabaseMySQL, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "service")
+			if err := newProject(testPins, dir, "example.com/service", tc.installed, exampleNone, ""); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(dir)
+			asked := 0
+			err := Add(testPins, io.Discard, nil, tc.database, func([]Component) ([]string, error) {
+				return []string{tc.chosen}, nil
+			}, func() (string, error) {
+				asked++
+				return DatabasePostgres, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			state, _, err := readManifest(root)
+			if err != nil || state.Database != tc.want || asked != tc.asked {
+				t.Errorf("database %q, asked %d times, %v; want %q, %d", state.Database, asked, err, tc.want, tc.asked)
+			}
+			if !slices.Contains(state.Components, tc.chosen) {
+				t.Errorf("components = %v", state.Components)
+			}
+		})
+	}
+}
+
+// TestAddCanceledAtDatabase: leaving the database question changes nothing.
+func TestAddCanceledAtDatabase(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "service")
+	if err := newProject(testPins, dir, "example.com/service", []string{"cronjob"}, exampleNone, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	before := readTree(t, dir)
+	canceled := errors.New("selection canceled")
+	err := Add(testPins, io.Discard, nil, "", func([]Component) ([]string, error) {
+		return []string{"rest"}, nil
+	}, func() (string, error) { return "", canceled })
+	if !errors.Is(err, canceled) {
+		t.Fatalf("add: %v, want %v", err, canceled)
+	}
+	if !reflect.DeepEqual(readTree(t, dir), before) {
+		t.Error("add changed the project")
 	}
 }
