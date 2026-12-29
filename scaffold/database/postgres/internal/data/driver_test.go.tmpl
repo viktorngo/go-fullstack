@@ -1,0 +1,74 @@
+package data
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/viktorngo/go-fullstack/internal/conf"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+)
+
+func TestDriverNames(t *testing.T) {
+	for _, tt := range []struct{ driver, name, system string }{
+		{"postgres", "pgx", "postgresql"},
+		{"pooltest", "pooltest", "pooltest"},
+	} {
+		if name, system := sqlDriverName(tt.driver), databaseSystem(tt.driver); name != tt.name || system != tt.system {
+			t.Errorf("%s: name %q, system %q; want %q, %q", tt.driver, name, system, tt.name, tt.system)
+		}
+		if !slices.Contains(sql.Drivers(), sqlDriverName(tt.driver)) {
+			t.Errorf("%s: database/sql has no driver %q", tt.driver, sqlDriverName(tt.driver))
+		}
+	}
+}
+
+// TestPostgresTelemetry: a statement with an argument runs once on PostgreSQL,
+// is recorded once, and its span does not show the argument.
+func TestPostgresTelemetry(t *testing.T) {
+	dsn := os.Getenv(databaseDSNEnv)
+	if dsn == "" {
+		t.Skipf("set %s to run this test", databaseDSNEnv)
+	}
+	previous := otel.GetTracerProvider()
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	driver, err := openDatabase(&conf.Data_Database{Driver: "postgres", Source: dsn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := driver.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	ctx, parent := otel.Tracer("test").Start(t.Context(), "request")
+	const argument = "argument-marker"
+	var got string
+	if err := driver.DB().QueryRowContext(ctx, "SELECT $1::text", argument).Scan(&got); err != nil || got != argument {
+		t.Fatalf("got %q, %v; want %q", got, err, argument)
+	}
+	parent.End()
+
+	var statements int
+	for _, span := range spans.Ended() {
+		attributes := fmt.Sprint(span.Attributes())
+		if strings.Contains(attributes, "SELECT $1::text") {
+			statements++
+		}
+		if strings.Contains(attributes, argument) {
+			t.Errorf("span %s shows an argument: %s", span.Name(), attributes)
+		}
+	}
+	if statements != 1 {
+		t.Errorf("recorded the statement in %d spans, want 1", statements)
+	}
+}

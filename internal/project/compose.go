@@ -68,6 +68,7 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 		composeModel `yaml:",inline"`
 		AppEnv       map[string]string `yaml:"x-app-env"`
 		OAuth2Env    map[string]string `yaml:"x-oauth2-env"`
+		PostgresEnv  map[string]string `yaml:"x-postgres-env"`
 	}
 	if err := yaml.Unmarshal(data, &template); err != nil {
 		return nil, fmt.Errorf("read template Compose config: %w", err)
@@ -84,9 +85,14 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 	// Without the migrate job the other modes wait for the first long-running
 	// one; the one-shot cronjob has no readiness check to wait for.
 	firstDatabaseMode := slices.IndexFunc(names, usesDatabase)
+	databaseService, databaseSource := "mysql", template.AppEnv["KRATOS_DATABASE_SOURCE"]
+	if database == DatabasePostgres {
+		databaseService, databaseSource = "postgres", template.PostgresEnv["KRATOS_DATABASE_SOURCE"]
+	}
 	if hasDatabase {
-		model.Services["mysql"] = template.Services["mysql"]
-		model.Volumes = map[string]any{"mysql-data": template.Volumes["mysql-data"]}
+		volume := databaseService + "-data"
+		model.Services[databaseService] = template.Services[databaseService]
+		model.Volumes = map[string]any{volume: template.Volumes[volume]}
 	}
 	if hasDatabase && withMigrations {
 		migration := template.Services["migrate"]
@@ -94,6 +100,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 		migration["command"] = []string{"migrate"}
 		delete(migration, "image")
 		delete(migration, "pull_policy")
+		if database == DatabasePostgres {
+			migration["environment"] = map[string]string{"ATLAS_DATABASE_URL": template.PostgresEnv["ATLAS_DATABASE_URL"]}
+			migration["depends_on"] = map[string]serviceDependency{databaseService: {Condition: "service_healthy"}}
+		}
 		model.Services["migrate"] = migration
 	}
 	hasConsumer := slices.Contains(names, "consumer")
@@ -148,15 +158,15 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]
 		if modeUsesDatabase(name) {
-			env["KRATOS_DATABASE_SOURCE"] = template.AppEnv["KRATOS_DATABASE_SOURCE"]
+			env["KRATOS_DATABASE_SOURCE"] = databaseSource
 			if skeleton {
 				// configs/database.yaml opens no database without a driver.
-				env["KRATOS_DATABASE_DRIVER"] = "mysql"
+				env["KRATOS_DATABASE_DRIVER"] = database
 			}
 			if withMigrations {
 				deps["migrate"] = serviceDependency{Condition: "service_completed_successfully"}
 			} else {
-				deps["mysql"] = healthy
+				deps[databaseService] = healthy
 				if firstDatabaseMode >= 0 && name != names[firstDatabaseMode] {
 					deps[names[firstDatabaseMode]] = healthy
 				}

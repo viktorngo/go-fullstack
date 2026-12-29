@@ -118,6 +118,20 @@ var oauth2Modules = []string{
 	"github.com/golang-jwt/jwt/v5",
 }
 
+// databaseModules returns the modules of the template that a project on database
+// does not use.
+func databaseModules(database string) []string {
+	mysql := []string{"github.com/go-sql-driver/mysql", "filippo.io/edwards25519"}
+	postgres := []string{"github.com/jackc/pgx/v5", "github.com/jackc/pgpassfile", "github.com/jackc/pgservicefile", "github.com/jackc/puddle/v2"}
+	switch database {
+	case DatabaseMySQL:
+		return postgres
+	case DatabasePostgres:
+		return mysql
+	}
+	return slices.Concat(mysql, postgres, []string{"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/go-kratos/aip-go/ents"})
+}
+
 // frontendServer is the Go side of every SPA: the server that serves its build.
 var frontendServer = []string{"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "deploy/kubernetes/frontend.yaml"}
 
@@ -208,15 +222,17 @@ var base = []string{
 	"deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml", "deploy/observability/alerts.yaml", "deploy/observability/dashboard.json",
 }
 
-// migrationFiles are the Atlas config, the migrate command and the migration
-// test of every project with a database mode; each example adds its own SQL.
-var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_mysql_test.go", "deploy/kubernetes/migration/job.yaml"}
-
-var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations", "internal/data/migrations_schema_test.go")
-
-// noneMigrationFiles keep the empty migration directory in Git, so that the
+// migrationFiles returns the Atlas config, the migrate command, the migrations
+// and their tests of a project with a database mode. The example has its own
+// SQL; without it .gitkeep keeps the empty directory in Git, so that the
 // migration image builds before the first migration exists.
-var noneMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations/.gitkeep")
+func migrationFiles(example, database string) []string {
+	files := []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_" + database + "_test.go", "deploy/kubernetes/migration/job.yaml"}
+	if example == exampleNone {
+		return append(files, "deploy/migrations/.gitkeep")
+	}
+	return append(files, "deploy/migrations", "internal/data/migrations_schema_test.go")
+}
 
 var exampleFiles = append([]string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
@@ -338,7 +354,7 @@ func sourcePaths(names []string, example, database string) []string {
 	}
 	if needsExample && withExample {
 		files = append(files, exampleFiles...)
-		files = append(files, exampleMigrationFiles...)
+		files = append(files, migrationFiles(example, database)...)
 	}
 	files = append(files, apiTests(names)...)
 	hasAPI, hasOAuth2 := slices.ContainsFunc(names, isAPIComponent), slices.Contains(names, oauth2Component)
@@ -357,7 +373,7 @@ func sourcePaths(names []string, example, database string) []string {
 	}
 	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)
-		files = append(files, noneMigrationFiles...)
+		files = append(files, migrationFiles(example, database)...)
 	}
 	if framework := frameworkOf(names); framework != "" {
 		files = append(files, frontendServer...)
@@ -737,6 +753,8 @@ type Pins struct {
 	GoMod, GoSum []byte
 }
 
+// pinnedMod returns the pins of a project: those of the template without the
+// modules only the CLI, OAuth2 or another database needs.
 func pinnedMod(pins Pins, withOAuth2 bool, database string) (*modfile.File, []byte, error) {
 	mod, err := modfile.Parse("template/go.mod", pins.GoMod, nil)
 	if err != nil {
@@ -745,11 +763,13 @@ func pinnedMod(pins Pins, withOAuth2 bool, database string) (*modfile.File, []by
 	if err := mod.DropRequire("golang.org/x/term"); err != nil {
 		return nil, nil, err
 	}
+	unused := databaseModules(database)
 	if !withOAuth2 {
-		for _, name := range oauth2Modules {
-			if err := mod.DropRequire(name); err != nil {
-				return nil, nil, err
-			}
+		unused = append(unused, oauth2Modules...)
+	}
+	for _, name := range unused {
+		if err := mod.DropRequire(name); err != nil {
+			return nil, nil, err
 		}
 	}
 	mod.Cleanup()
@@ -760,16 +780,12 @@ func pinnedMod(pins Pins, withOAuth2 bool, database string) (*modfile.File, []by
 	}
 	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
-	sum := pins.GoSum
-	if !withOAuth2 {
-		var filtered bytes.Buffer
-		for line := range bytes.SplitAfterSeq(sum, []byte("\n")) {
-			name, _, _ := bytes.Cut(line, []byte(" "))
-			if !slices.Contains(oauth2Modules, string(name)) {
-				filtered.Write(line)
-			}
+	var sum bytes.Buffer
+	for line := range bytes.SplitAfterSeq(pins.GoSum, []byte("\n")) {
+		name, _, _ := bytes.Cut(line, []byte(" "))
+		if !slices.Contains(unused, string(name)) {
+			sum.Write(line)
 		}
-		sum = filtered.Bytes()
 	}
-	return mod, sum, nil
+	return mod, sum.Bytes(), nil
 }

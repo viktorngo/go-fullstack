@@ -1383,11 +1383,19 @@ func TestClientTSOnlyWithRestAndFrontend(t *testing.T) {
 // them on the database of its own Compose file, and that the recipe prints no
 // password.
 func TestMakeTestDBUsesCompose(t *testing.T) {
-	for _, example := range []string{exampleNone, exampleOrder} {
+	for _, project := range []struct{ example, database string }{
+		{exampleNone, DatabaseMySQL},
+		{exampleNone, DatabasePostgres},
+		{exampleOrder, DatabaseMySQL},
+	} {
+		example, database := project.example, project.database
 		for _, names := range [][]string{{"rest"}, {"frontend-react"}} {
-			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
+			if names[0] != "rest" {
+				database = "" // no component uses one
+			}
+			t.Run(strings.Join([]string{example, project.database, names[0]}, " "), func(t *testing.T) {
 				dir := filepath.Join(t.TempDir(), "service")
-				if err := newProject(testPins, dir, "example.com/service", names, example, ""); err != nil {
+				if err := newProject(testPins, dir, "example.com/service", names, example, database); err != nil {
 					t.Fatal(err)
 				}
 				cmd := exec.Command("make", "-n", "test-db")
@@ -1402,7 +1410,12 @@ func TestMakeTestDBUsesCompose(t *testing.T) {
 				if err != nil {
 					t.Fatalf("make -n test-db: %v\n%s", err, output)
 				}
-				wants := []string{"docker compose up -d --wait mysql", "docker compose port mysql 3306", "DATABASE_TEST_DSN=", "go test -count=1 ./internal/data/..."}
+				wants := []string{"DATABASE_TEST_DSN=", "go test -count=1 ./internal/data/..."}
+				if database == DatabasePostgres {
+					wants = append(wants, "docker compose up -d --wait postgres", "docker compose port postgres 5432")
+				} else {
+					wants = append(wants, "docker compose up -d --wait mysql", "docker compose port mysql 3306")
+				}
 				if example == exampleOrder {
 					wants = append(wants, "ORDER_OUTBOX_TEST_MYSQL_DSN=")
 				}

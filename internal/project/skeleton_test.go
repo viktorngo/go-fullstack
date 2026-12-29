@@ -61,8 +61,15 @@ var skeletonComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob
 
 func newSkeleton(t *testing.T) string {
 	t.Helper()
+	return newDatabaseSkeleton(t, DatabaseMySQL)
+}
+
+// newDatabaseSkeleton generates a none project with every backend component on
+// database.
+func newDatabaseSkeleton(t *testing.T, database string) string {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "skeleton")
-	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none", ""); err != nil {
+	if err := newProject(testPins, dir, "example.com/skeleton", skeletonComponents, "none", database); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -956,6 +963,7 @@ func TestArchLintLimitsVendors(t *testing.T) {
 		"service": {
 			"entgo.io/ent/dialect/sql",
 			"github.com/go-sql-driver/mysql",
+			"github.com/jackc/pgx/v5/stdlib",
 			"github.com/twmb/franz-go/pkg/kgo",
 			"go.temporal.io/sdk/client",
 		},

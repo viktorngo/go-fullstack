@@ -56,6 +56,28 @@ database-test:
       timeout 90 bash -c 'until (: >/dev/tcp/mysql/3306) 2>/dev/null; do sleep 1; done'
     - go test -count=1 ./internal/data/...
 # @end
+# @database postgres
+# Storage tests on PostgreSQL; without DATABASE_TEST_DSN they skip, as in
+# go-check.
+database-test:
+  rules:
+    - exists:
+        - internal/data/migrations_test.go
+  services:
+    - name: postgres:17
+      alias: postgres
+      variables:
+        HEALTHCHECK_TCP_PORT: "5432"
+  # A disposable CI database: no password, reachable only from this job, so no
+  # credential is stored here.
+  variables:
+    POSTGRES_HOST_AUTH_METHOD: trust
+    DATABASE_TEST_DSN: "postgres://postgres@postgres:5432/postgres?sslmode=disable"
+  script:
+    - |
+      timeout 90 bash -c 'until (: >/dev/tcp/postgres/5432) 2>/dev/null; do sleep 1; done'
+    - go test -count=1 ./internal/data/...
+# @end
 
 frontend-check:
   image: node:24-bookworm-slim

@@ -10,6 +10,9 @@ data:
   # @database mysql
   KRATOS_DATABASE_DRIVER: mysql
   # @end
+  # @database postgres
+  KRATOS_DATABASE_DRIVER: postgres
+  # @end
   # One address, such as the bootstrap Service; the client learns the others.
   KRATOS_KAFKA_BROKERS: kafka:9092
   KRATOS_TEMPORAL_HOST_PORT: temporal-frontend:7233

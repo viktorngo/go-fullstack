@@ -39,6 +39,9 @@ docker compose ps
 <!-- @database mysql -->
 | MySQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:13306` | `{{ENV_PREFIX}}_MYSQL_PORT` |
 <!-- @end -->
+<!-- @database postgres -->
+| PostgreSQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:15432` | `{{ENV_PREFIX}}_POSTGRES_PORT` |
+<!-- @end -->
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
@@ -435,12 +438,17 @@ project. If you use the commit gate, run its `install` command again.
 
 ## Docker Compose configuration
 
-The Compose files are for local development only; they hold sample passwords and
-publish ports on `127.0.0.1` only.
+The Compose files are for local development only: any password in them is a
+sample, and they publish ports on `127.0.0.1` only.
 
 <!-- @database mysql -->
 Their `mysql` service is the project's local database, for the app and for
 `make test-db`. Do not start another MySQL.
+<!-- @end -->
+<!-- @database postgres -->
+Their `postgres` service is the project's local database, for the app and for
+`make test-db`. Do not start another PostgreSQL. It accepts every connection
+without a password, so never copy its settings to a server that others reach.
 <!-- @end -->
 
 The database is available for modes that use one, the consumer adds Kafka, and
@@ -527,6 +535,23 @@ export KRATOS_DATABASE_DRIVER=mysql
 export KRATOS_DATABASE_SOURCE="$(docker compose exec -T mysql printenv MYSQL_USER):$(docker compose exec -T mysql printenv MYSQL_PASSWORD)@tcp($(docker compose port mysql 3306))/$(docker compose exec -T mysql printenv MYSQL_DATABASE)?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
 ```
 <!-- @end -->
+<!-- @database postgres -->
+`configs/database.yaml` leaves the database driver empty, so a process started
+directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=postgres`
+and `KRATOS_DATABASE_SOURCE`, a `postgres://` URL. Compose sets both. Store
+instants in `timestamptz` columns, which do not depend on the time zone of a
+host.
+
+To use the PostgreSQL of Compose, apply the migrations and take the settings
+from the container, which also starts it. Never write a DSN with a password in a
+file of the project.
+
+```bash
+docker compose run --rm --build migrate
+export KRATOS_DATABASE_DRIVER=postgres
+export KRATOS_DATABASE_SOURCE="postgres://$(docker compose exec -T postgres printenv POSTGRES_USER)@$(docker compose port postgres 5432)/$(docker compose exec -T postgres printenv POSTGRES_DB)?sslmode=disable"
+```
+<!-- @end -->
 
 Each process opens at most 25 connections and replaces them after 3 minutes.
 Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and
@@ -567,6 +592,10 @@ account and run `go run ./cmd/server migrate`.
 
 <!-- @database mysql -->
 That URL starts with `mysql://`; it is not the DSN of the app.
+<!-- @end -->
+<!-- @database postgres -->
+That URL starts with `postgres://`, like the one of the app, but names the
+migration account.
 <!-- @end -->
 
 After you change an Ent schema, run `go generate ./internal/data/ent`, then
@@ -643,10 +672,17 @@ Database:
 | `KRATOS_DATABASE_DRIVER` | none | `mysql` opens the database; empty opens none |
 | `KRATOS_DATABASE_SOURCE` | none | **Secret.** DSN with `parseTime=true&loc=UTC` |
 <!-- @end -->
+<!-- @database postgres -->
+| `KRATOS_DATABASE_DRIVER` | none | `postgres` opens the database; empty opens none |
+| `KRATOS_DATABASE_SOURCE` | none | **Secret.** `postgres://...` URL of the app account |
+<!-- @end -->
 | `KRATOS_DATABASE_MAX_OPEN_CONNS` | `25` | Connections one process may open |
 | `KRATOS_DATABASE_CONN_MAX_LIFETIME` | `180s` | Age at which a connection is replaced |
 <!-- @database mysql -->
 | `ATLAS_DATABASE_URL` | none | **Secret.** `mysql://...` URL of the migration account, read only by the `migrate` command |
+<!-- @end -->
+<!-- @database postgres -->
+| `ATLAS_DATABASE_URL` | none | **Secret.** `postgres://...` URL of the migration account, read only by the `migrate` command |
 <!-- @end -->
 
 Kafka:

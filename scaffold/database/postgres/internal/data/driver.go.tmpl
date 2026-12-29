@@ -1,0 +1,28 @@
+package data
+
+import (
+	"entgo.io/ent/dialect"
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+// sqlDriverName returns the name the driver of data.database.driver is
+// registered with in database/sql. Ent knows PostgreSQL as "postgres"; pgx
+// registers itself as "pgx".
+func sqlDriverName(driver string) string {
+	if driver == dialect.Postgres {
+		return "pgx"
+	}
+	return driver
+}
+
+// databaseSystem returns the db.system.name attribute of the driver.
+func databaseSystem(driver string) string {
+	if driver == dialect.Postgres {
+		return "postgresql"
+	}
+	return driver
+}
+
+// repeatsStatements reports whether a statement with arguments runs twice. pgx
+// takes arguments on the connection, so database/sql never repeats a call.
+func repeatsStatements(_, _ string) bool { return false }

@@ -2,6 +2,7 @@ package project
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -288,7 +289,7 @@ func addComponents(pins Pins, root *os.Root, out io.Writer, requested []string, 
 		withMigrations = bytes.Contains(mainSource, []byte("var migrationCommand "))
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
-				return slices.Contains(exampleMigrationFiles, name)
+				return slices.Contains(migrationFiles(state.Example, database), name)
 			})
 		}
 	}
@@ -299,7 +300,7 @@ func addComponents(pins Pins, root *os.Root, out io.Writer, requested []string, 
 		}
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
-				return slices.Contains(noneMigrationFiles, name)
+				return slices.Contains(migrationFiles(state.Example, database), name)
 			})
 		}
 	}
@@ -435,6 +436,7 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 	}
 	var updates []rewrite
 	changed := false
+	var missing []*modfile.Require
 	for _, req := range template.Require {
 		path := req.Mod.Path
 		if len(modules) != 0 && !slices.Contains(modules, path) {
@@ -442,14 +444,18 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 		}
 		version, present := existing[path]
 		if !present {
-			mod.AddNewRequire(path, req.Mod.Version, req.Indirect)
-			changed = true
+			missing = append(missing, &modfile.Require{Mod: req.Mod, Indirect: req.Indirect})
 		} else if slices.Contains(minimumPins, path) && semver.Compare(version, req.Mod.Version) < 0 {
 			if err := mod.AddRequire(path, req.Mod.Version); err != nil {
 				return nil, err
 			}
 			changed = true
 		}
+	}
+	if len(missing) != 0 {
+		mod.SetRequireSeparateIndirect(slices.Concat(mod.Require, missing))
+		mod.Cleanup()
+		changed = true
 	}
 	mod.SortBlocks()
 	next, err := mod.Format()
@@ -475,10 +481,24 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 		}
 	}
 	if len(checksums) > previous {
-		next := strings.Join(slices.Sorted(maps.Keys(checksums)), "\n") + "\n"
+		next := strings.Join(slices.SortedFunc(maps.Keys(checksums), compareSums), "\n") + "\n"
 		updates = append(updates, rewrite{"go.sum", oldSums, []byte(next)})
 	}
 	return updates, nil
+}
+
+// compareSums orders lines of go.sum as the go command does: by module, then
+// by semantic version.
+func compareSums(a, b string) int {
+	pathA, restA, _ := strings.Cut(a, " ")
+	pathB, restB, _ := strings.Cut(b, " ")
+	versionA, _, _ := strings.Cut(restA, " ")
+	versionB, _, _ := strings.Cut(restB, " ")
+	return cmp.Or(
+		strings.Compare(pathA, pathB),
+		semver.Compare(strings.TrimSuffix(versionA, "/go.mod"), strings.TrimSuffix(versionB, "/go.mod")),
+		strings.Compare(restA, restB),
+	)
 }
 
 // canMigrate reports whether a project without an example can build and run

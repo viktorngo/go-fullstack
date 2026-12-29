@@ -70,7 +70,7 @@ func resolveAddedDatabase(state manifest, names []string, database string) (stri
 
 // checkSupported rejects the databases that have no layer yet.
 func checkSupported(database string) error {
-	if database == DatabasePostgres || database == DatabaseNone {
+	if database == DatabaseNone {
 		return fmt.Errorf("database %s is not supported yet", database)
 	}
 	return nil

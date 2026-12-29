@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -319,9 +320,10 @@ func TestComposeImagesUseLatest(t *testing.T) {
 		}
 		for name, service := range model.Services {
 			image, _ := service["image"].(string)
-			// Services built from the project, and Atlas, which must match the
-			// version the migration image in the Dockerfile copies.
-			if image == "" || service["build"] != nil || strings.HasPrefix(image, "todo-service:") || strings.HasPrefix(image, "arigaio/atlas:") {
+			// Services built from the project; Atlas, which must match the version
+			// the migration image in the Dockerfile copies; and PostgreSQL, whose
+			// data directory belongs to one major version.
+			if image == "" || service["build"] != nil || strings.HasPrefix(image, "todo-service:") || strings.HasPrefix(image, "arigaio/atlas:") || image == "postgres:17" {
 				continue
 			}
 			if !strings.HasSuffix(image, ":latest") {
@@ -340,5 +342,61 @@ func TestComposeSkipsDrainDelay(t *testing.T) {
 		if env["KRATOS_DRAIN_DELAY"] != "0s" {
 			t.Errorf("%s environment = %v, want KRATOS_DRAIN_DELAY=0s", service, env)
 		}
+	}
+}
+
+// TestPostgresCompose checks that a PostgreSQL project gets the PostgreSQL
+// service, migrations and settings in place of the MySQL ones.
+func TestPostgresCompose(t *testing.T) {
+	data, err := renderComposeFor([]string{"rest", "worker", "cronjob"}, true, exampleNone, "example.com/acme/demo", DatabasePostgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(data)), "mysql") {
+		t.Errorf("compose mentions MySQL:\n%s", data)
+	}
+	var model composeModel
+	if err := yaml.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := model.Volumes["postgres-data"]; !ok || len(model.Volumes) != 1 {
+		t.Errorf("volumes = %v, want only postgres-data", model.Volumes)
+	}
+	postgres := model.Services["postgres"]
+	if postgres["image"] != "postgres:17" {
+		t.Errorf("postgres image = %v", postgres["image"])
+	}
+	if got, want := fmt.Sprint(postgres["ports"]), "[127.0.0.1:${DEMO_POSTGRES_PORT:-15432}:5432]"; got != want {
+		t.Errorf("postgres ports = %s, want %s", got, want)
+	}
+	const source = "postgres://demo@postgres:5432/demo?sslmode=disable"
+	migrate := model.Services["migrate"]
+	if env, _ := migrate["environment"].(map[string]any); env["ATLAS_DATABASE_URL"] != source {
+		t.Errorf("migrate environment = %v", migrate["environment"])
+	}
+	if deps, _ := migrate["depends_on"].(map[string]any); len(deps) != 1 || deps["postgres"] == nil {
+		t.Errorf("migrate depends on %v, want only postgres", migrate["depends_on"])
+	}
+	for _, name := range []string{"rest", "worker", "cronjob"} {
+		env, _ := model.Services[name]["environment"].(map[string]any)
+		if env["KRATOS_DATABASE_DRIVER"] != "postgres" || env["KRATOS_DATABASE_SOURCE"] != source {
+			t.Errorf("%s environment = %v", name, env)
+		}
+		if _, ok := env["ATLAS_DATABASE_URL"]; ok {
+			t.Errorf("%s gets the URL of the migration account", name)
+		}
+	}
+
+	// Without migrations the modes wait for the database itself.
+	data, err = renderComposeFor([]string{"rest"}, false, exampleNone, "example.com/acme/demo", DatabasePostgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model = composeModel{}
+	if err := yaml.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	if deps, _ := model.Services["rest"]["depends_on"].(map[string]any); deps["postgres"] == nil {
+		t.Errorf("rest depends on %v, want postgres", deps)
 	}
 }

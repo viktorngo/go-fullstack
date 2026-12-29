@@ -69,6 +69,19 @@ test-db:
 	go test -count=1 ./internal/data/...
 endif
 # @end
+# @database postgres
+ifneq ($(wildcard internal/data/migrations_test.go),)
+# Run the storage tests on the PostgreSQL of this project's Compose file. They
+# create and drop databases of their own, so the development data stays.
+.PHONY: test-db
+test-db:
+	docker compose up -d --wait postgres
+	@user="$$(docker compose exec -T postgres printenv POSTGRES_USER)" && \
+	address="$$(docker compose port postgres 5432)" && \
+	export DATABASE_TEST_DSN="postgres://$$user@$$address/postgres?sslmode=disable" && \
+	go test -count=1 ./internal/data/...
+endif
+# @end
 
 # Check the import rules in .go-arch-lint.yml.
 lint-arch:

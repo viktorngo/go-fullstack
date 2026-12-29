@@ -6,10 +6,15 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"golang.org/x/mod/modfile"
 )
 
 func TestSelectDatabase(t *testing.T) {
@@ -266,5 +271,127 @@ func TestFirstDatabaseKeepsEditedFiles(t *testing.T) {
 	}
 	if want := "Kept your changes in Makefile, README.md. Add the database parts by hand; see docs/cli.md in go-fullstack.\n"; out != want {
 		t.Errorf("printed %q, want %q", out, want)
+	}
+}
+
+// harnessExamples is the MySQL example code the harness of every project shows.
+const harnessExamples = ".claude/agent-harness/references/examples/"
+
+// databaseTraces are the words that name a database in a project.
+var databaseTraces = map[string]*regexp.Regexp{
+	DatabaseMySQL:    regexp.MustCompile(`(?i)mysql`),
+	DatabasePostgres: regexp.MustCompile(`(?i)postgres|pgx`),
+}
+
+// TestDatabaseLeavesNoTrace: a project mentions no database it does not use.
+func TestDatabaseLeavesNoTrace(t *testing.T) {
+	for database, absent := range map[string][]string{
+		DatabaseMySQL:    {DatabasePostgres},
+		DatabasePostgres: {DatabaseMySQL},
+	} {
+		t.Run(database, func(t *testing.T) {
+			for name, content := range readTree(t, newDatabaseSkeleton(t, database)) {
+				if strings.HasPrefix(name, harnessExamples) {
+					continue
+				}
+				for _, other := range absent {
+					if databaseTraces[other].MatchString(name) {
+						t.Errorf("a %s project has the file %s", database, name)
+					}
+					if found := databaseTraces[other].Find(content); found != nil {
+						t.Errorf("%s of a %s project mentions %s", name, database, found)
+					}
+				}
+			}
+		})
+	}
+}
+
+// databaseModule matches the modules a project requires for its database.
+var databaseModule = regexp.MustCompile(`^(ariga\.io/atlas|entgo\.io/ent|github\.com/(XSAM/otelsql|go-sql-driver/mysql|jackc/.*))$`)
+
+// directDatabaseModules returns the databaseModule modules go.mod in dir
+// requires directly.
+func directDatabaseModules(t *testing.T, dir string) []string {
+	t.Helper()
+	mod, err := modfile.Parse("go.mod", []byte(readFile(t, dir, "go.mod")), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var direct []string
+	for _, req := range mod.Require {
+		if !req.Indirect && databaseModule.MatchString(req.Mod.Path) {
+			direct = append(direct, req.Mod.Path)
+		}
+	}
+	slices.Sort(direct)
+	return direct
+}
+
+// TestDatabaseModulesSurviveTidy: go.mod is complete as generated and lists the
+// modules of the database that go mod tidy would list.
+func TestDatabaseModulesSurviveTidy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds generated projects")
+	}
+	for database, want := range map[string][]string{
+		DatabaseMySQL:    {"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/go-sql-driver/mysql"},
+		DatabasePostgres: {"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/jackc/pgx/v5"},
+	} {
+		t.Run(database, func(t *testing.T) {
+			dir := newDatabaseSkeleton(t, database)
+			goRun := func(args ...string) {
+				t.Helper()
+				cmd := exec.Command("go", args...)
+				cmd.Dir = dir
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, output)
+				}
+			}
+			goRun("vet", "-mod=readonly", "./...")
+			if got := directDatabaseModules(t, dir); !slices.Equal(got, want) {
+				t.Errorf("go.mod requires %v, want %v", got, want)
+			}
+			goRun("mod", "tidy")
+			if got := directDatabaseModules(t, dir); !slices.Equal(got, want) {
+				t.Errorf("go.mod requires %v after go mod tidy, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestAddKeepsDatabase: add without a database uses the one of the project.
+func TestAddKeepsDatabase(t *testing.T) {
+	for database, absent := range map[string]string{
+		DatabasePostgres: "github.com/go-sql-driver/mysql",
+	} {
+		t.Run(database, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "service")
+			if err := newProject(testPins, dir, "example.com/service", []string{"rest"}, exampleNone, database); err != nil {
+				t.Fatal(err)
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if _, err := addComponents(testPins, root, io.Discard, []string{"worker"}, ""); err != nil {
+				t.Fatal(err)
+			}
+			state, _, err := readManifest(root)
+			if err != nil || state.Database != database {
+				t.Errorf("manifest database = %q, %v; want %q", state.Database, err, database)
+			}
+			want, err := renderComposeFor([]string{"rest", "worker"}, true, exampleNone, "example.com/service", database)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, dir, generatedComposeFile); got != string(want) {
+				t.Errorf("Compose differs from a project created with %s:\n%s", database, got)
+			}
+			if strings.Contains(readFile(t, dir, "go.mod"), absent) {
+				t.Errorf("go.mod requires %s", absent)
+			}
+		})
 	}
 }
