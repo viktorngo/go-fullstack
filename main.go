@@ -1,4 +1,4 @@
-// Command go-fullstack creates and extends projects from the Kratos template.
+// Command go-fullstack creates and extends full-stack Go projects.
 // The command line lives in internal/cli, the generator in internal/project
 // and the template sources in scaffold/.
 package main

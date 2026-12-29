@@ -1,7 +1,7 @@
 const projectName = "{{SERVICE_NAME}}";
 
 const stack = [
-  'Go and Kratos for the backend runtimes under <code>cmd/server</code>',
+  'Go for the backend runtimes under <code>cmd/server</code>: Kratos for REST and gRPC, franz-go for Kafka, Temporal for workflows',
   'Protobuf API contracts under <code>api/</code>, generated with buf',
   'Wire for dependency injection, one injector per runtime',
   'Optional components for REST, gRPC, a Kafka consumer, a Temporal worker and a cron job',

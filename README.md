@@ -1,18 +1,24 @@
 # go-fullstack
 
-`go-fullstack` is a CLI that generates Go services built on
-[Kratos](https://go-kratos.dev/). You pick the parts you need, and it writes a
-project that builds, runs with Docker Compose and has CI.
+`go-fullstack` is a CLI that generates full-stack Go services: APIs, Kafka
+consumers, Temporal workflows, scheduled jobs and a web frontend, in one project
+with one structure. You pick the parts you need, and it writes a project that
+builds, runs with Docker Compose and has CI.
 
-A generated project can have:
+It wires together established tools instead of adding a framework of its own:
 
-- REST and gRPC APIs defined in protobuf, with OpenAPI and Swagger UI.
-- A Kafka consumer, a Temporal worker and a one-shot cronjob.
-- One frontend: React, Vue or plain TypeScript.
-- JWT authentication and scope checks (OAuth2).
-- OpenTelemetry traces, metrics and logs, with alert rules and a dashboard.
-- Atlas database migrations, Kubernetes manifests and a GitLab CI pipeline.
-- The Agent Harness Kit, which guides Claude Code through the project.
+| Part | Built with |
+| --- | --- |
+| REST and gRPC APIs | [Kratos](https://go-kratos.dev/), Protobuf and [Buf](https://buf.build/), with OpenAPI and Swagger UI |
+| Kafka consumers and producers | [franz-go](https://github.com/twmb/franz-go) |
+| Workflows | [Temporal](https://temporal.io/) |
+| Frontend | React, Vue or plain TypeScript, with [Vite](https://vite.dev/) |
+| Database | MySQL, with [Atlas](https://atlasgo.io/) migrations; the Order example uses [Ent](https://entgo.io/) |
+| Authentication | JWT validation and scope checks (OAuth2) |
+| Observability | [OpenTelemetry](https://opentelemetry.io/) traces, metrics and logs, with alert rules and a dashboard |
+| Dependency injection | [Wire](https://github.com/google/wire) |
+| Delivery | Docker, Kubernetes manifests and a GitLab CI pipeline |
+| Coding with AI | The Agent Harness Kit: skills, review agents and rules that teach [Claude Code](https://code.claude.com/docs) the project's structure |
 
 ## Quick start
 
@@ -99,7 +105,6 @@ Work on this repository:
 | [Template development](docs/template-development.md) | Change the CLI, the skeleton, the frontends or the Order example, and test the change |
 | [Repository guidelines](AGENTS.md) | Look up the layering rules, naming and commit conventions |
 | [Order overlay conventions](scaffold/examples/order/README.md) | Edit the files of the Order example |
-| [Specs and plans](docs/superpowers) | Find out why the template looks the way it does |
 | [Dormant demos](demos/README.md) | See the old Kubernetes, observability and Keycloak demos, which no longer run |
 
 ## License

@@ -31,8 +31,8 @@ available semantic queries, independently checking any explorer report. Then
 assess errors, resource ownership, concurrency, transactions, behavioral tests,
 dependencies, and complexity where relevant. For frontend changes, check that only
 `web/src/api/` calls the API, and inspect its consumers and applicable
-interaction, loading, and error states. For Kratos
-domain or layer changes, apply [layering and domain rules](../agent-harness/references/kratos-ddd.md)
+interaction, loading, and error states. For domain or layer changes, apply
+[layering and domain rules](../agent-harness/references/kratos-ddd.md)
 and compare new code with its example in the
 [pattern map](../agent-harness/references/pattern-map.md). For a new resource, check
 that no step of [add a resource](../agent-harness/references/add-a-resource.md)

@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Start here for a new feature, API, schema or business behavior, before any code is written. Finds out what the user wants, compares approaches that fit this Kratos project, and lets the user choose one.
+description: Start here for a new feature, API, schema or business behavior, before any code is written. Finds out what the user wants, compares approaches that fit this project, and lets the user choose one.
 ---
 # Brainstorm a feature
 

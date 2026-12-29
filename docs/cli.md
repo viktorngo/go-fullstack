@@ -1,8 +1,8 @@
 # CLI user guide
 
-`go-fullstack` generates Go services built on Kratos from the components you
-choose. Start with one API, and add gRPC, a frontend, Kafka or Temporal when you
-need them.
+`go-fullstack` generates full-stack Go services from the components you choose:
+REST and gRPC APIs, Kafka consumers, Temporal workers, cronjobs and a web frontend.
+Start with one and add the others when you need them.
 
 - [Install the CLI](#install-the-cli)
 - [Create and run a project](#create-and-run-a-project)

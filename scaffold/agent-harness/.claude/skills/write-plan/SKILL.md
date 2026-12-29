@@ -1,6 +1,6 @@
 ---
 name: write-plan
-description: Turn an approved spec into an ordered implementation plan whose tasks name the layers, files, example files and checks of this Kratos project, and get the user's approval before coding.
+description: Turn an approved spec into an ordered implementation plan whose tasks name the layers, files, example files and checks of this project, and get the user's approval before coding.
 ---
 # Write a plan
 

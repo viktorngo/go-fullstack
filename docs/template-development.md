@@ -33,7 +33,7 @@ scaffold/agent-harness/       Agent Harness Kit sources
 scripts/                      Template tools: harness_examples, example_order
 demos/                        Dormant operations demos (Kubernetes, observability, Keycloak)
 evals/                        Agent Harness Kit evals
-docs/                         User and maintainer guides, specs and plans
+docs/                         User and maintainer guides
 ```
 
 Three things to know before you edit a template:
@@ -44,7 +44,7 @@ Three things to know before you edit a template:
 - **The Order example is an overlay.** A file in
   [`scaffold/examples/order/`](../scaffold/examples/order/README.md) replaces or adds
   the base file at the same path.
-- **The root is not a Kratos project.** It has no `make api`, `make config` or
+- **The root is not a generated project.** It has no `make api`, `make config` or
   `make generate`; run those in a generated project.
 
 ## Make targets

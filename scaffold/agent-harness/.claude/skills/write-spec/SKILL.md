@@ -1,6 +1,6 @@
 ---
 name: write-spec
-description: Write the spec of a feature after the user chose an approach, mapped to the layers of this Kratos project, and get the user's approval before planning.
+description: Write the spec of a feature after the user chose an approach, mapped to the layers of this project, and get the user's approval before planning.
 ---
 # Write a spec
 

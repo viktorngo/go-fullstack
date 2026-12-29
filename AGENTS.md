@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-This repository is the `go-fullstack` CLI and the Kratos service template it
+This repository is the `go-fullstack` CLI and the full-stack service template it
 renders. This file owns the repository layout and the layering contract
 agents must follow when changing the template.
 
@@ -34,10 +34,10 @@ demos/                   Dormant operations demos (Kubernetes,
                          removed Todo example and have not caught up with
                          the Order API. See demos/README.md.
 evals/                   Agent Harness Kit evals.
-docs/                    User and maintainer guides, specs and plans.
+docs/                    User and maintainer guides.
 ```
 
-The root is not a Kratos project: it has no `api/` or `cmd/`, its
+The root is not a generated project: it has no `api/` or `cmd/`, its
 `internal/` holds only the CLI, and `make api`, `make config` and
 `make generate` do not exist here. The
 skeleton's Go code ends in `.go.tmpl` so the CLI module never compiles it;

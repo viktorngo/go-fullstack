@@ -1,6 +1,6 @@
 # {{MODULE}}
 
-Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
+Generated with go-fullstack. This full-stack Go project combines APIs (Kratos), Kafka (franz-go), workflows (Temporal) and a web frontend, depending on the components you install. It keeps protobuf DTOs in `api/`, domain logic in `internal/biz/`, transport adapters in `internal/service/`, and persistence in `internal/data/`. Each backend runtime has its own Wire injector under `cmd/server/components/`.
 
 The project starts without any business resource: `api/` is empty, the usecase,
 service and repo sets are empty, and REST serves only health probes and an empty
