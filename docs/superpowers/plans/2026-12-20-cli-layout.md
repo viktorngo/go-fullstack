@@ -1,20 +1,20 @@
-# Bố cục mã CLI — Kế hoạch
+# CLI code layout — Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development.
 
-**Goal:** Đưa mã CLI ra khỏi gốc repo; chỉ `main.go` ở lại gốc.
+**Goal:** Move the CLI code out of the repo root; only `main.go` stays at the root.
 
-**Spec:** docs/superpowers/specs/2026-12-20-cli-layout-design.md (đã được người dùng duyệt 20/12/2026).
+**Spec:** docs/superpowers/specs/2026-12-20-cli-layout-design.md (approved by the user on 20/12/2026).
 
 ## Global Constraints
-- Bố cục đích: `main.go` (gọi `cli.Run`, nhúng `go.mod`/`go.sum` rồi truyền xuống); `internal/cli` (usage, run, prompt, flag từ main.go); `internal/project` (scaffold.go, project*.go, compose.go, update_swagger_config.go, template phần nhúng go.mod chuyển thành tham số); `scaffold/embed.go` (package scaffold, nhúng base/examples/agent-harness); `internal/tools/tools.go` (build tag tools).
-- Test đi theo mã của nó; test cần gốc repo tìm lên đến `go.mod`.
-- `go install github.com/viktorngo/go-fullstack@latest`, `go run .`, `go build .` không đổi.
-- Dự án sinh ra giống TỪNG BYTE CLI ở commit a05f8cd: none (9 component), todo (9 component), rest-only, module `github.com/viktorngo/go-fullstack`, harness.
-- Gốc: `go build ./... && go vet ./... && go test ./...` xanh; `go mod tidy` ổn định; `make test-skeleton`, `make example-todo` (vet+test trong dự án), `harness_examples --check` xanh; CI YAML hợp lệ.
-- Cập nhật mọi tham chiếu tới file đã chuyển (Makefile, CI, scripts, AGENTS.md/CLAUDE.md, README, docs/cli.md, scaffold README); không sửa spec/plan lịch sử.
-- Không push. Mỗi commit giữ build/vet/test xanh.
+- Target layout: `main.go` (calls `cli.Run`, embeds `go.mod`/`go.sum` and passes them down); `internal/cli` (usage, run, prompt, flag from main.go); `internal/project` (scaffold.go, project*.go, compose.go, update_swagger_config.go, template; the go.mod embedding becomes a parameter); `scaffold/embed.go` (package scaffold, embeds base/examples/agent-harness); `internal/tools/tools.go` (build tag tools).
+- Tests move with the code they cover; tests that need the repo root walk up to `go.mod`.
+- `go install github.com/viktorngo/go-fullstack@latest`, `go run .`, `go build .` do not change.
+- Generated projects are the same BYTE FOR BYTE as from the CLI at commit a05f8cd: none (9 components), todo (9 components), rest-only, module `github.com/viktorngo/go-fullstack`, harness.
+- Root: `go build ./... && go vet ./... && go test ./...` is green; `go mod tidy` is stable; `make test-skeleton`, `make example-todo` (vet+test in the project), `harness_examples --check` are green; the CI YAML is valid.
+- Update every reference to the moved files (Makefile, CI, scripts, AGENTS.md/CLAUDE.md, README, docs/cli.md, scaffold README); do not edit historical specs/plans.
+- Do not push. Every commit keeps build/vet/test green.
 
 ## Tasks
-### Task 1: Chuyển mã CLI vào internal/ và scaffold/embed.go
-Thực hiện toàn bộ bố cục đích, sửa test, tài liệu, Makefile, CI, `.gitattributes`/`.gitignore` nếu cần, kiểm so sánh byte.
+### Task 1: Move the CLI code into internal/ and scaffold/embed.go
+Implement the whole target layout, fix tests, documentation, the Makefile, CI, and `.gitattributes`/`.gitignore` if needed, and check the byte comparison.

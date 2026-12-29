@@ -1,66 +1,66 @@
-# Một frontend trong `web/`, Agent Harness luôn được cài — thiết kế
+# One frontend in `web/`, Agent Harness always installed — design
 
-**Ngày:** 26/12/2026. **Trạng thái:** người dùng đã duyệt ngày 26/12/2026.
+**Date:** 26/12/2026. **Status:** approved by the user on 26/12/2026.
 
-Mục nào ghi *(đề xuất)* là lựa chọn của người viết, được duyệt cùng tài liệu chứ không phải yêu cầu riêng của người dùng. Phần còn lại là yêu cầu của người dùng hoặc hệ quả trực tiếp của nó.
+Items marked *(proposed)* are the author's choices, approved together with this document rather than requested separately by the user. Everything else is a user requirement or a direct consequence of one.
 
-## Mục đích
+## Purpose
 
-CLI hiện cho chọn cùng lúc `frontend`, `frontend-react` và `frontend-vue`. Khi đó project có ba SPA cùng chức năng, ba cổng, ba stage Docker, và không có gì cho biết app nào là app chính. Người dùng gọi đây là tình trạng "không biết chuyện gì xảy ra".
+The CLI currently allows `frontend`, `frontend-react` and `frontend-vue` to be selected together. The project then has three SPAs with the same features, three ports and three Docker stages, and nothing says which app is the main one. The user describes this as "not knowing what is going on".
 
-Cấu trúc frontend cũng chịu ảnh hưởng của việc phải chứa ba app:
+The frontend structure also suffers from having to hold three apps:
 
-- App nằm ở `web/<app>`, tsconfig chung ở `web/`, ESLint là một package riêng ở `web/.lint`, SDK ở `clients/typescript`. Muốn chạy một app phải ghép bốn nơi.
-- Ví dụ Order import ngược ra ngoài app (`../../orders.js`), nên Dockerfile phải copy từng file lẻ.
-- Không có `npm run dev`. React không có `vite.config.ts`.
+- The apps live in `web/<app>`, the shared tsconfig in `web/`, ESLint is a separate package in `web/.lint`, and the SDK is in `clients/typescript`. Running one app means putting four places together.
+- The Order example imports from outside the app (`../../orders.js`), so the Dockerfile has to copy individual files.
+- There is no `npm run dev`. React has no `vite.config.ts`.
 
-Agent Harness là phần hướng dẫn Claude Code làm đúng cấu trúc project, nhưng người dùng phải nhớ chọn nó.
+The Agent Harness is what guides Claude Code to follow the project structure, but the user has to remember to select it.
 
-## Mục tiêu, không mục tiêu, phản mục tiêu
+## Goals, non-goals, anti-goals
 
-**Mục tiêu**
-- Mỗi project có nhiều nhất một frontend. CLI không cho tạo ra trạng thái khác.
-- `web/` là một app Vite thông thường: vào thư mục, chạy `npm ci`, `npm run dev`.
-- App, lint và SDK TypeScript đều nằm trong `web/`. Project chỉ có backend không có SDK TypeScript.
-- `go-fullstack new` luôn cài Agent Harness.
+**Goals**
+- Each project has at most one frontend. The CLI does not allow any other state to be created.
+- `web/` is an ordinary Vite app: enter the directory, run `npm ci`, `npm run dev`.
+- The app, lint and the TypeScript SDK all live in `web/`. A backend-only project has no TypeScript SDK.
+- `go-fullstack new` always installs the Agent Harness.
 
-**Không mục tiêu**
-- Không hỗ trợ project tạo bằng v0.2.0 trở về trước: không chuyển đổi, không giữ tên cũ.
-- Không có lệnh đổi framework sau khi tạo project.
-- Không cài sẵn Tailwind, shadcn, router hay thư viện quản lý state. Harness vẫn hướng dẫn cài shadcn khi cần.
-- Không đổi giao diện hay nghiệp vụ của ví dụ Order.
-- Không sửa `demos/`, spec và plan cũ. Không phát hành phiên bản trong đợt này.
+**Non-goals**
+- No support for projects created with v0.2.0 or earlier: no migration, no old names kept.
+- No command to change the framework after a project is created.
+- No preinstalled Tailwind, shadcn, router or state management library. The harness still explains how to install shadcn when needed.
+- No change to the UI or business logic of the Order example.
+- No edits to `demos/` or to old specs and plans. No release in this round.
 
-**Phản mục tiêu** (thất bại dù chạy được)
-- Project React còn dấu vết của Vue, hoặc ngược lại: dependency, parser, file cấu hình.
-- Project mới chưa có proto mà `npm run build`, `npm test` hoặc `npm run lint` đã lỗi.
-- Cả ba framework cùng tồn tại trong template nhưng CI chỉ kiểm tra một.
+**Anti-goals** (a failure even if it works)
+- A React project still has traces of Vue, or the reverse: dependencies, parsers, configuration files.
+- A new project has no proto yet, and `npm run build`, `npm test` or `npm run lint` already fails.
+- All three frameworks exist in the template but CI checks only one.
 
-## Ràng buộc
+## Constraints
 
-- `scaffold/base` không được nhắc tới Order hay todo (`TestRootTreeHasNoOrder`, `TestRootTreeHasNoTodo`).
-- Không sửa tay file generated; cập nhật theo quy trình trong `CLAUDE.md`.
-- `go-fullstack add` không ghi đè file người dùng đã có. Trùng file thì báo lỗi và không ghi gì.
-- Stage cuối của `Dockerfile` vẫn là `backend`. Dòng `FROM runtime AS migration` phải giữ nguyên vì `canMigrate` tìm nó.
-- Phiên bản npm được ghim chính xác và có `package-lock.json`.
+- `scaffold/base` must not mention Order or todo (`TestRootTreeHasNoOrder`, `TestRootTreeHasNoTodo`).
+- Do not edit generated files by hand; update them with the process in `CLAUDE.md`.
+- `go-fullstack add` does not overwrite files the user already has. If a file already exists, it reports an error and writes nothing.
+- The last stage of the `Dockerfile` is still `backend`. The line `FROM runtime AS migration` must stay as it is because `canMigrate` looks for it.
+- npm versions are pinned exactly and there is a `package-lock.json`.
 
-## Hướng đã cân nhắc
+## Options considered
 
-| Hướng | Ưu | Nhược |
+| Option | Pros | Cons |
 |---|---|---|
-| **A. Gom hết vào `web/` (người dùng chọn ngày 26/12/2026)** | Một thư mục, một `package.json`; Docker chỉ copy `web/`; giống mọi project Vite | Đổi nhiều đường dẫn trong template, test và tài liệu; backend-only mất SDK |
-| B. App trong `web/`, SDK giữ ở `clients/typescript` | Backend-only vẫn sinh được SDK cho bên khác dùng | App vẫn import ra ngoài thư mục của nó; Docker copy hai nơi |
-| C. Giữ `web/<framework>`, chỉ chặn chọn hai | Ít sửa nhất | Không giải quyết phần cấu trúc mà người dùng muốn chuẩn hóa |
+| **A. Put everything in `web/` (chosen by the user on 26/12/2026)** | One directory, one `package.json`; Docker copies only `web/`; same as any Vite project | Changes many paths in the template, tests and docs; backend-only loses the SDK |
+| B. App in `web/`, SDK stays in `clients/typescript` | Backend-only can still generate the SDK for others to use | The app still imports from outside its directory; Docker copies two places |
+| C. Keep `web/<framework>`, only block selecting two | Fewest changes | Does not solve the structure that the user wants to standardize |
 
-## Chọn component trong CLI
+## Selecting components in the CLI
 
-| Tên | Nội dung |
+| Name | Content |
 |---|---|
 | `frontend-react` | React |
 | `frontend-vue` | Vue |
-| `frontend-vanilla` | TypeScript thuần, thay cho tên `frontend` cũ *(đề xuất)* |
+| `frontend-vanilla` | Plain TypeScript, replaces the old name `frontend` *(proposed)* |
 
-**`new` khi chạy tương tác** hỏi hai bước *(đề xuất)*:
+**`new` in interactive mode** asks in two steps *(proposed)*:
 
 ```
 Select components with ↑/↓, Space to toggle, Enter to confirm.
@@ -75,172 +75,172 @@ Select a frontend with ↑/↓, Enter to confirm.
   frontend-vanilla              Vanilla TypeScript SPA
 ```
 
-- Bước một không còn liệt kê frontend và harness, và được phép để trống.
-- Để trống bước một thì bước hai không có `none`, vì project cần ít nhất một thành phần chạy được.
-- Chỉ chọn `oauth2` thì vẫn báo lỗi phụ thuộc như hiện nay.
+- Step one no longer lists the frontends and the harness, and may be left empty.
+- If step one is left empty, step two has no `none`, because a project needs at least one runnable component.
+- Selecting only `oauth2` still reports the dependency error, as it does today.
 
-**`add` khi chạy tương tác** chỉ liệt kê phần chưa cài. Project đã có frontend thì không hỏi bước hai và bước một phải chọn ít nhất một mục. Nếu chỉ còn thiếu frontend thì vào thẳng bước hai, không có `none`.
+**`add` in interactive mode** lists only what is not installed yet. If the project already has a frontend, step two is not asked and step one requires at least one item. If only a frontend is missing, it goes straight to step two, without `none`.
 
-**Không tương tác** (`--components`, tham số của `add`, hoặc nhập qua pipe) giữ một danh sách phân tách bằng dấu phẩy.
+**Non-interactive** (`--components`, the arguments of `add`, or piped input) keeps a single comma-separated list.
 
-**Thông báo lỗi** (nội dung tiếng Anh như các lỗi khác của CLI; câu chữ cụ thể do người làm quyết định):
+**Error messages** (in English like the other CLI errors; the exact wording is up to the implementer):
 
-| Tình huống | Kết quả |
+| Situation | Result |
 |---|---|
-| Danh sách có hai frontend | Lỗi: chỉ chọn một, nêu các tên đã đưa vào. Không tạo gì |
-| `add frontend-vue` khi đã có `frontend-react` | Lỗi: project đã có frontend nào. Không ghi gì |
-| `add frontend-react` khi đã có chính nó | Như mọi component đã cài: không làm gì |
-| Tên `frontend` | Lỗi: nêu ba tên hợp lệ |
-| Tên `agent-harness`, `agent-harness-claude-code` | Lỗi: harness có sẵn trong mọi project mới, không cần chọn |
+| The list has two frontends | Error: choose only one, naming the ones given. Nothing is created |
+| `add frontend-vue` when `frontend-react` is installed | Error: says which frontend the project already has. Nothing is written |
+| `add frontend-react` when it is already installed | Same as any installed component: does nothing |
+| The name `frontend` | Error: names the three valid names |
+| The names `agent-harness`, `agent-harness-claude-code` | Error: the harness is part of every new project and does not need to be selected |
 
-Quy tắc "nhiều nhất một frontend" cũng được kiểm tra khi đọc `.boilerplate.json`, để manifest sửa tay không lách được.
+The "at most one frontend" rule is also checked when `.boilerplate.json` is read, so a hand-edited manifest cannot get around it.
 
 ## Agent Harness
 
-- `new` luôn cài kit, với mọi tổ hợp component và cả hai ví dụ. Không có cờ để tắt; ai không cần thì xóa `.claude/` và `CLAUDE.md`.
-- Harness không còn là component: không có trong `list`, menu, `components` của manifest hay dòng `Created ... with ...`.
-- `add` và `update` không đụng tới file của kit.
-- Giữ lệnh `update` *(đề xuất)*, dù hiện nó chỉ thêm Swagger UI cho project REST cũ. Bỏ lệnh này là việc riêng, ngoài phạm vi đợt này.
-- Vì kit chỉ được ghi vào project mới, xóa phần gộp `.claude/settings.json`, phần giữ `CLAUDE.md` có sẵn, dòng nhắc import, xử lý `agent-harness-codex` và các test tương ứng *(đề xuất)*.
-- Mục README "Update a project created before this layout" được thay bằng một đoạn ngắn: muốn lấy kit mới thì tạo project tạm bằng CLI mới rồi chép `.claude/` sang *(đề xuất)*.
+- `new` always installs the kit, for every combination of components and for both examples. There is no flag to turn it off; anyone who does not need it deletes `.claude/` and `CLAUDE.md`.
+- The harness is no longer a component: it does not appear in `list`, the menu, the manifest's `components` or the `Created ... with ...` line.
+- `add` and `update` do not touch the kit's files.
+- Keep the `update` command *(proposed)*, even though it currently only adds Swagger UI to old REST projects. Removing the command is separate work, outside the scope of this round.
+- Because the kit is only written into new projects, remove the code that merges `.claude/settings.json`, the code that keeps an existing `CLAUDE.md`, the import reminder line, the handling of `agent-harness-codex` and the corresponding tests *(proposed)*.
+- The README section "Update a project created before this layout" is replaced by a short paragraph: to get the new kit, create a temporary project with the new CLI and copy `.claude/` over *(proposed)*.
 
 ## Manifest
 
-`.boilerplate.json` dùng `version: 3` cho cả hai ví dụ *(đề xuất)*. CLI mới gặp version 1 hoặc 2 thì dừng với lỗi nói rõ project được tạo bằng phiên bản cũ và phải dùng CLI v0.2.0. Như vậy `add` không trộn cấu trúc mới vào project cũ. `components` ghi tên người dùng chọn, ví dụ `["rest", "frontend-react"]`.
+`.boilerplate.json` uses `version: 3` for both examples *(proposed)*. When the new CLI meets version 1 or 2, it stops with an error that says the project was created by an old version and must use CLI v0.2.0. This way `add` does not mix the new structure into an old project. `components` records the names the user selected, for example `["rest", "frontend-react"]`.
 
-## Cấu trúc `web/`
+## Structure of `web/`
 
 ```
 web/
   package.json            dev, build, test, lint
   package-lock.json
   index.html
-  vite.config.ts          plugin của framework, proxy dev, cấu hình Vitest
+  vite.config.ts          framework plugin, dev proxy, Vitest configuration
   tsconfig.json
   eslint.config.mjs
-  openapi-ts.config.mjs   chỉ khi có rest
+  openapi-ts.config.mjs   only with rest
   src/
-    main.tsx              main.ts với Vue và TypeScript thuần
+    main.tsx              main.ts for Vue and plain TypeScript
     main.test.ts
-    api/                  nơi duy nhất được gọi mạng
-      config.ts           cấu hình client protojson, chỉ khi có rest
-      generated/          SDK do `make client-ts` sinh, được commit
+    api/                  the only place allowed to call the network
+      config.ts           protojson client configuration, only with rest
+      generated/          SDK generated by `make client-ts`, committed
 ```
 
-Ví dụ Order thêm vào cấu trúc trên:
+The Order example adds to the structure above:
 
 ```
   src/
-    api/orders.ts         thay web/orders.ts
-    lib/order-view.ts     thay web/order-view.ts
-    pages/                các trang Order của framework đã chọn
+    api/orders.ts         replaces web/orders.ts
+    lib/order-view.ts     replaces web/order-view.ts
+    pages/                Order pages of the selected framework
     order.css
 ```
 
-**Lệnh npm**
+**npm commands**
 
-| Lệnh | Việc |
+| Command | What it does |
 |---|---|
-| `npm run dev` | Vite dev server ở cổng mặc định 5173, chuyển `/v1` tới `FRONTEND_API`, mặc định `http://127.0.0.1:8000` |
-| `npm run build` | Kiểm tra kiểu rồi build ra `web/dist` |
-| `npm test` | Vitest với jsdom |
-| `npm run lint` | ESLint, không cho cảnh báo |
+| `npm run dev` | Vite dev server on the default port 5173, forwards `/v1` to `FRONTEND_API`, default `http://127.0.0.1:8000` |
+| `npm run build` | Type-checks, then builds to `web/dist` |
+| `npm test` | Vitest with jsdom |
+| `npm run lint` | ESLint, no warnings allowed |
 
-**Dependency**
-- ESLint và parser nằm trong `devDependencies` của app. Chỉ project Vue có `vue-eslint-parser`.
-- React thêm `@vitejs/plugin-react` để có Fast Refresh *(đề xuất)*. Người làm chọn bản tương thích với Vite đang ghim.
-- `@hey-api/openapi-ts` thành `devDependency` ở đúng bản đang dùng, 0.99.0, thay cho `npx --yes` *(đề xuất)*. Nó có mặt cả khi chưa có `rest`, vì `add rest` không sửa `package.json`.
-- `package.json` đặt `name` là `web` ở mọi project *(đề xuất)*. Nhờ đó ví dụ Order dùng chung `package.json` và lock file với skeleton.
+**Dependencies**
+- ESLint and the parser are in the app's `devDependencies`. Only a Vue project has `vue-eslint-parser`.
+- React adds `@vitejs/plugin-react` to get Fast Refresh *(proposed)*. The implementer picks a version compatible with the pinned Vite.
+- `@hey-api/openapi-ts` becomes a `devDependency` at exactly the version in use, 0.99.0, instead of `npx --yes` *(proposed)*. It is present even when there is no `rest` yet, because `add rest` does not edit `package.json`.
+- `package.json` sets `name` to `web` in every project *(proposed)*. This lets the Order example share `package.json` and the lock file with the skeleton.
 
-**Luật lint** *(đề xuất)*
-- Ngoài `src/api/`: cấm `fetch`, `XMLHttpRequest`, `EventSource`, `WebSocket`, cấm các package HTTP như danh sách hiện nay, và cấm import `src/api/generated`.
-- Trong `src/api/`: được dùng các API trên và SDK. Người dùng không còn phải sửa cấu hình ESLint trước lần gọi API đầu tiên.
-- `noInlineConfig` giữ nguyên. Hai ví dụ dùng cùng một cấu hình.
+**Lint rules** *(proposed)*
+- Outside `src/api/`: `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` are forbidden, the HTTP packages in the current list are forbidden, and importing `src/api/generated` is forbidden.
+- Inside `src/api/`: the APIs above and the SDK are allowed. The user no longer has to edit the ESLint configuration before the first API call.
+- `noInlineConfig` stays as it is. Both examples use the same configuration.
 
-## SDK TypeScript
+## TypeScript SDK
 
-- `web/openapi-ts.config.mjs` và `web/src/api/config.ts` chỉ được cài khi project có **cả** `rest` và một frontend, bất kể cái nào được thêm trước. `add` cái thứ hai sẽ thêm hai file này.
-- `make client-ts` chỉ tồn tại khi có `web/openapi-ts.config.mjs`. Lệnh chạy `make api`, rồi sinh từ `openapi.yaml` ở gốc project ra `web/src/api/generated`.
-- `config.ts` nằm trong phạm vi kiểm tra kiểu của app, trong khi `generated/` chưa tồn tại ở project mới. Vì vậy `config.ts` không được import từ `generated/`. Nó phải biên dịch được cả trước và sau lần sinh đầu tiên.
-- Ví dụ Order có frontend thì luôn có sẵn `src/api/generated` và `src/api/config.ts`, kể cả khi thiếu `rest`, vì các trang Order cần chúng. File `openapi-ts.config.mjs` vẫn theo quy tắc trên: `add rest` vào project như vậy chỉ thêm file này và giữ nguyên `config.ts` cùng SDK đang có.
-- `clients/` bị xóa khỏi template.
+- `web/openapi-ts.config.mjs` and `web/src/api/config.ts` are installed only when the project has **both** `rest` and a frontend, whichever is added first. Running `add` for the second one adds these two files.
+- `make client-ts` exists only when there is a `web/openapi-ts.config.mjs`. The command runs `make api`, then generates from `openapi.yaml` at the project root into `web/src/api/generated`.
+- `config.ts` is covered by the app's type check, while `generated/` does not exist yet in a new project. So `config.ts` must not import from `generated/`. It must compile both before and after the first generation.
+- An Order example with a frontend always has `src/api/generated` and `src/api/config.ts`, even without `rest`, because the Order pages need them. The file `openapi-ts.config.mjs` still follows the rule above: `add rest` in such a project adds only this file and keeps the existing `config.ts` and SDK unchanged.
+- `clients/` is removed from the template.
 
-## Chạy, build và Compose
+## Run, build and Compose
 
-Framework chỉ ảnh hưởng tới nội dung `web/`. Mọi thứ bên ngoài dùng một tên `frontend` *(đề xuất)*:
+The framework only affects the content of `web/`. Everything outside uses the single name `frontend` *(proposed)*:
 
-| Phần | Giá trị |
+| Part | Value |
 |---|---|
-| Mode | `server frontend`, file `cmd/server/frontend_mode.go`, phục vụ `web/dist` |
-| Docker | stage `frontend-build` copy `web/`; target `frontend` |
+| Mode | `server frontend`, file `cmd/server/frontend_mode.go`, serves `web/dist` |
+| Docker | stage `frontend-build` copies `web/`; target `frontend` |
 | Compose | service `frontend`, `127.0.0.1:${<PREFIX>_FRONTEND_PORT:-3000}:3000` |
-| Biến địa chỉ API | `FRONTEND_API` ở cả hai ví dụ, thay `FRONTEND_ORDER_API` |
-| Make | `make frontend` (cài và build), `make test-frontend`, `make lint-frontend`, `make client-ts` |
+| API address variable | `FRONTEND_API` in both examples, replaces `FRONTEND_ORDER_API` |
+| Make | `make frontend` (install and build), `make test-frontend`, `make lint-frontend`, `make client-ts` |
 
-- `defaultMode` trong `cmd/server/defaults.go` ghi `frontend` khi frontend là component chạy được duy nhất.
-- `Dockerfile` ở mọi project, kể cả backend-only, đều có hai stage frontend *(đề xuất)*. BuildKit bỏ qua stage không dùng, và nhờ đó `add frontend-*` không phải sửa `Dockerfile` của người dùng. Tương tự, Make target và job GitLab `frontend-check` chỉ hoạt động khi có `web/package.json`.
-- `frontend-check` chạy lint, test và build trong `web/`.
-- `.github/workflows/frontend-contract.yml` của ví dụ Order đổi sang đường dẫn mới và giữ bước kiểm tra SDK khi có `rest`.
-- `.gitignore`, `.dockerignore` và phần loại trừ trong `.go-arch-lint.yml` đổi sang `web/node_modules` và `web/dist`.
+- `defaultMode` in `cmd/server/defaults.go` is set to `frontend` when the frontend is the only runnable component.
+- The `Dockerfile` in every project, backend-only included, has both frontend stages *(proposed)*. BuildKit skips unused stages, so `add frontend-*` does not have to edit the user's `Dockerfile`. Similarly, the Make targets and the GitLab job `frontend-check` only work when there is a `web/package.json`.
+- `frontend-check` runs lint, test and build in `web/`.
+- `.github/workflows/frontend-contract.yml` of the Order example moves to the new paths and keeps the SDK check step when there is `rest`.
+- `.gitignore`, `.dockerignore` and the exclusions in `.go-arch-lint.yml` change to `web/node_modules` and `web/dist`.
 
-## Nguồn template
+## Template sources
 
-Ba framework cùng render ra `web/`, nên không thể đều nằm trong `scaffold/base/web/`. Bố cục *(đề xuất)*:
+All three frameworks render to `web/`, so they cannot all live in `scaffold/base/web/`. Layout *(proposed)*:
 
 ```
-scaffold/base/web/                      phần giống nhau của cả ba
-scaffold/frontend/<react|vue|vanilla>/  phần riêng, gốc ứng với web/
-scaffold/examples/order/web/            phần Order giống nhau: src/api, src/lib, order.css
+scaffold/base/web/                      the part shared by all three
+scaffold/frontend/<react|vue|vanilla>/  the specific part, its root maps to web/
+scaffold/examples/order/web/            the shared Order part: src/api, src/lib, order.css
 scaffold/examples/order/frontend/<react|vue|vanilla>/
-                                        trang Order của từng framework
+                                        Order pages of each framework
 ```
 
-- Thứ tự ghép: base, framework, Order chung, Order theo framework. File ở lớp sau thay file cùng đường dẫn ở lớp trước.
-- Chỉ framework được chọn mới được đọc.
-- `package.json` và `package-lock.json` là file đầy đủ của từng framework; CLI không ghép JSON.
-- `TestRootTreeHasNoOrder` và `TestRootTreeHasNoTodo` quét thêm `scaffold/frontend`.
-- Bản chép trong overlay mà sau thay đổi này giống hệt base thì xóa.
-- Xóa `list-page.ts` của ví dụ Order *(đề xuất)*. File này chỉ để nhận adapter của project cũ; bỏ phần đó thì các trang gọi thẳng `src/api/orders.ts`.
+- Merge order: base, framework, shared Order, Order per framework. A file in a later layer replaces the file at the same path in an earlier layer.
+- Only the selected framework is read.
+- `package.json` and `package-lock.json` are complete files for each framework; the CLI does not merge JSON.
+- `TestRootTreeHasNoOrder` and `TestRootTreeHasNoTodo` also scan `scaffold/frontend`.
+- Copies in the overlay that are identical to base after this change are deleted.
+- Delete `list-page.ts` of the Order example *(proposed)*. This file exists only to accept the adapter of old projects; without that part, the pages call `src/api/orders.ts` directly.
 
-## Test đi kèm project
+## Tests shipped with the project
 
-- `pagination.test.mjs` và `order-view.test.mjs` chuyển thành test Vitest cạnh file nguồn, giữ các trường hợp đang kiểm tra, trừ trường hợp adapter trả về mảng của project cũ. Test cần SDK nằm trong `src/api/` để không vi phạm luật lint.
-- `eslint.test.mjs` không còn đi kèm project *(đề xuất)*. Các trường hợp của nó chuyển sang test Go của repo này: chạy `npm run lint` trên project có file vi phạm và kiểm tra đúng luật bị báo, cho cả ba framework.
+- `pagination.test.mjs` and `order-view.test.mjs` become Vitest tests next to the source files and keep the cases they check today, except the case where the adapter of an old project returns an array. Tests that need the SDK live in `src/api/` so they do not break the lint rules.
+- `eslint.test.mjs` is no longer shipped with the project *(proposed)*. Its cases move to a Go test in this repo: run `npm run lint` on a project with a violating file and check that the right rule is reported, for all three frameworks.
 
-## Harness và tài liệu
+## Harness and documentation
 
-- `frontend-change`, `shadcn.md`, `project.md`, `testing.md`, `add-a-resource.md`, `review-criteria.md`, các skill và agent khác: đổi sang `web/`, `web/src/api/` và lệnh mới.
-- Nội dung kit giống nhau ở mọi project. Agent biết framework từ danh sách component mà hook SessionStart đọc trong `.boilerplate.json`.
-- `shadcn.md`: React đã có `vite.config.ts`, nên bước tạo file này đổi thành sửa file có sẵn. Kiểm tra lại các lệnh `init` với cấu trúc mới. TypeScript thuần vẫn không dùng được shadcn.
-- Cập nhật `README.md`, `docs/cli.md`, `CLAUDE.md`, README của skeleton và của Order. `docs/cli.md` nói rõ: mỗi project một frontend, không đổi framework bằng CLI, project cũ không được hỗ trợ.
+- `frontend-change`, `shadcn.md`, `project.md`, `testing.md`, `add-a-resource.md`, `review-criteria.md`, and the other skills and agents: switch to `web/`, `web/src/api/` and the new commands.
+- The kit's content is the same in every project. The agent learns the framework from the component list that the SessionStart hook reads from `.boilerplate.json`.
+- `shadcn.md`: React already has `vite.config.ts`, so the step that creates this file becomes editing the existing file. Recheck the `init` commands with the new structure. Plain TypeScript still cannot use shadcn.
+- Update `README.md`, `docs/cli.md`, `CLAUDE.md`, and the READMEs of the skeleton and of Order. `docs/cli.md` states clearly: one frontend per project, the CLI does not change the framework, old projects are not supported.
 
-## Kiểm chứng
+## Verification
 
-**Go test**
-- Chọn hai frontend, thêm frontend thứ hai, tên `frontend` và tên harness đều báo lỗi và không ghi gì.
-- Luồng tương tác của `new` và `add`, gồm các trường hợp để trống bước một.
-- Manifest version 1 và 2 bị từ chối.
-- Mọi project mới có đủ kit; `add` không đổi file của kit.
-- `rest` trước rồi frontend, và ngược lại, cho cùng bộ file như khi `new` với cả hai.
-- Project của một framework không chứa file hay dependency riêng của framework khác.
-- Backend-only không có `web/`, `clients/` hay target `client-ts`.
+**Go tests**
+- Selecting two frontends, adding a second frontend, the name `frontend` and the harness names all report an error and write nothing.
+- The interactive flows of `new` and `add`, including the cases where step one is left empty.
+- Manifest versions 1 and 2 are rejected.
+- Every new project has the full kit; `add` does not change the kit's files.
+- `rest` first and then the frontend, and the reverse, give the same set of files as `new` with both.
+- A project of one framework contains no files or dependencies specific to another framework.
+- Backend-only has no `web/`, no `clients/` and no `client-ts` target.
 
-**Với từng framework** (cần mạng)
-- Skeleton: `npm ci`, lint, test, build khi chưa có proto. Với một proto mẫu: `make client-ts` rồi build lại.
-- Order: lint, test, build và SDK không lệch.
+**For each framework** (needs network)
+- Skeleton: `npm ci`, lint, test, build while there is no proto. With a sample proto: `make client-ts`, then build again.
+- Order: lint, test, build, and no SDK drift.
 
 **CI**
-- `make test-skeleton` và `make example-order` nhận biến `FRONTEND`, mặc định `react`.
-- Phần Go chạy một lần. Phần frontend chạy theo ma trận `react`, `vue`, `vanilla`.
-- `make skeleton-generated` chỉ cần một frontend.
+- `make test-skeleton` and `make example-order` accept the variable `FRONTEND`, default `react`.
+- The Go part runs once. The frontend part runs as a matrix of `react`, `vue`, `vanilla`.
+- `make skeleton-generated` needs only one frontend.
 
-**Chạy thật, một lần trước khi kết thúc**
-- `make smoke-boilerplate` với React và Vue.
-- Với React: chạy `rest`, chạy `npm run dev`, mở trang Order trong trình duyệt và tạo một đơn hàng qua proxy.
+**Real run, once before finishing**
+- `make smoke-boilerplate` with React and Vue.
+- With React: run `rest`, run `npm run dev`, open the Order page in a browser and create an order through the proxy.
 
-## Để người làm quyết định
+## Left to the implementer
 
-- Tên hàm, cách tổ chức `catalog` và cách ánh xạ thư mục framework sang `web/`.
-- Cách để luật ESLint chung không bị chép lệch giữa bản có và không có Vue parser.
-- Cách viết kiểu cho `config.ts`, miễn đạt yêu cầu ở mục SDK.
-- Cách chia commit và thứ tự thực hiện, miễn mỗi commit qua được `go test ./...`.
+- Function names, how `catalog` is organized and how the framework directory maps to `web/`.
+- How to keep the shared ESLint rules from drifting between the copies with and without the Vue parser.
+- How to type `config.ts`, as long as it meets the requirements in the SDK section.
+- How to split the commits and the order of the work, as long as every commit passes `go test ./...`.

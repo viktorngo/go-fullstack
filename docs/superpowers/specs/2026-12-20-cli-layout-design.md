@@ -1,36 +1,36 @@
-# Bố cục mã CLI — thiết kế ngắn
+# CLI code layout — short design
 
-**Ngày:** 20/12/2026. **Trạng thái:** chờ người dùng duyệt.
+**Date:** 20/12/2026. **Status:** awaiting user approval.
 
-## Mục đích
-Gốc repo còn 22 file `.go` của CLI (khoảng 6.600 dòng gồm test) nằm chung một package `main`. Người dùng thấy rối và muốn đưa chúng ra khỏi gốc. `main.go` giữ ở gốc để `go install github.com/viktorngo/go-fullstack@latest` không đổi (quyết định của người dùng, 20/12/2026).
+## Purpose
+The repo root still has 22 `.go` files of the CLI (about 6,600 lines including tests), all in one `main` package. The user finds this messy and wants them moved out of the root. `main.go` stays at the root so that `go install github.com/viktorngo/go-fullstack@latest` does not change (user decision, 20/12/2026).
 
-## Mục tiêu / không mục tiêu
-- Mục tiêu: gốc chỉ còn `main.go`, `go.mod`, `go.sum`, `Makefile`, tài liệu, và các thư mục `internal/`, `scaffold/`, `docs/`, `scripts/`, `demos/`, `evals/`.
-- Mục tiêu: hành vi CLI và đầu ra của dự án sinh ra không đổi, kiểm bằng so sánh từng byte với CLI ở HEAD hiện tại.
-- Không mục tiêu: đổi tên lệnh, đổi nội dung `scaffold/`, tách thêm package nhỏ hơn mức cần.
+## Goals / non-goals
+- Goal: the root has only `main.go`, `go.mod`, `go.sum`, `Makefile`, documentation, and the directories `internal/`, `scaffold/`, `docs/`, `scripts/`, `demos/`, `evals/`.
+- Goal: CLI behavior and the output of generated projects do not change, checked by a byte-for-byte comparison with the CLI at the current HEAD.
+- Non-goal: renaming commands, changing the content of `scaffold/`, splitting into smaller packages than needed.
 
-## Hướng đã cân nhắc
-1. **Một package `internal/generator` chứa cả lệnh lẫn engine.** Dễ nhất, nhưng `main.go` thành vỏ rỗng và package vẫn lớn.
-2. **Hai package: `internal/cli` (phân tích lệnh, hỏi đáp tương tác) và `internal/project` (render, update, lock, transaction, oauth2, compose, swagger).** Chọn hướng này. Mã hiện dùng chung nhiều kiểu (`rewrite`, `*os.Root`), nên engine ở lại một package thay vì chia nhỏ hơn.
-3. Chia engine thành nhiều package (`compose`, `swagger`, ...). Bỏ qua: phải xuất nhiều tên và tạo phụ thuộc vòng, lợi ích nhỏ.
+## Options considered
+1. **One package `internal/generator` holding both the commands and the engine.** Easiest, but `main.go` becomes an empty shell and the package is still large.
+2. **Two packages: `internal/cli` (command parsing, interactive prompts) and `internal/project` (render, update, lock, transaction, oauth2, compose, swagger).** This option is chosen. The current code shares many types (`rewrite`, `*os.Root`), so the engine stays in one package instead of being split further.
+3. Split the engine into several packages (`compose`, `swagger`, ...). Rejected: it must export many names and creates circular dependencies, for little benefit.
 
-## Bố cục đích
+## Target layout
 ```
-main.go                       gọi cli.Run; chứa //go:embed go.mod go.sum
-internal/cli/                 từ main.go: usage, run, prompt, flag
+main.go                       calls cli.Run; holds //go:embed go.mod go.sum
+internal/cli/                 from main.go: usage, run, prompt, flag
 internal/project/             scaffold.go, project*.go, compose.go, update_swagger_config.go
 scaffold/embed.go             package scaffold, //go:embed base, examples, agent-harness
 scaffold/{base,examples,agent-harness}
-internal/tools/tools.go       từ tools.go (build tag tools, giữ pin go.mod)
+internal/tools/tools.go       from tools.go (build tag tools, keeps the go.mod pins)
 ```
-Test đi theo mã của nó. Test cần đường dẫn gốc repo (`skeleton_*_test`, `smoke_*_test`, `source_mcp_test`) tìm gốc bằng cách đi lên đến `go.mod`.
+Tests move with the code they cover. Tests that need the repo root path (`skeleton_*_test`, `smoke_*_test`, `source_mcp_test`) find the root by walking up to `go.mod`.
 
-## Ràng buộc
-- `go:embed` không đọc được `..`: `go.mod`/`go.sum` phải được nhúng từ `main.go` ở gốc rồi truyền xuống `project` (pinnedMod); phần `scaffold/` nhúng từ package `scaffold`.
-- Makefile, CI, `scripts/`, tài liệu hiện gọi `go run .`/`go build .`: vẫn đúng vì `main.go` ở gốc. Chỉ đổi các chỗ trỏ tới file Go đã chuyển.
-- Đầu ra dự án sinh ra giống từng byte bản trước (none, todo 9 component, rest-only, module template).
-- Không push.
+## Constraints
+- `go:embed` cannot read `..`: `go.mod`/`go.sum` must be embedded from `main.go` at the root and passed down to `project` (pinnedMod); the `scaffold/` part is embedded from package `scaffold`.
+- The Makefile, CI, `scripts/` and documentation currently call `go run .`/`go build .`: these stay correct because `main.go` is at the root. Only change the places that point to moved Go files.
+- The output of generated projects is byte-for-byte the same as the previous version (none, todo with 9 components, rest-only, template module).
+- Do not push.
 
-## Để người xây quyết
-Tên hàm xuất ra giữa `cli` và `project`; cách `scripts/` dùng lại engine (hiện gọi CLI qua `go run`).
+## Left to the builder
+The names of the functions exported between `cli` and `project`; how `scripts/` reuses the engine (it currently calls the CLI through `go run`).

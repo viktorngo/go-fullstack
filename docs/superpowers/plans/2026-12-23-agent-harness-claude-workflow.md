@@ -1,221 +1,221 @@
-# Kế hoạch triển khai: làm lại Agent Harness Kit cho Claude Code
+# Implementation plan: rework the Agent Harness Kit for Claude Code
 
-> **Cho agent thực thi:** dùng superpowers:executing-plans (hoặc superpowers:subagent-driven-development nếu người dùng chọn) để làm từng task. Đánh dấu `- [x]` khi xong.
+> **For agentic workers:** use superpowers:executing-plans (or superpowers:subagent-driven-development if the user chooses it) to do the work task by task. Mark `- [x]` when done.
 
-**Trạng thái:** người dùng đã duyệt ngày 23/12/2026.
+**Status:** approved by the user on 23/12/2026.
 
-**Mục tiêu:** Kit tự nạp trong Claude Code, dẫn người dùng qua brainstorm → spec → plan → implement và bám cấu trúc project; không còn Codex.
+**Goal:** The kit loads itself in Claude Code, leads the user through brainstorm → spec → plan → implement and follows the project structure; Codex is gone.
 
-**Kiến trúc:** Nguồn kit ở `scaffold/agent-harness/` có đường dẫn giống hệt trong project. CLI chép file, gộp hook vào `.claude/settings.json` và giữ `CLAUDE.md` có sẵn. Quy trình nằm ở bốn skill; `project.md` là tài liệu cấu trúc luôn được nạp; hook SessionStart chỉ bổ sung phần thay đổi theo từng project.
+**Architecture:** The kit sources in `scaffold/agent-harness/` have exactly the same paths as in the project. The CLI copies the files, merges the hooks into `.claude/settings.json` and keeps an existing `CLAUDE.md`. The process lives in four skills; `project.md` is the structure document that is always loaded; the SessionStart hook only adds what varies by project.
 
-**Công nghệ:** Go (CLI và test), Bash + jq (hook, gate), Python 3 chuẩn (evals), Claude Code.
+**Tech Stack:** Go (CLI and tests), Bash + jq (hooks, gate), standard Python 3 (evals), Claude Code.
 
 **Spec:** [2026-12-23-agent-harness-claude-workflow-design.md](../specs/2026-12-23-agent-harness-claude-workflow-design.md)
 
-## Ràng buộc chung
+## Global constraints
 
-- Làm trên nhánh `feat/agent-harness-claude-workflow`, mỗi task một commit theo Conventional Commits. Không push. Duyệt plan là đồng ý cho các commit này.
-- Commit đầu tiên gồm cả spec và plan này.
-- Mỗi commit phải qua `go vet ./...` và `go test ./...` ở gốc repo.
-- File kit viết bằng tiếng Anh. `scaffold/base` và nội dung kit ngoài `references/` không nhắc miền Order.
-- Không sửa tay file generated. Không sửa spec và plan cũ trong `docs/superpowers/`.
-- Không chép câu chữ của superpowers.
-- Script chạy được với Bash 3.2 (macOS) và không cần công cụ nào ngoài git, jq, awk.
+- Work on the branch `feat/agent-harness-claude-workflow`, one Conventional Commits commit per task. Do not push. Approving the plan is consent to these commits.
+- The first commit includes both the spec and this plan.
+- Every commit must pass `go vet ./...` and `go test ./...` at the repo root.
+- Kit files are written in English. `scaffold/base` and the kit content outside `references/` do not mention the Order domain.
+- Do not hand-edit generated files. Do not edit old specs and plans in `docs/superpowers/`.
+- Do not copy the wording of superpowers.
+- Scripts run with Bash 3.2 (macOS) and need no tools other than git, jq, awk.
 
-## Cần chú ý khi review
+## Review focus
 
-Mỗi dòng có test ở task ghi trong ngoặc.
+Each line has a test in the task named in parentheses.
 
-1. Project cũ có `agent-harness-codex` trong `.boilerplate.json`: mọi lệnh CLI vẫn chạy, file Codex còn nguyên. (Task 1)
-2. `.claude/settings.json` có sẵn `permissions` và hook riêng: giữ hết; cài lại không nhân đôi hook. (Task 2)
-3. Project nằm ở đường dẫn có dấu cách, hoặc phiên chuyển sang thư mục con sau khi mở ở gốc: hook vẫn chạy. Khi mở Claude ngay từ thư mục con, Claude Code không nạp `settings.json` của gốc nên hook không chạy; `CLAUDE.md` và thông báo của commit gate hướng dẫn mở lại từ gốc. (Task 2)
-4. Reviewer thứ hai báo lỗi sau khi reviewer đầu cho đạt: gate phải chặn. (Task 3)
-5. Project đã có `CLAUDE.md`: không bị ghi đè, người dùng thấy cách nạp `project.md`. (Task 4)
+1. An old project has `agent-harness-codex` in `.boilerplate.json`: every CLI command still runs, and the Codex files are untouched. (Task 1)
+2. `.claude/settings.json` already has `permissions` and its own hooks: keep everything; reinstalling does not duplicate hooks. (Task 2)
+3. The project is in a path with spaces, or the session moves to a subdirectory after being opened at the root: the hooks still run. When Claude is opened directly from a subdirectory, Claude Code does not load the root's `settings.json`, so the hooks do not run; `CLAUDE.md` and the commit gate's message explain how to reopen from the root. (Task 2)
+4. A second reviewer reports a bug after the first reviewer passed the change: the gate must block. (Task 3)
+5. The project already has a `CLAUDE.md`: it is not overwritten, and the user sees how to load `project.md`. (Task 4)
 
 ---
 
-### Task 1: Gỡ Codex
+### Task 1: Remove Codex
 
-**File**
-- Xóa: `scaffold/agent-harness/.agents/`, `scaffold/agent-harness/.codex/`, `internal/project/source_mcp_test.go`
-- Sửa: `internal/project/scaffold.go`, `commands.go`, `project.go`; `internal/cli/cli.go:31-32`; `scripts/harness_examples.go:35-39`; `commit-gate.sh` (bỏ nhánh `.codex/go-harness`)
+**Files**
+- Delete: `scaffold/agent-harness/.agents/`, `scaffold/agent-harness/.codex/`, `internal/project/source_mcp_test.go`
+- Modify: `internal/project/scaffold.go`, `commands.go`, `project.go`; `internal/cli/cli.go:31-32`; `scripts/harness_examples.go:35-39`; `commit-gate.sh` (drop the `.codex/go-harness` branch)
 - Test: `internal/project/{project,compose,skeleton,skeleton_docs}_test.go`, `scripts/harness_examples_test.go`
 
-**Interface tạo ra**
-- `const retiredCodexComponent = "agent-harness-codex"`; bỏ `codexHarnessComponent`, `codexCommitGate`.
-- `const harnessReferenceDir` thay `harnessReferenceDirs`.
+**Interfaces produced**
+- `const retiredCodexComponent = "agent-harness-codex"`; drop `codexHarnessComponent`, `codexCommitGate`.
+- `const harnessReferenceDir` replaces `harnessReferenceDirs`.
 
-**Các bước**
-- [x] Tạo nhánh.
-- [x] Viết test `TestRetiredCodexComponent`: manifest `["rest","agent-harness-codex"]`, `["rest","agent-harness"]` và `["rest","agent-harness-claude-code","agent-harness-codex"]` đều đọc được, lần lượt ra `[rest]`, `[rest, agent-harness-claude-code]`, `[rest, agent-harness-claude-code]`. Manifest trùng tên hoặc có tên lạ vẫn báo `invalid components`.
-- [x] Viết test `TestAddRetiredCodexComponent`: `Add(..., ["agent-harness-codex"])` trả lỗi `component "agent-harness-codex" is no longer supported; use "agent-harness-claude-code"`. Sau khi `add` component khác, file `.codex/config.toml` có sẵn không đổi và `.boilerplate.json` không còn mục Codex.
-- [x] Chạy hai test, xác nhận trượt.
-- [x] Sửa `readManifest`: lọc `retiredCodexComponent` trước khi gọi `ParseNames`; bỏ `want++`. Sửa `ParseNames`: alias chỉ chọn Claude, tên Codex trả lỗi trên. Xóa mục catalog và đoạn chép gate trong `render`.
-- [x] Gộp `TestAddAgentHarness` và `TestAddAgentHarnessSeparately` thành một test cho Claude: xung đột file, danh sách file, manifest, `add` lặp lại.
-- [x] Đổi các test và `harness_examples` còn dùng hai thư mục sang một.
-- [x] `go vet ./... && go test ./... && go run ./scripts harness_examples --check`: đạt.
+**Steps**
+- [x] Create the branch.
+- [x] Write the test `TestRetiredCodexComponent`: the manifests `["rest","agent-harness-codex"]`, `["rest","agent-harness"]` and `["rest","agent-harness-claude-code","agent-harness-codex"]` can all be read and give, in order, `[rest]`, `[rest, agent-harness-claude-code]`, `[rest, agent-harness-claude-code]`. A manifest with a duplicate or unknown name still reports `invalid components`.
+- [x] Write the test `TestAddRetiredCodexComponent`: `Add(..., ["agent-harness-codex"])` returns the error `component "agent-harness-codex" is no longer supported; use "agent-harness-claude-code"`. After `add` of another component, the existing `.codex/config.toml` file is unchanged and `.boilerplate.json` no longer has the Codex entry.
+- [x] Run the two tests and confirm that they fail.
+- [x] Change `readManifest`: filter out `retiredCodexComponent` before calling `ParseNames`; drop `want++`. Change `ParseNames`: the alias selects only Claude, and the Codex name returns the error above. Delete the catalog entry and the code in `render` that copies the gate.
+- [x] Merge `TestAddAgentHarness` and `TestAddAgentHarnessSeparately` into one test for Claude: file conflicts, file list, manifest, repeated `add`.
+- [x] Change the tests and `harness_examples` that still use two directories to one.
+- [x] `go vet ./... && go test ./... && go run ./scripts harness_examples --check`: pass.
 - [x] Commit `feat!: remove the Codex agent harness`.
 
-### Task 2: Bố cục tự nạp
+### Task 2: Self-loading layout
 
-**File**
-- Chuyển trong `scaffold/agent-harness/.claude/`: `agent-harness/skills/*` → `skills/*`; `agent-harness/agents/*` → `agents/*`
-- Tạo: `scaffold/agent-harness/.claude/settings.json`, `internal/project/harness.go`, `internal/project/harness_test.go`
-- Xóa: `.claude/agent-harness/.claude-plugin/`, `.claude/agent-harness/hooks/hooks.json`
-- Sửa: `hooks/session-context.sh`, `hooks/review-complete.sh`, liên kết trong skill và agent, `scaffold.go` (catalog), `project.go` (`addComponents`), `references/claude-capabilities.md`
+**Files**
+- Move within `scaffold/agent-harness/.claude/`: `agent-harness/skills/*` → `skills/*`; `agent-harness/agents/*` → `agents/*`
+- Create: `scaffold/agent-harness/.claude/settings.json`, `internal/project/harness.go`, `internal/project/harness_test.go`
+- Delete: `.claude/agent-harness/.claude-plugin/`, `.claude/agent-harness/hooks/hooks.json`
+- Modify: `hooks/session-context.sh`, `hooks/review-complete.sh`, links in skills and agents, `scaffold.go` (catalog), `project.go` (`addComponents`), `references/claude-capabilities.md`
 
-**Interface tạo ra**
-- `func mergeHarnessSettings(existing, kit []byte) ([]byte, error)`: thêm vào `hooks.<event>` những nhóm hook chưa có lệnh trùng `command`; giữ mọi khóa khác. Kết quả giống hệt `existing` khi không có gì để thêm.
-- `func installHarness(root *os.Root, files map[string][]byte) ([]rewrite, error)`: nếu project đã có `.claude/settings.json` thì chuyển file này từ `files` sang `rewrite`. `addComponents` gọi hàm này khi thêm `claudeHarnessComponent`.
-- Catalog của Claude trỏ tới `agentHarnessSource + "/.claude"`.
+**Interfaces produced**
+- `func mergeHarnessSettings(existing, kit []byte) ([]byte, error)`: adds to `hooks.<event>` the hook groups that have no command with the same `command` yet; keeps every other key. The result is identical to `existing` when there is nothing to add.
+- `func installHarness(root *os.Root, files map[string][]byte) ([]rewrite, error)`: if the project already has `.claude/settings.json`, moves this file from `files` to `rewrite`. `addComponents` calls this function when it adds `claudeHarnessComponent`.
+- The Claude catalog points to `agentHarnessSource + "/.claude"`.
 
-**Nội dung `settings.json`:** chỉ có khóa `hooks`. Lệnh có dạng `bash "$CLAUDE_PROJECT_DIR/.claude/agent-harness/hooks/<tên>.sh"`. Matcher của SubagentStop là `^project-reviewer$`.
+**Content of `settings.json`:** only the `hooks` key. Commands have the form `bash "$CLAUDE_PROJECT_DIR/.claude/agent-harness/hooks/<name>.sh"`. The SubagentStop matcher is `^project-reviewer$`.
 
-**Các bước**
-- [x] Viết test `TestMergeHarnessSettings` theo bảng: `{}`; có `permissions`; có hook riêng cùng event; đã có hook của kit (kết quả giống từng byte); chuỗi có `&&` và `<` không bị đổi thành mã `\u`; JSON hỏng, `hooks` sai kiểu thì báo lỗi có tên `.claude/settings.json`.
-- [x] Viết test `TestAddHarnessMergesSettings`: `add` giữ khóa cũ; JSON hỏng thì `add` lỗi và cây thư mục không đổi; trùng `.claude/skills/project-debug/SKILL.md` thì báo `already exists`.
-- [x] Viết test `TestHarnessHooksRun`: tạo project trong thư mục có dấu cách, lấy từng lệnh từ `settings.json`, chạy từ thư mục con với `CLAUDE_PROJECT_DIR` và payload mẫu. Lệnh thoát 0, stdout là JSON; `format-go.sh` định dạng được file Go.
-- [x] Viết test `TestHarnessLinks`: mọi liên kết tương đối trong Markdown của kit tồn tại; mọi `SKILL.md` và agent có `name` khớp tên thư mục hoặc file và có `description`; không còn chuỗi `CLAUDE_PLUGIN_ROOT`, `agent-harness:` hoặc `codex` (không phân biệt hoa thường).
-- [x] Chạy test, xác nhận trượt; chuyển file và viết mã cho tới khi đạt.
-- [x] Chạy `claude -p --model haiku` trong project tạm, hỏi danh sách skill và agent: thấy đủ skill của kit mà không có `--plugin-dir`.
-- [x] `go vet ./... && go test ./...`: đạt.
+**Steps**
+- [x] Write the table test `TestMergeHarnessSettings`: `{}`; with `permissions`; with its own hook on the same event; already with the kit's hooks (result identical byte for byte); strings with `&&` and `<` are not turned into `\u` codes; broken JSON or `hooks` of the wrong type reports an error that names `.claude/settings.json`.
+- [x] Write the test `TestAddHarnessMergesSettings`: `add` keeps the old keys; with broken JSON `add` fails and the directory tree is unchanged; a clash on `.claude/skills/project-debug/SKILL.md` reports `already exists`.
+- [x] Write the test `TestHarnessHooksRun`: create a project in a directory with spaces, take each command from `settings.json`, and run it from a subdirectory with `CLAUDE_PROJECT_DIR` and a sample payload. The commands exit 0 and stdout is JSON; `format-go.sh` formats a Go file.
+- [x] Write the test `TestHarnessLinks`: every relative link in the kit's Markdown exists; every `SKILL.md` and agent has a `name` that matches its directory or file name and has a `description`; the strings `CLAUDE_PLUGIN_ROOT`, `agent-harness:` and `codex` (case-insensitive) are gone.
+- [x] Run the tests and confirm that they fail; move the files and write code until they pass.
+- [x] Run `claude -p --model haiku` in a temporary project and ask for the list of skills and agents: all the kit's skills are there without `--plugin-dir`.
+- [x] `go vet ./... && go test ./...`: pass.
 - [x] Commit `feat: load the agent harness without a plugin flag`.
 
-### Task 3: Sửa commit gate
+### Task 3: Fix the commit gate
 
-**File**
-- Sửa: `scaffold/agent-harness/.claude/agent-harness/scripts/commit-gate.sh`, `hooks/review-complete.sh`
-- Test: tạo `internal/project/harness_gate_test.go`
+**Files**
+- Modify: `scaffold/agent-harness/.claude/agent-harness/scripts/commit-gate.sh`, `hooks/review-complete.sh`
+- Test: create `internal/project/harness_gate_test.go`
 
-**Hành vi cần có**
-- `record-review` với kết luận khác PASS xóa `reviewer` và `checked` của cùng snapshot, in lý do ra stderr.
-- Dòng cuối được bỏ khoảng trắng, backtick và `*` ở hai đầu rồi mới so khớp chính xác.
-- `review-complete.sh` trả `{"systemMessage": "..."}` khi duyệt không được ghi hoặc thiếu `jq`; vẫn thoát 0.
-- `install` thay hook cũ nếu hook là file thường có dòng `# Agent Harness Kit pre-commit hook and staged-review workflow.`; hook khác và symlink giữ nguyên, thoát 1.
-- `go_paths` đổi tên thành `gated_paths`, thêm `':(glob)**/*.proto'`.
-- `check` mặc định: sau `go test` và `go vet` của từng module, chạy `make lint-arch` nếu `Makefile` của module có target này. Trượt thì in `agent-harness: make lint-arch failed in <module>; the first run downloads the tool and needs network access.` Lệnh khai báo sau `prepare --` vẫn thay toàn bộ bộ mặc định.
+**Required behavior**
+- `record-review` with a verdict other than PASS deletes `reviewer` and `checked` of the same snapshot and prints the reason to stderr.
+- The last line has whitespace, backticks and `*` stripped from both ends before the exact match.
+- `review-complete.sh` returns `{"systemMessage": "..."}` when the approval is not recorded or `jq` is missing; it still exits 0.
+- `install` replaces an old hook if the hook is a regular file with the line `# Agent Harness Kit pre-commit hook and staged-review workflow.`; other hooks and symlinks are left as they are, exit 1.
+- `go_paths` is renamed to `gated_paths`, adding `':(glob)**/*.proto'`.
+- Default `check`: after `go test` and `go vet` of each module, run `make lint-arch` if the module's `Makefile` has this target. On failure, print `agent-harness: make lint-arch failed in <module>; the first run downloads the tool and needs network access.` A command declared after `prepare --` still replaces the whole default set.
 
-**Các bước**
-- [x] Viết test trong repo Git tạm với module Go nhỏ: `TestGateApprovalFlow` (guard chặn trước review, chặn trước check, cho qua sau check, chặn khi index đổi), `TestGateRevokesApproval`, `TestGateAcceptsWrappedPass` (`` `...` ``, `**...**`, dấu cách cuối; `PASS` kèm chữ khác vẫn bị từ chối), `TestGateInstallUpgrades`, `TestGateCoversProto`, `TestGateRunsArchLint` (Makefile giả có `lint-arch` thành công, thất bại, không có target), `TestReviewHookReportsMissingJQ`.
-- [x] Chạy test, xác nhận các hành vi mới trượt; sửa script tới khi đạt.
-- [x] Chạy `bash -n` cho mọi script của kit bằng `/bin/bash`.
-- [x] `go vet ./... && go test ./...`: đạt.
+**Steps**
+- [x] Write tests in a temporary Git repo with a small Go module: `TestGateApprovalFlow` (the guard blocks before review, blocks before check, lets through after check, blocks when the index changes), `TestGateRevokesApproval`, `TestGateAcceptsWrappedPass` (`` `...` ``, `**...**`, trailing spaces; `PASS` with other words is still rejected), `TestGateInstallUpgrades`, `TestGateCoversProto`, `TestGateRunsArchLint` (a fake Makefile whose `lint-arch` succeeds, fails, or has no target), `TestReviewHookReportsMissingJQ`.
+- [x] Run the tests and confirm that the new behaviors fail; fix the scripts until they pass.
+- [x] Run `bash -n` on every kit script with `/bin/bash`.
+- [x] `go vet ./... && go test ./...`: pass.
 - [x] Commit `fix: make the harness commit gate revoke, report and upgrade`.
 
-### Task 4: `CLAUDE.md`, `project.md` và ngữ cảnh đầu phiên
+### Task 4: `CLAUDE.md`, `project.md` and session start context
 
-**File**
-- Tạo: `scaffold/agent-harness/CLAUDE.md`, `.claude/agent-harness/instructions/project.md`
-- Sửa: `instructions/principles.md`, `hooks/session-context.sh`, `scaffold.go` (catalog thêm `agentHarnessSource + "/CLAUDE.md"`), `harness.go`, `commands.go` (`Add`)
+**Files**
+- Create: `scaffold/agent-harness/CLAUDE.md`, `.claude/agent-harness/instructions/project.md`
+- Modify: `instructions/principles.md`, `hooks/session-context.sh`, `scaffold.go` (the catalog adds `agentHarnessSource + "/CLAUDE.md"`), `harness.go`, `commands.go` (`Add`)
 
-**Interface tạo ra**
-- `installHarness` bỏ `CLAUDE.md` khỏi `files` nếu project đã có.
-- `const harnessImport = "@.claude/agent-harness/instructions/project.md"`. Sau khi thêm kit, `Add` in `CLAUDE.md was kept. Add this line to it: @.claude/agent-harness/instructions/project.md` nếu file có sẵn chưa chứa dòng này.
+**Interfaces produced**
+- `installHarness` drops `CLAUDE.md` from `files` if the project already has one.
+- `const harnessImport = "@.claude/agent-harness/instructions/project.md"`. After adding the kit, `Add` prints `CLAUDE.md was kept. Add this line to it: @.claude/agent-harness/instructions/project.md` if the existing file does not contain this line yet.
 
-**Nội dung**
-- `CLAUDE.md`: tên file là tiêu đề, dòng nạp `project.md`, và một mục trống để người dùng ghi quy tắc riêng.
-- `project.md` (tối đa 700 từ): bản đồ thư mục; bảng lớp DTO/DO/PO và quy tắc import; lệnh `make`; file generated không sửa tay; bảng chọn quy trình; quy tắc duyệt; ưu tiên quy trình này và `docs/specs`, `docs/plans` khi có plugin quy trình khác; liên kết tới ba tài liệu cấu trúc.
-- `session-context.sh` (tối đa 150 từ): component đã cài từ `.boilerplate.json`; plan còn ô `- [x]` cùng `Status`; nhắc cài commit gate khi repo chưa có hook; báo thiếu Git hoặc `gopls`. Không lặp nội dung `project.md`.
+**Content**
+- `CLAUDE.md`: the file name as the title, the line that loads `project.md`, and an empty section where the user writes their own rules.
+- `project.md` (at most 700 words): directory map; DTO/DO/PO layer table and import rules; `make` commands; generated files that must not be hand-edited; process selection table; approval rules; preference for this process and `docs/specs`, `docs/plans` when another process plugin is present; links to the three structure documents.
+- `session-context.sh` (at most 150 words): installed components from `.boilerplate.json`; plans that still have `- [x]` boxes, with their `Status`; a reminder to install the commit gate when the repo has no hook yet; a report of missing Git or `gopls`. Do not repeat the content of `project.md`.
 
-**Các bước**
-- [x] Viết test `TestHarnessClaudeMD`: `new` tạo `CLAUDE.md` có `harnessImport`; `add` giữ nguyên file cũ và in hướng dẫn; file cũ đã có dòng nạp thì không in.
-- [x] Viết test `TestSessionContext`: đủ component; nêu plan dở dang; không nêu plan đã xong; có và không có gate; ngoài Git; thiếu `.boilerplate.json` vẫn trả JSON hợp lệ.
-- [x] Viết test giới hạn số từ và mở rộng `skeletonGuides` để kiểm tra mọi đường dẫn trong `project.md` tồn tại ở project `none`.
-- [x] Chạy test, xác nhận trượt; viết nội dung và mã tới khi đạt.
-- [x] `go vet ./... && go test ./...`: đạt.
+**Steps**
+- [x] Write the test `TestHarnessClaudeMD`: `new` creates a `CLAUDE.md` with `harnessImport`; `add` leaves an old file unchanged and prints the instruction; if the old file already has the load line, nothing is printed.
+- [x] Write the test `TestSessionContext`: all components; names the unfinished plan; does not name a finished plan; with and without the gate; outside Git; a missing `.boilerplate.json` still returns valid JSON.
+- [x] Write a word limit test and extend `skeletonGuides` to check that every path in `project.md` exists in a `none` project.
+- [x] Run the tests and confirm that they fail; write content and code until they pass.
+- [x] `go vet ./... && go test ./...`: pass.
 - [x] Commit `feat: give generated projects a CLAUDE.md with the layering contract`.
 
-### Task 5: Bốn skill của quy trình
+### Task 5: The four process skills
 
-**File**
-- Tạo: `.claude/skills/brainstorm/SKILL.md`, `write-spec/{SKILL.md,spec-template.md}`, `write-plan/{SKILL.md,plan-template.md}`, `implement-plan/SKILL.md`
-- Xóa: `.claude/skills/project-design/`, `.claude/skills/project-plan/`, `references/feature-execution.md`, `instructions/workflow.md` (giữ tới task này vì skill cũ còn dẫn tới)
-- Sửa: `project-change`, `project-debug`, `project-review`, `project-verify`, `frontend-change`, ba agent, `add-a-resource.md`
+**Files**
+- Create: `.claude/skills/brainstorm/SKILL.md`, `write-spec/{SKILL.md,spec-template.md}`, `write-plan/{SKILL.md,plan-template.md}`, `implement-plan/SKILL.md`
+- Delete: `.claude/skills/project-design/`, `.claude/skills/project-plan/`, `references/feature-execution.md`, `instructions/workflow.md` (kept until this task because the old skills still link to them)
+- Modify: `project-change`, `project-debug`, `project-review`, `project-verify`, `frontend-change`, the three agents, `add-a-resource.md`
 
-**Yêu cầu nội dung**
-- Mỗi skill quy trình có: khi nào dùng, điều kiện vào, các bước, điểm dừng, bước kế tiếp. Tối đa 600 từ mỗi file, không kể mẫu.
-- `brainstorm`, `write-spec`, `write-plan` kết thúc lượt bằng một câu hỏi duyệt. Mỗi skill nêu rõ điều gì không phải là duyệt và cách xử lý "làm luôn".
-- Câu hỏi duyệt kèm đường dẫn file. "Làm luôn" cần nhiều task thì ghi plan với `Status: Not reviewed`.
-- Việc nhỏ và "làm luôn" không tự commit. Project chưa có Git thì không commit, chỉ gợi ý khởi tạo.
-- Agent trả lời và viết spec, plan theo ngôn ngữ của người dùng.
-- `spec-template.md`: `Status`, mục đích, phạm vi, hướng đã chọn, bảng lớp như trong thiết kế, component cần có, tiêu chí chấp nhận.
-- `plan-template.md`: `Status`, liên kết spec, nhánh, và task có lớp, file, interface, file mẫu hoặc `none` kèm tài liệu, test, lệnh kiểm tra, commit.
-- `implement-plan`: kiểm tra `Status`; tạo nhánh khi ở `main` hoặc `master`; test trước; chạy `go test ./...`, `go vet ./...`, `make lint-arch`; review từng task bằng `project-reviewer`; gate khi đã cài; không hỏi giữa các task; bốn lý do được dừng; tiếp tục sau khi mất ngữ cảnh.
-- `project-implementer` thêm công cụ `Bash`, chỉ chạy test và lệnh sinh mã; không commit.
+**Content requirements**
+- Each process skill has: when to use it, entry conditions, steps, the stop, the next step. At most 600 words per file, not counting templates.
+- `brainstorm`, `write-spec`, `write-plan` end the turn with one approval question. Each skill states clearly what is not approval and how to handle "just do it".
+- The approval question includes the file path. When "just do it" needs several tasks, write a plan with `Status: Not reviewed`.
+- Small work and "just do it" do not commit on their own. If the project has no Git yet, do not commit, only suggest initializing it.
+- The agent replies and writes specs and plans in the user's language.
+- `spec-template.md`: `Status`, purpose, scope, chosen option, the layer table as in the design, required components, acceptance criteria.
+- `plan-template.md`: `Status`, spec link, branch, and tasks with layers, files, interfaces, a sample file or `none` with a document, tests, check commands, commit.
+- `implement-plan`: check `Status`; create a branch when on `main` or `master`; test first; run `go test ./...`, `go vet ./...`, `make lint-arch`; review each task with `project-reviewer`; the gate when installed; no questions between tasks; the four reasons for which it may stop; resuming after context loss.
+- `project-implementer` gets the `Bash` tool, only to run tests and code generation commands; it does not commit.
 
-**Các bước**
-- [x] Viết test `TestHarnessWorkflowSkills`: đúng chín skill; skill cũ không còn; bốn skill quy trình dẫn tới skill kế tiếp; `write-spec`, `write-plan`, `implement-plan` và ba agent dẫn tới `kratos-ddd.md`, `pattern-map.md`, `add-a-resource.md`; mẫu spec có đủ sáu dòng lớp; giới hạn số từ.
-- [x] Chạy test, xác nhận trượt; viết nội dung tới khi đạt.
-- [x] `go vet ./... && go test ./...`: đạt.
+**Steps**
+- [x] Write the test `TestHarnessWorkflowSkills`: exactly nine skills; the old skills are gone; the four process skills link to the next skill; `write-spec`, `write-plan`, `implement-plan` and the three agents link to `kratos-ddd.md`, `pattern-map.md`, `add-a-resource.md`; the spec template has all six layer rows; word limits.
+- [x] Run the test and confirm that it fails; write content until it passes.
+- [x] `go vet ./... && go test ./...`: pass.
 - [x] Commit `feat: guide features through brainstorm, spec, plan and implementation`.
 
-### Task 6: Evals và CI
+### Task 6: Evals and CI
 
-**File**
-- Sửa: `evals/workspace.py` (bỏ chép `AGENTS.md`), `evals/project-*/{eval.py,README.md}` (`AGENTS.md` → `CLAUDE.md`, bỏ Codex và `--plugin-dir`), `.github/workflows/go.yml`
-- Tạo: `evals/workflow/{eval.py,test_eval.py,README.md}`
+**Files**
+- Modify: `evals/workspace.py` (drop the `AGENTS.md` copy), `evals/project-*/{eval.py,README.md}` (`AGENTS.md` → `CLAUDE.md`, drop Codex and `--plugin-dir`), `.github/workflows/go.yml`
+- Create: `evals/workflow/{eval.py,test_eval.py,README.md}`
 
-**Interface tạo ra**
-- `python3 evals/workflow/eval.py run <thư-mục-mới> [--case feature|small|just-do-it] [--model M]`: tạo project `--example none` với `rest` và kit, chạy `claude -p --output-format json`, tiếp các lượt bằng `--resume`, lưu nhật ký và diff từng lượt.
-- `def grade_turn(stage, changed, files) -> list[str]`: trả danh sách vi phạm; hàm thuần để test không cần model. `stage` là một trong `brainstorm`, `spec`, `plan`, `implement`, `small`, `just-do-it`.
-- Quyền công cụ được cấp giới hạn trong thư mục tạm; không dùng cờ bỏ qua mọi quyền.
+**Interfaces produced**
+- `python3 evals/workflow/eval.py run <new-directory> [--case feature|small|just-do-it] [--model M]`: creates an `--example none` project with `rest` and the kit, runs `claude -p --output-format json`, continues the turns with `--resume`, and saves the log and diff of each turn.
+- `def grade_turn(stage, changed, files) -> list[str]`: returns the list of violations; a pure function so that tests need no model. `stage` is one of `brainstorm`, `spec`, `plan`, `implement`, `small`, `just-do-it`.
+- Tool permissions are granted only within the temporary directory; do not use the flag that skips all permissions.
 
-**Các bước**
-- [x] Viết test cho `grade_turn`: mỗi stage một trường hợp đạt và một trường hợp vi phạm (sửa mã khi chưa duyệt; plan có trước khi duyệt spec; mã sai lớp; việc nhỏ tạo spec).
-- [x] Chạy test, xác nhận trượt; viết `eval.py` tới khi đạt.
-- [x] Thêm bước CI `python3 -m unittest discover -s evals/<tên> -p 'test_*.py'` cho explorer, reviewer và workflow.
-- [x] Chạy cả ba bộ unit test và `go test ./...`: đạt.
+**Steps**
+- [x] Write tests for `grade_turn`: one passing case and one violating case per stage (code changed before approval; a plan present before the spec is approved; code in the wrong layer; small work creates a spec).
+- [x] Run the tests and confirm that they fail; write `eval.py` until they pass.
+- [x] Add a CI step `python3 -m unittest discover -s evals/<name> -p 'test_*.py'` for explorer, reviewer and workflow.
+- [x] Run all three unit test suites and `go test ./...`: pass.
 - [x] Commit `test(evals): cover the approval workflow in generated projects`.
 
-### Task 7: Tài liệu
+### Task 7: Docs
 
-**File:** `README.md`, `docs/cli.md`, `AGENTS.md`, `scaffold/base/README.md`, `scaffold/examples/order/README.md.tmpl`, `scaffold/base/.dockerignore`
+**Files:** `README.md`, `docs/cli.md`, `AGENTS.md`, `scaffold/base/README.md`, `scaffold/examples/order/README.md.tmpl`, `scaffold/base/.dockerignore`
 
-**Các bước**
-- [x] Bỏ Codex và `--plugin-dir`. Mô tả bốn bước, lối tắt, cài commit gate và `CLAUDE.md`.
-- [x] Thêm mục cập nhật project cũ bằng tay: commit trước, gỡ `.claude/agent-harness`, bỏ hai mục harness khỏi `.boilerplate.json`, chạy `go-fullstack add agent-harness`, chạy lại `install`. Chạy thử đúng các bước này trên một project sinh bằng CLI ở commit `b6943c9`.
-- [x] `grep -rni codex` ngoài `docs/superpowers/` chỉ còn mã xử lý component đã ngừng, test của nó và dòng cập nhật project cũ.
-- [x] `go test ./...`: đạt.
+**Steps**
+- [x] Remove Codex and `--plugin-dir`. Describe the four steps, the shortcuts, commit gate installation and `CLAUDE.md`.
+- [x] Add a section on updating an old project by hand: commit first, remove `.claude/agent-harness`, drop the two harness entries from `.boilerplate.json`, run `go-fullstack add agent-harness`, rerun `install`. Try exactly these steps on a project generated by the CLI at commit `b6943c9`.
+- [x] `grep -rni codex` outside `docs/superpowers/` leaves only the code that handles the retired component, its tests and the line about updating old projects.
+- [x] `go test ./...`: pass.
 - [x] Commit `docs: describe the Claude Code workflow harness`.
 
-### Task 8: Kiểm chứng bằng Claude Code thật
+### Task 8: Verify with real Claude Code
 
-**Các bước**
-- [ ] Chạy `evals/workflow` với `feature`, `small`, `just-do-it` trên project mới. Mỗi lượt phải đạt điều kiện trong bảng kiểm chứng của spec.
-- [x] Chạy `feature` thêm một lần khi plugin superpowers đang bật: vẫn dùng `docs/specs`, `docs/plans`.
-- [x] Trong project của ca `feature`, cài gate và hoàn tất một commit qua review thật để xác nhận hook SubagentStop ghi được duyệt.
-- [x] Trượt thì sửa skill và chạy lại ca đó. Ghi mọi lần chạy, kể cả lần trượt, vào phần kết quả bên dưới.
-- [x] Chạy `go vet ./...`, `go test ./...`, `make test-skeleton`, `go run ./scripts harness_examples --check` lần cuối.
-- [x] Một reviewer mới đọc toàn bộ diff của nhánh so với `main`; sửa các lỗi được xác nhận.
+**Steps**
+- [ ] Run `evals/workflow` with `feature`, `small`, `just-do-it` on a new project. Every turn must meet the conditions in the spec's verification table.
+- [x] Run `feature` once more with the superpowers plugin enabled: it still uses `docs/specs`, `docs/plans`.
+- [x] In the project of the `feature` case, install the gate and complete one commit through a real review to confirm that the SubagentStop hook records the approval.
+- [x] On failure, fix the skill and rerun that case. Record every run, including failed ones, in the results section below.
+- [x] Run `go vet ./...`, `go test ./...`, `make test-skeleton`, `go run ./scripts harness_examples --check` one last time.
+- [x] A new reviewer reads the whole diff of the branch against `main`; fix the confirmed bugs.
 - [x] Commit `test: record the harness workflow results`.
 
-## Kết quả kiểm chứng
+## Verification results
 
-Ngày 24/12/2026, Claude Code 2.1.332, model chính `claude-opus-5-5`, subagent
-`claude-sonnet-5-5`. Chi phí là số Claude Code báo ở lượt
-cuối; con số này cộng dồn theo phiên, không phải của riêng một lượt.
+24/12/2026, Claude Code 2.1.332, main model `claude-opus-5-5`, subagent
+`claude-sonnet-5-5`. The cost is the number Claude Code reports in the last
+turn; this number accumulates over the session and is not for a single turn.
 
-| Lần chạy | Kết quả | Chi phí (USD) | Ghi chú |
+| Run | Result | Cost (USD) | Notes |
 |---|---|---|---|
-| `small` | PASS | 0,27 | Một lượt, không tạo spec hay plan. |
-| `just-do-it` | PASS | 1,37 | Một lượt, có reviewer độc lập, không commit. |
-| `feature`, commit gate, lần 1 | FAIL ở lượt 6 | 1,32 | Lượt 1–5 đạt. Allowlist của eval thiếu `go-fullstack add`; đã sửa eval. |
-| `feature`, kèm superpowers 7.0.2, lần 1 | FAIL ở lượt 5 | 4,52 | Lượt 1–4 đạt, cùng lỗi allowlist. Vẫn dùng `docs/specs` và `docs/plans`. |
-| `feature`, commit gate, lần 2 | FAIL ở lượt 5 | 10,19 | Xong cả bốn task, năm commit qua gate, mỗi task có một reviewer; `go test`, `go vet`, `make lint-arch` đạt. Ô duy nhất còn mở là migration Atlas đầu tiên: máy chạy không có `atlas`. Claude báo bước này chưa làm và không tick. |
-| `feature`, kèm superpowers 7.0.2, lần 2 | FAIL ở lượt 6 | 8,94 | Lượt 5 xong ba task, đưa spec về `Draft` vì `oauth2` cần scope rồi xin duyệt lại, đúng quy tắc; runner khi đó chưa hỗ trợ nên đã sửa và cho phiên chạy tiếp. Lượt 6 xong task cuối; test, vet và lint đạt. Ô duy nhất còn mở là chạy thử server, vì phiên eval không được cấp quyền. |
+| `small` | PASS | 0.27 | One turn, no spec or plan created. |
+| `just-do-it` | PASS | 1.37 | One turn, with an independent reviewer, no commit. |
+| `feature`, commit gate, run 1 | FAIL at turn 6 | 1.32 | Turns 1–5 pass. The eval's allowlist lacked `go-fullstack add`; the eval has been fixed. |
+| `feature`, with superpowers 7.0.2, run 1 | FAIL at turn 5 | 4.52 | Turns 1–4 pass, same allowlist bug. It still uses `docs/specs` and `docs/plans`. |
+| `feature`, commit gate, run 2 | FAIL at turn 5 | 10.19 | All four tasks done, five commits through the gate, one reviewer per task; `go test`, `go vet`, `make lint-arch` pass. The only box still open is the first Atlas migration: the machine does not have `atlas`. Claude reported that this step was not done and did not tick it. |
+| `feature`, with superpowers 7.0.2, run 2 | FAIL at turn 6 | 8.94 | Turn 5 finished three tasks, returned the spec to `Draft` because `oauth2` needs a scope and then asked for approval again, as the rules require; the runner did not support this at the time, so it was fixed and the session was allowed to continue. Turn 6 finished the last task; test, vet and lint pass. The only box still open is the trial run of the server, because the eval session was not granted permission. |
 
-Chưa có lần chạy `feature` nào đạt PASS trọn vẹn. Muốn có, cần chạy lại trên máy
-có `atlas` và Docker, với quyền chạy thử server.
+No `feature` run has fully passed yet. To get one, rerun on a machine
+that has `atlas` and Docker, with permission to run the server.
 
-Các lần chạy trước đó đặt project trong thư mục scratchpad của phiên Claude
-Code, nơi `CLAUDE.md` không được nạp, nên không hợp lệ: `small` PASS (0,44 USD),
-`just-do-it` PASS (1,09 USD), `feature` FAIL ở lượt 5, hai lần `feature` khác bị
-dừng giữa chừng. Runner nay hỏi thử trước mỗi lần chạy để phát hiện lỗi này.
+The earlier runs placed the project in the scratchpad directory of the Claude
+Code session, where `CLAUDE.md` is not loaded, so they are invalid: `small` PASS (0.44 USD),
+`just-do-it` PASS (1.09 USD), `feature` FAIL at turn 5, two other `feature` runs were
+stopped midway. The runner now asks a probe question before each run to detect this problem.
 
-Thử riêng khi mở Claude Code từ thư mục con (Sonnet, 0,28 USD): vẫn vào
-brainstorm và không sửa gì, nhưng không nhắc mở lại từ thư mục gốc.
+Separate trial of opening Claude Code from a subdirectory (Sonnet, 0.28 USD): it still enters
+brainstorm and changes nothing, but does not remind the user to reopen from the root directory.
 
-Kiểm tra cuối trên repo: `go vet ./...`, toàn bộ test Go (`internal/project`
-81/81), `make test-skeleton`, `harness_examples --check` và 15 unit test của
-eval đều đạt. Chưa kiểm chứng: migration Atlas, MySQL thật và IdP thật trong
-project mà eval tạo ra.
+Final check on the repo: `go vet ./...`, all Go tests (`internal/project`
+81/81), `make test-skeleton`, `harness_examples --check` and the eval's 15 unit tests
+all pass. Not verified: Atlas migrations, real MySQL and a real IdP in the
+project that the eval creates.

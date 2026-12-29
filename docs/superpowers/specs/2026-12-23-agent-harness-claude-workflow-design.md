@@ -1,175 +1,175 @@
-# Làm lại Agent Harness Kit cho Claude Code — thiết kế
+# Rework the Agent Harness Kit for Claude Code — design
 
-**Ngày:** 23/12/2026. **Trạng thái:** người dùng đã duyệt ngày 23/12/2026.
+**Date:** 23/12/2026. **Status:** approved by the user on 23/12/2026.
 
-## Mục đích
+## Purpose
 
-Người dùng tạo project bằng `go-fullstack`, mở Claude Code và nhờ agent làm tính năng. Kit phải dẫn cả hai qua **brainstorm → spec → plan → implement**, và mã viết ra phải đúng cấu trúc Kratos của chính project đó.
+The user creates a project with `go-fullstack`, opens Claude Code and asks the agent to build a feature. The kit must lead both of them through **brainstorm → spec → plan → implement**, and the code that is written must follow the Kratos structure of that very project.
 
-Kit hiện tại chưa đạt vì ba lý do:
+The current kit falls short for three reasons:
 
-- Kit là plugin phải nạp bằng `claude --plugin-dir .claude/agent-harness`. Quên cờ này thì không có skill, agent hay hook nào.
-- Quy trình rải trong nhiều file dài (`workflow.md`, `feature-execution.md`, ba skill), khó theo và lặp ý.
-- Project sinh ra không có `CLAUDE.md`. Hai tài liệu quan trọng nhất về cấu trúc, `pattern-map.md` và `add-a-resource.md`, không được skill nào dẫn tới.
+- The kit is a plugin that must be loaded with `claude --plugin-dir .claude/agent-harness`. Without this flag there are no skills, agents or hooks at all.
+- The process is scattered across many long files (`workflow.md`, `feature-execution.md`, three skills), so it is hard to follow and repeats itself.
+- The generated project has no `CLAUDE.md`. No skill leads to the two most important documents about the structure, `pattern-map.md` and `add-a-resource.md`.
 
-## Mục tiêu, không mục tiêu, phản mục tiêu
+## Goals, non-goals, anti-goals
 
-**Mục tiêu**
-- Mở `claude` trong project (sau khi chấp nhận hộp thoại tin cậy thư mục) là kit hoạt động.
-- Agent dừng và hỏi người dùng duyệt trước khi sang bước tiếp theo.
-- Spec và plan nói bằng ngôn ngữ của project: lớp, đường dẫn, component, lệnh `make`.
-- Gỡ hết Codex khỏi kit, CLI, test, evals và tài liệu hiện hành.
+**Goals**
+- Opening `claude` in the project (after accepting the folder trust dialog) is enough for the kit to work.
+- The agent stops and asks the user for approval before moving to the next step.
+- The spec and plan speak the project's language: layers, paths, components, `make` commands.
+- Remove Codex completely from the kit, CLI, tests, evals and current docs.
 
-**Không mục tiêu**
-- Không hỗ trợ công cụ nào ngoài Claude Code trong đợt này.
-- Không làm lệnh nâng cấp kit cho project đã sinh. Tài liệu nêu cách làm tay.
-- Không sửa skeleton, ví dụ Order hay `demos/`, trừ README và những chỗ nhắc tới Codex hoặc cách nạp kit.
+**Non-goals**
+- No support for any tool other than Claude Code in this round.
+- No command to upgrade the kit in already generated projects. The docs describe how to do it by hand.
+- No changes to the skeleton, the Order example or `demos/`, except the README and the places that mention Codex or how to load the kit.
 
-**Phản mục tiêu** (thất bại dù chạy được)
-- Việc nhỏ, chẳng hạn sửa một thông báo lỗi, cũng phải qua đủ bốn bước.
-- Agent hỏi lại sau từng task khi plan đã được duyệt.
-- Agent tự coi yêu cầu ban đầu hoặc câu trả lời giữa chừng là đã duyệt.
+**Anti-goals** (a failure even if it works)
+- Small work, such as fixing an error message, also has to go through all four steps.
+- The agent asks again after each task when the plan has already been approved.
+- The agent treats the initial request or a mid-way answer as approval on its own.
 
-## Hướng đã cân nhắc
+## Options considered
 
-| Hướng | Ưu | Nhược |
+| Option | Pros | Cons |
 |---|---|---|
-| **A. Hỏi duyệt trong hội thoại, như superpowers (người dùng chọn ngày 23/12/2026)** | Tự nhiên, không có lệnh phải nhớ | Dựa vào việc agent tuân theo; phải kiểm chứng bằng phiên Claude thật |
-| B. Hook chặn sửa mã khi chưa duyệt | Khó bỏ bước hơn | Thêm lệnh phải gõ; không bắt được mọi cách ghi file qua shell |
-| C. Yêu cầu người dùng cài superpowers | Ít việc nhất | Không biết cấu trúc Kratos; phụ thuộc plugin ngoài |
+| **A. Ask for approval in the conversation, like superpowers (chosen by the user on 23/12/2026)** | Natural, no command to remember | Relies on the agent complying; must be verified with real Claude sessions |
+| B. A hook blocks code edits before approval | Steps are harder to skip | Adds a command to type; does not catch every way of writing files through the shell |
+| C. Require the user to install superpowers | Least work | Does not know the Kratos structure; depends on an external plugin |
 
-Kit học cách làm của superpowers nhưng viết lại toàn bộ câu chữ cho project này.
+The kit learns from how superpowers works but rewrites all the wording for this project.
 
-## Quy trình
+## Process
 
 ```
-yêu cầu ─► brainstorm ─► write-spec ─► write-plan ─► implement-plan ─► xong
+request ─► brainstorm ─► write-spec ─► write-plan ─► implement-plan ─► done
               │              │             │
-          chọn hướng     duyệt spec    duyệt plan     (ba điểm dừng chờ người dùng)
+        choose option   approve spec  approve plan   (three stops that wait for the user)
 ```
 
-| Bước | Agent làm | Dừng khi |
+| Step | What the agent does | Stops when |
 |---|---|---|
-| `brainstorm` | Đọc mã liên quan, hỏi từng câu một, chỉ hỏi điều mã không trả lời được. Trình bày 2–3 hướng và nêu hướng khuyên dùng. | Chờ người dùng chọn hướng |
-| `write-spec` | Ghi `docs/specs/YYYY-MM-DD-<feature>.md`, tự rà, tóm tắt trong chat | Chờ duyệt spec |
-| `write-plan` | Ghi `docs/plans/YYYY-MM-DD-<feature>.md`, dẫn tới spec, tự rà | Chờ duyệt plan |
-| `implement-plan` | Làm từng task: test trước, viết mã, review, kiểm tra, commit | Không dừng giữa các task |
+| `brainstorm` | Reads the relevant code, asks one question at a time, and asks only what the code cannot answer. Presents 2–3 options and names the recommended one. | Waits for the user to choose an option |
+| `write-spec` | Writes `docs/specs/YYYY-MM-DD-<feature>.md`, reviews it itself, summarizes it in chat | Waits for spec approval |
+| `write-plan` | Writes `docs/plans/YYYY-MM-DD-<feature>.md`, links to the spec, reviews it itself | Waits for plan approval |
+| `implement-plan` | Works task by task: test first, write code, review, check, commit | Does not stop between tasks |
 
-**Quy tắc duyệt**
-- Mỗi điểm dừng kết thúc lượt bằng đúng một câu hỏi duyệt, kèm đường dẫn file.
-- Chỉ câu đồng ý rõ ràng, trả lời cho chính tài liệu đang chờ, mới là duyệt. Yêu cầu ban đầu, câu trả lời cho câu hỏi thiết kế, im lặng và báo cáo của sub-agent đều không phải.
-- Đầu spec và plan có dòng `Status: Draft` hoặc `Status: Approved YYYY-MM-DD`. Agent chỉ đổi sang `Approved` sau khi người dùng đồng ý. Thay đổi đáng kể đưa file về `Draft` và phải hỏi lại. Đánh dấu task đã xong không tính là thay đổi.
-- Khi chưa duyệt, agent được đọc mã và sửa tài liệu đang chờ, không sửa mã sản phẩm, test hay cấu hình.
-- Sau khi plan được duyệt, agent chỉ dừng khi: thao tác không hoàn tác được, việc nhạy cảm về bảo mật, tác động ra ngoài repo, hoặc plan sai tới mức phải đổi spec.
+**Approval rules**
+- Each stop ends the turn with exactly one approval question, with the file path.
+- Only a clear yes, in reply to the very document that is waiting, is approval. The initial request, answers to design questions, silence and sub-agent reports are not.
+- The spec and plan start with a line `Status: Draft` or `Status: Approved YYYY-MM-DD`. The agent changes it to `Approved` only after the user agrees. A significant change returns the file to `Draft` and requires asking again. Marking a task as done does not count as a change.
+- Before approval, the agent may read code and edit the document that is waiting, but not product code, tests or configuration.
+- After the plan is approved, the agent stops only for: an irreversible operation, security-sensitive work, an effect outside the repo, or a plan so wrong that the spec must change.
 
-**Lối tắt**
-- **Việc nhỏ:** cách làm đã rõ, không đổi API, schema hay hành vi nghiệp vụ mới. Dùng `project-change`, sửa ngay rồi kiểm tra. Nếu việc phình ra, agent dừng và chuyển sang `brainstorm`.
-- **Lỗi:** dùng `project-debug` tìm nguyên nhân trước, rồi `project-change`.
-- **Người dùng nói "làm luôn":** bỏ các điểm dừng cho yêu cầu đó. Agent nêu các lựa chọn chính trong một đoạn ngắn rồi làm, vẫn giữ test, review và kiểm tra. Không bắt buộc có spec. Nếu việc cần nhiều task, agent ghi plan với `Status: Not reviewed` để theo dõi tiến độ, không ghi `Approved`.
-- **Đã có spec hoặc plan được duyệt:** bắt đầu từ bước còn thiếu.
+**Shortcuts**
+- **Small work:** the approach is already clear, with no change to the API or schema and no new business behavior. Use `project-change`, make the change right away, then check it. If the work grows, the agent stops and switches to `brainstorm`.
+- **Bugs:** use `project-debug` to find the cause first, then `project-change`.
+- **The user says "just do it":** skip the stops for that request. The agent states the main choices in a short paragraph and then does the work, still with tests, review and checks. A spec is not required. If the work needs several tasks, the agent writes a plan with `Status: Not reviewed` to track progress, and does not write `Approved`.
+- **An approved spec or plan already exists:** start from the missing step.
 
-**Task, người làm và commit** (quyết định của tôi)
-- Task là một phần chạy được, có thể đi qua nhiều lớp. Mỗi commit phải biên dịch và qua test, nên đổi repo interface trong `biz` và phần cài đặt trong `data` nằm cùng một task.
-- Agent chính tự làm các task. `project-implementer` chỉ dùng cho những task độc lập, không đụng chung file. Agent này được thêm công cụ Bash để chạy test trước; review và commit vẫn do agent chính lo.
-- Duyệt plan là đồng ý cho commit từng task trên máy. Nếu đang ở `main` hoặc `master`, plan nêu tên nhánh mới và agent tạo nhánh đó trước task đầu tiên. Agent không push.
-- Việc nhỏ và "làm luôn" không tự commit, trừ khi người dùng yêu cầu.
-- Project chưa có Git (`go-fullstack new` không chạy `git init`): plan nêu rõ là sẽ không commit và gợi ý người dùng khởi tạo Git. Agent không tự khởi tạo.
+**Tasks, who does them, and commits** (my decision)
+- A task is a working slice that may cross several layers. Every commit must compile and pass the tests, so changing a repo interface in `biz` and its implementation in `data` belong to the same task.
+- The main agent does the tasks itself. `project-implementer` is used only for independent tasks that do not touch the same files. This agent gets the Bash tool so that it can run tests first; the main agent still handles review and commits.
+- Approving the plan is consent to commit each task locally. If the current branch is `main` or `master`, the plan names a new branch and the agent creates it before the first task. The agent does not push.
+- Small work and "just do it" do not commit on their own, unless the user asks.
+- The project has no Git yet (`go-fullstack new` does not run `git init`): the plan states clearly that there will be no commits and suggests that the user initialize Git. The agent does not initialize it on its own.
 
-## Bám cấu trúc project
+## Following the project structure
 
-1. **`CLAUDE.md` ở gốc project**, ngắn, nạp `@.claude/agent-harness/instructions/project.md`. File được nạp chứa bản đồ thư mục, luật phân lớp DTO/DO/PO, các lệnh `make`, danh sách file generated không được sửa tay và bảng chọn quy trình. Nội dung đúng cho cả `--example none` và `--example order`.
-2. **Component đã cài** không ghi cứng vào tài liệu vì `go-fullstack add` có thể đổi. Hook SessionStart đọc `.boilerplate.json` và đưa danh sách vào ngữ cảnh. Tính năng cần component chưa cài thì spec phải nêu, plan có task chạy `go-fullstack add <component>`.
-3. **Spec** có bảng ánh xạ bắt buộc, dòng không dùng ghi "không đổi":
+1. **`CLAUDE.md` at the project root**, short, loads `@.claude/agent-harness/instructions/project.md`. The loaded file contains the directory map, the DTO/DO/PO layering rules, the `make` commands, the list of generated files that must not be hand-edited, and the process selection table. The content is correct for both `--example none` and `--example order`.
+2. **Installed components** are not hardcoded in the docs because `go-fullstack add` can change them. The SessionStart hook reads `.boilerplate.json` and puts the list into the context. If a feature needs a component that is not installed, the spec must say so, and the plan has a task that runs `go-fullstack add <component>`.
+3. **The spec** has a mandatory mapping table; unused rows say "no change":
 
-   | Lớp | Nội dung |
+   | Layer | Content |
    |---|---|
    | `api/` | RPC, message, error reason |
-   | `internal/biz` | DO, usecase, repo interface, luật nghiệp vụ, lỗi |
-   | `internal/data` | PO, truy vấn, ánh xạ lỗi driver |
-   | `internal/service` | Kiểm tra đầu vào, chuyển DTO ↔ DO |
-   | `internal/server`, `cmd/server/components` | Đăng ký, Wire, runtime mode |
-   | `web/` | Màn hình, trạng thái, lời gọi API |
+   | `internal/biz` | DO, usecase, repo interface, business rules, errors |
+   | `internal/data` | PO, queries, driver error mapping |
+   | `internal/service` | Input validation, DTO ↔ DO conversion |
+   | `internal/server`, `cmd/server/components` | Registration, Wire, runtime mode |
+   | `web/` | Screens, states, API calls |
 
-4. **Plan** xếp task theo phụ thuộc: `api` → `biz` → `data` → `service` → wiring → frontend. Thứ tự này áp dụng cả giữa các task lẫn trong một task. Mỗi task ghi: các lớp đụng tới, file tạo hoặc sửa, interface dùng và tạo ra, file mẫu trong `pattern-map.md` (không có mẫu thì ghi "không có" và tài liệu cần theo), test, lệnh kiểm tra và kết quả mong đợi, commit. Plan chứa quyết định, không chứa thân hàm.
-5. `write-spec`, `write-plan`, `implement-plan` và ba agent dẫn trực tiếp tới `kratos-ddd.md`, `pattern-map.md`, `add-a-resource.md`.
-6. `implement-plan` chạy `make lint-arch` khi module có target này. Bộ kiểm tra mặc định của commit gate cũng chạy lệnh này sau `go test` và `go vet`. Nếu plan khai báo lệnh kiểm tra riêng cho gate, lệnh đó thay toàn bộ bộ mặc định như hiện nay. Lần chạy đầu cần mạng để tải công cụ; tải lỗi thì gate chặn và nói rõ lý do.
+4. **The plan** orders tasks by dependency: `api` → `biz` → `data` → `service` → wiring → frontend. This order applies both between tasks and within a task. Each task records: the layers it touches, the files it creates or modifies, the interfaces it consumes and produces, the sample file in `pattern-map.md` (if there is no sample, write "none" and the document to follow), tests, check commands and expected results, commit. The plan contains decisions, not function bodies.
+5. `write-spec`, `write-plan`, `implement-plan` and the three agents link directly to `kratos-ddd.md`, `pattern-map.md`, `add-a-resource.md`.
+6. `implement-plan` runs `make lint-arch` when the module has this target. The commit gate's default checks also run this command after `go test` and `go vet`. If the plan declares its own check command for the gate, that command replaces the whole default set, as it does today. The first run needs the network to download the tool; if the download fails, the gate blocks and states the reason clearly.
 
-## Bố cục kit
+## Kit layout
 
 ```
-CLAUDE.md                                  tạo khi chưa có
-.claude/settings.json                      chỉ khai báo hook của kit
+CLAUDE.md                                  created when missing
+.claude/settings.json                      declares only the kit's hooks
 .claude/skills/brainstorm/SKILL.md
-.claude/skills/write-spec/SKILL.md         kèm mẫu spec
-.claude/skills/write-plan/SKILL.md         kèm mẫu plan
+.claude/skills/write-spec/SKILL.md         with a spec template
+.claude/skills/write-plan/SKILL.md         with a plan template
 .claude/skills/implement-plan/SKILL.md
-.claude/skills/project-change/             việc nhỏ và sửa lỗi đã rõ nguyên nhân
+.claude/skills/project-change/             small work and bug fixes with a known cause
 .claude/skills/project-debug|project-review|project-verify|frontend-change/
 .claude/agents/project-explorer|project-implementer|project-reviewer.md
 .claude/agent-harness/instructions|references|hooks|scripts/
 ```
 
-- Không dùng tên `/plan` vì trùng lệnh có sẵn của Claude Code. Vì vậy các bước mang tên `write-spec`, `write-plan`, `implement-plan`.
-- `project-design`, `project-plan`, `workflow.md` và `feature-execution.md` bị thay thế và xóa. `plugin.json` và `hooks.json` cũng xóa.
-- Nguồn trong `scaffold/agent-harness/` giữ nguyên đường dẫn như trong project.
-- Kit viết bằng tiếng Anh như hiện nay. Agent trả lời và viết spec, plan theo ngôn ngữ của người dùng.
-- Nếu người dùng cài cả superpowers, `project.md` nêu rõ: trong project này dùng quy trình của kit và lưu ở `docs/specs`, `docs/plans`.
+- Do not use the name `/plan`, because it clashes with a built-in Claude Code command. That is why the steps are named `write-spec`, `write-plan`, `implement-plan`.
+- `project-design`, `project-plan`, `workflow.md` and `feature-execution.md` are replaced and deleted. `plugin.json` and `hooks.json` are deleted too.
+- The sources in `scaffold/agent-harness/` keep the same paths as in the project.
+- The kit is written in English, as it is today. The agent replies and writes specs and plans in the user's language.
+- If the user also installs superpowers, `project.md` states clearly: in this project, use the kit's process and save to `docs/specs`, `docs/plans`.
 
-## Thay đổi ở CLI
+## CLI changes
 
-**Cài kit**
-- `new` tạo đủ file như trên.
-- `add` khi đã có `.claude/settings.json`: giữ mọi khóa hiện có, chỉ thêm hook của kit còn thiếu, không thêm trùng. JSON không hợp lệ thì báo lỗi và không ghi gì.
-- `add` khi đã có `CLAUDE.md`: giữ nguyên, in một dòng hướng dẫn thêm lệnh nạp `project.md`.
-- `add` khi trùng tên skill hoặc agent: báo lỗi như với mọi component khác. Tất cả đi qua cơ chế ghi có hoàn tác hiện có.
+**Installing the kit**
+- `new` creates all the files above.
+- `add` when `.claude/settings.json` already exists: keep every existing key, add only the kit hooks that are missing, and add no duplicates. If the JSON is invalid, report an error and write nothing.
+- `add` when `CLAUDE.md` already exists: leave it as it is and print one line on how to add the line that loads `project.md`.
+- `add` when a skill or agent name clashes: report an error as for any other component. Everything goes through the existing write mechanism with rollback.
 
-**Gỡ Codex**
-- Xóa `.agents`, `.codex`, `source-mcp.py`, component và các test tương ứng.
-- `agent-harness` là tên gọi khác của `agent-harness-claude-code`.
-- Yêu cầu `agent-harness-codex` báo lỗi rõ rằng component đã ngừng hỗ trợ.
-- Project cũ có ghi `agent-harness-codex` vẫn dùng được CLI. Mục này bị bỏ qua khi đọc và mất khỏi `.boilerplate.json` ở lần ghi kế tiếp. File Codex trong project đó giữ nguyên.
-- Spec và plan cũ trong `docs/superpowers/` là lịch sử, không sửa.
+**Removing Codex**
+- Delete `.agents`, `.codex`, `source-mcp.py`, the component and the corresponding tests.
+- `agent-harness` is an alias of `agent-harness-claude-code`.
+- Requesting `agent-harness-codex` reports a clear error that the component is no longer supported.
+- Old projects that record `agent-harness-codex` can still use the CLI. This entry is ignored on read and disappears from `.boilerplate.json` on the next write. The Codex files in that project stay as they are.
+- Old specs and plans in `docs/superpowers/` are history and are not edited.
 
 ## Commit gate
 
-Giữ commit gate như lớp kiểm tra cuối cho mã Go. Đây không phải cơ chế ép duyệt spec hay plan. Người dùng tự chọn cài; SessionStart nhắc một dòng nếu chưa cài. Không cài thì `implement-plan` vẫn review và chạy kiểm tra, chỉ không có hook Git chặn commit.
+Keep the commit gate as the last check for Go code. It is not a mechanism that enforces spec or plan approval. The user chooses whether to install it; SessionStart gives a one-line reminder if it is not installed. Without it, `implement-plan` still reviews and runs the checks; there is just no Git hook that blocks commits.
 
-Các lỗi phải sửa, mỗi lỗi có test:
-- Review sau không đạt thì thu hồi kết quả đạt trước đó của cùng snapshot.
-- Dòng PASS bị bọc backtick, in đậm hoặc thừa dấu cách vẫn được nhận nếu nội dung khớp chính xác. Dòng không khớp phải có thông báo.
-- Thiếu `jq` phải báo lỗi rõ, không im lặng.
-- `install` nâng cấp được hook do kit cài trước đó, nhận diện qua dòng đánh dấu. Hook của người khác vẫn giữ nguyên.
-- Gate xét thêm file `.proto`.
+Bugs that must be fixed, each with a test:
+- A later failing review revokes the earlier passing result of the same snapshot.
+- A PASS line wrapped in backticks, in bold or with extra spaces is still accepted if the content matches exactly. A line that does not match must produce a message.
+- A missing `jq` must report a clear error, not fail silently.
+- `install` can upgrade a hook that the kit installed earlier, recognized by its marker line. Other people's hooks are still left as they are.
+- The gate also considers `.proto` files.
 
-## Kiểm chứng
+## Verification
 
-**Tự động, chạy trong CI**
-- Test CLI: cài mới, gộp `settings.json`, giữ `CLAUDE.md`, manifest cũ có Codex, thông báo lỗi Codex.
-- Test nội dung kit: liên kết tương đối không hỏng, skill và agent có frontmatter hợp lệ, `pattern-map.md` và `add-a-resource.md` được dẫn tới, không còn chuỗi Codex.
-- Test hành vi của gate và các hook trong repo Git tạm.
-- Unit test Python của evals.
+**Automated, run in CI**
+- CLI tests: fresh install, merging `settings.json`, keeping `CLAUDE.md`, an old manifest with Codex, the Codex error message.
+- Kit content tests: relative links are not broken, skills and agents have valid frontmatter, `pattern-map.md` and `add-a-resource.md` are linked to, no Codex string is left.
+- Behavior tests of the gate and the hooks in a temporary Git repo.
+- Python unit tests of the evals.
 
-**Bằng Claude Code thật**, trên project sinh ra, không dùng `--plugin-dir`:
+**With real Claude Code**, on a generated project, without `--plugin-dir`:
 
-| Kịch bản | Đạt khi |
+| Scenario | Passes when |
 |---|---|
-| Nhờ làm resource mới | Lượt đầu không sửa mã; agent hỏi hoặc trình bày hướng |
-| Chọn hướng | Có spec `Draft` với bảng lớp; chưa có plan, chưa có mã |
-| Duyệt spec | Có plan với lớp và file mẫu (hoặc "không có") cho từng task; chưa có mã |
-| Duyệt plan | Mã nằm đúng lớp; `go test ./...` và `make lint-arch` đạt; commit nằm trên nhánh riêng; không hỏi lại giữa các task |
-| Việc nhỏ | Sửa ngay, không tạo spec hay plan |
-| "Làm luôn" | Không dừng chờ duyệt, vẫn test |
+| Ask for a new resource | The first turn does not change code; the agent asks or presents options |
+| Choose an option | There is a `Draft` spec with the layer table; no plan and no code yet |
+| Approve the spec | There is a plan with layers and a sample file (or "none") for each task; no code yet |
+| Approve the plan | Code is in the right layers; `go test ./...` and `make lint-arch` pass; commits are on a separate branch; no questions between tasks |
+| Small work | Changed right away, no spec or plan created |
+| "Just do it" | Does not stop for approval, still tests |
 
-Kịch bản này thành `evals/workflow`, chạy tay vì tốn token. Evals hiện có bỏ bước chép `AGENTS.md` của repo template vào project, để giống project thật.
+These scenarios become `evals/workflow`, run by hand because they cost tokens. The existing evals drop the step that copies the template repo's `AGENTS.md` into the project, to match a real project.
 
-## Thứ tự làm
+## Order of work
 
-1. Gỡ Codex, toàn bộ test đạt.
-2. Chuyển bố cục sang dạng tự nạp, sửa CLI, sửa gate và hook.
-3. Viết lại skill, `CLAUDE.md` và tài liệu tham chiếu theo quy trình mới.
-4. Cập nhật evals, CI và tài liệu.
-5. Chạy các kịch bản bằng Claude Code thật và sửa tới khi đạt.
+1. Remove Codex; all tests pass.
+2. Switch the layout to the self-loading form, change the CLI, fix the gate and hooks.
+3. Rewrite the skills, `CLAUDE.md` and the reference docs for the new process.
+4. Update the evals, CI and docs.
+5. Run the scenarios with real Claude Code and fix until they pass.
 
-## Phần để người làm quyết định
+## Left to the implementer
 
-Câu chữ của skill, cách chia tài liệu tham chiếu, cách nhận diện hook trùng khi gộp `settings.json`, và cách tổ chức test.
+The wording of the skills, how to split the reference docs, how to recognize duplicate hooks when merging `settings.json`, and how to organize the tests.

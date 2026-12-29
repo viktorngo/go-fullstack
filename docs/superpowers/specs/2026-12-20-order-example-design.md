@@ -1,47 +1,47 @@
-# Ví dụ Order thay cho Todo — thiết kế
+# Order example replacing Todo — design
 
-**Ngày:** 20/12/2026. **Trạng thái:** chờ người dùng duyệt.
+**Date:** 20/12/2026. **Status:** awaiting user approval.
 
-## Mục đích
+## Purpose
 
-Project sinh ra mặc định không có code nghiệp vụ. Người dùng nhờ AI viết code (vibe coding) và hầu như không đụng vào code. AI học cách làm đúng từ một ví dụ tham chiếu: Agent Harness Kit đã chứa mã Todo trong `references/examples/`, còn `--example todo` sinh một project chạy được từ chính mã đó.
+By default, a generated project has no business code. Users ask AI to write the code (vibe coding) and hardly touch the code themselves. The AI learns the right way to work from a reference example: the Agent Harness Kit already contains the Todo code in `references/examples/`, and `--example todo` generates a runnable project from that same code.
 
-Todo là ví dụ gượng: một resource, không có vòng đời trạng thái, không có quan hệ giữa các aggregate, Temporal chỉ là bộ hẹn giờ, cronjob không có việc tự nhiên. AI học từ nó một mẫu nghèo, và khi gặp việc thật (đặt hàng, tồn kho, hoàn tác) nó phải tự bịa.
+Todo is a contrived example: one resource, no state lifecycle, no relationships between aggregates, Temporal is only a timer, and the cronjob has no natural job. The AI learns a poor pattern from it, and when it meets real work (placing orders, inventory, rollback) it has to make things up.
 
-Thiết kế này thay Todo bằng miền **đơn hàng và tồn kho** (Order và Inventory). Người dùng đã chọn hướng này và xác nhận người đọc chính là AI (20/12/2026). Người dùng cũng đã bỏ ràng buộc tương thích với dự án cũ.
+This design replaces Todo with the **orders and inventory** domain (Order and Inventory). The user chose this direction and confirmed that the reader is the AI itself (20/12/2026). The user also dropped the compatibility constraint with old projects.
 
-## Mục tiêu, không mục tiêu, phản mục tiêu
+## Goals, non-goals, anti-goals
 
-**Mục tiêu**
-- Mỗi tính năng của stack có đúng một mẫu rõ ràng, ở một chỗ nghiệp vụ tự nhiên, để AI tìm và bắt chước đúng.
-- Một bảng chỉ đường "việc người dùng nhờ → file mẫu cần đọc" nằm trong harness.
-- Mọi hàng rào hiện có (arch lint, archtest, test từng tầng, CI `example-*`) vẫn áp dụng cho ví dụ mới.
+**Goals**
+- Each feature of the stack has exactly one clear pattern, in one natural business place, so the AI finds and imitates the right one.
+- A pattern map, "what the user asks for → pattern file to read", lives in the harness.
+- All existing guardrails (arch lint, archtest, per-layer tests, CI `example-*`) still apply to the new example.
 
-**Không mục tiêu**
-- Không làm sản phẩm bán hàng thật: không giá khuyến mãi, không nhiều loại tiền, không cổng thanh toán thật, không vận chuyển.
-- Không giữ Todo, không giữ cờ `--example todo`, không giữ quy tắc "project cũ không có khóa `example` được coi là Todo".
-- Không thay đổi `scaffold/base` (khung rỗng) ngoài những gì ví dụ buộc phải có.
+**Non-goals**
+- Not a real sales product: no promotional prices, no multiple currencies, no real payment gateway, no shipping.
+- Do not keep Todo, do not keep the flag `--example todo`, do not keep the rule "an old project without the `example` key is treated as Todo".
+- Do not change `scaffold/base` (the empty skeleton) beyond what the example strictly requires.
 
-**Phản mục tiêu** (thất bại dù chạy được)
-- Ví dụ phình ra: AI bắt chước cả phần thừa. Mỗi dòng nghiệp vụ phải phục vụ một mẫu có tên trong bảng chỉ đường.
-- Hai mẫu khác nhau cho cùng một việc (ví dụ hai cách phát sự kiện).
+**Anti-goals** (a failure even if it works)
+- The example bloats: the AI imitates the excess too. Every line of business code must serve a pattern named in the pattern map.
+- Two different patterns for the same job (for example two ways to publish events).
 
-## Hướng đã cân nhắc
+## Options considered
 
-| Hướng | Ưu | Nhược |
+| Option | Pros | Cons |
 |---|---|---|
-| **A. Thay Todo bằng Order + Inventory (đã chọn)** | Phủ đủ tính năng một cách tự nhiên; một bộ code duy nhất để bảo trì | Nhiều code hơn Todo; cần bảng chỉ đường và test làm hàng rào |
-| B. Giữ Todo, làm giàu thêm | Ít việc nhất | Vẫn gượng; AI học mẫu nhân tạo |
-| C. Giữ Todo nhỏ và thêm Order nâng cao | AI có mẫu tối giản | Hai overlay, hai bộ test; phần CRUD của Order đã đủ làm mẫu tối giản |
+| **A. Replace Todo with Order + Inventory (chosen)** | Covers all the features naturally; a single code base to maintain | More code than Todo; needs the pattern map and tests as guardrails |
+| B. Keep Todo and enrich it | Least work | Still contrived; the AI learns an artificial pattern |
+| C. Keep a small Todo and add an advanced Order | The AI has a minimal pattern | Two overlays, two test suites; the CRUD part of Order is already enough as a minimal pattern |
 
-## Miền nghiệp vụ
+## Business domain
 
-Hai aggregate, một resource phụ trợ nằm trong Inventory:
+Two aggregates, with one supporting resource inside Inventory:
 
 **Order** (`order.v1.Order`)
-- Trường: `id` (UUIDv7), `customer_id` (lấy từ token, không nhận từ client), `lines[]` (`sku`, `quantity`, `unit_price`), `total` (tính ở biz), `status`, `cancel_reason`, `created_at`, `updated_at`, `version`.
-- Tiền là số nguyên đơn vị nhỏ nhất của VNĐ (`int64`, không có phần thập phân). Giao diện hiển thị theo định dạng `1.234.567 VNĐ`.
-- Vòng đời, định nghĩa trong DO bằng bảng chuyển trạng thái; mọi chuyển trạng thái đi qua một phương thức của DO, không ai ghi trực tiếp `status`:
+- Fields: `id` (UUIDv7), `customer_id` (taken from the token, not accepted from the client), `lines[]` (`sku`, `quantity`, `unit_price`), `total` (computed in biz), `status`, `cancel_reason`, `created_at`, `updated_at`, `version`.
+- Money is an integer in the smallest unit of VNĐ (`int64`, no decimal part). The UI displays it in the format `1.234.567 VNĐ`.
+- The lifecycle is defined in the DO by a state transition table; every state transition goes through one method of the DO, and nobody writes `status` directly:
 
 ```
 PENDING ──reserve ok──► RESERVED ──payment──► PAID ──fulfill──► FULFILLED
@@ -50,87 +50,87 @@ PENDING ──reserve ok──► RESERVED ──payment──► PAID ──ful
                      ▼                         ▼
                   CANCELLED (cancel_reason: OUT_OF_STOCK | PAYMENT_TIMEOUT | EXPIRED | CUSTOMER)
 ```
-Khách hàng chỉ được hủy khi `PENDING` hoặc `RESERVED`. Chuyển trạng thái không hợp lệ trả `ErrOrderInvalidTransition`.
+A customer may cancel only while the order is `PENDING` or `RESERVED`. An invalid state transition returns `ErrOrderInvalidTransition`.
 
-**Inventory** (`order.v1.InventoryItem`, khóa là `sku`)
-- Trường: `sku`, `on_hand`, `reserved`, `version`. Khả dụng = `on_hand - reserved`, tính ở biz.
-- Resource phụ trợ `StockReservation(order_id, sku, quantity)` với ràng buộc duy nhất `(order_id, sku)`. Đây là khóa idempotency của saga: giữ hàng và trả hàng hai lần cho cùng một đơn là no-op.
+**Inventory** (`order.v1.InventoryItem`, keyed by `sku`)
+- Fields: `sku`, `on_hand`, `reserved`, `version`. Available = `on_hand - reserved`, computed in biz.
+- Supporting resource `StockReservation(order_id, sku, quantity)` with the unique constraint `(order_id, sku)`. This is the idempotency key of the saga: reserving or releasing stock twice for the same order is a no-op.
 
-## API (DTO, trong `api/order/v1/`)
+## API (DTO, in `api/order/v1/`)
 
-- `OrderService`: `CreateOrder` (đặt đơn), `GetOrder`, `ListOrders` (AIP: filter theo `status`, sắp xếp theo `created_at`, phân trang), `CancelOrder`, `PayOrder` (mô phỏng xác nhận thanh toán, không có cổng thật), `WatchOrder` (server stream trạng thái một đơn).
-- `InventoryService`: `GetInventoryItem`, `ListInventoryItems` (AIP), `AdjustStock` (đặt lại `on_hand`, dành cho nhân viên).
-- `error_reason.proto`: `ORDER_NOT_FOUND`, `ORDER_INVALID_TRANSITION`, `ORDER_OUT_OF_STOCK`, `ORDER_VERSION_CONFLICT`, `INVENTORY_NOT_FOUND`, `INVENTORY_INVALID_ADJUSTMENT`. Biz dựng lỗi `Err<Resource><Cause>` đúng quy ước hiện có.
-- Sự kiện: `order.v1.OrderEvent` (loại `PLACED | RESERVED | PAID | FULFILLED | CANCELLED`, `order_id`, `status`, `occurred_at`). Topic khóa theo `order_id` để thứ tự của một đơn được giữ.
-- Bỏ stream hai chiều `SyncTodos`: ví dụ không có nghiệp vụ tự nhiên cho nó. Mất mẫu bidi stream; người xây ghi rõ trong bảng chỉ đường rằng gRPC bidi stream không có mẫu trong ví dụ.
+- `OrderService`: `CreateOrder` (place an order), `GetOrder`, `ListOrders` (AIP: filter by `status`, order by `created_at`, pagination), `CancelOrder`, `PayOrder` (simulates payment confirmation, no real gateway), `WatchOrder` (server stream of one order's status).
+- `InventoryService`: `GetInventoryItem`, `ListInventoryItems` (AIP), `AdjustStock` (resets `on_hand`, for staff).
+- `error_reason.proto`: `ORDER_NOT_FOUND`, `ORDER_INVALID_TRANSITION`, `ORDER_OUT_OF_STOCK`, `ORDER_VERSION_CONFLICT`, `INVENTORY_NOT_FOUND`, `INVENTORY_INVALID_ADJUSTMENT`. Biz builds the errors `Err<Resource><Cause>` following the existing convention.
+- Event: `order.v1.OrderEvent` (type `PLACED | RESERVED | PAID | FULFILLED | CANCELLED`, `order_id`, `status`, `occurred_at`). The topic is keyed by `order_id` so that ordering within one order is kept.
+- Drop the bidirectional stream `SyncTodos`: the example has no natural business case for it. The bidi stream pattern is lost; the builder states in the pattern map that gRPC bidi streaming has no pattern in the example.
 
-## Luồng và vị trí từng tính năng
+## Flows and where each feature lives
 
-| Tính năng | Chỗ nó xuất hiện | Mẫu AI học |
+| Feature | Where it appears | Pattern the AI learns |
 |---|---|---|
-| CRUD + AIP list/filter/order/pagination | `ListOrders`, `ListInventoryItems` | `filtering`/`ordering`/`pagination`, `ListOption` ở biz, dịch sang Ent ở data |
-| Vòng đời trạng thái trong DO | `Order` | Bảng chuyển trạng thái, lỗi có kiểu, không ghi `status` trực tiếp |
-| Giao dịch cắt ngang aggregate | `CreateOrder` ghi `orders` + `outbox` trong một transaction; `ReserveStock` ghi `inventory` + `stock_reservations` | Theo `references/resources-and-transactions.md`: biz khai báo giao diện transaction, data hiện thực |
-| Khóa lạc quan | `version` trên Order và Inventory | `UPDATE ... WHERE version = ?`, ánh xạ sang `ErrOrderVersionConflict` |
-| Outbox → Kafka | `OrderPlaced` ghi cùng transaction với đơn, relay phát lên topic | Một nơi duy nhất phát sự kiện; metrics của outbox |
-| Consumer idempotent | Handler `OrderEventHandler` nhận `PLACED`, khởi động workflow | Giải mã sai → `kafka.Permanent`; xử lý hai lần không gây hại |
-| Temporal saga có bù trừ | `OrderFulfillmentWorkflow`: giữ hàng → chờ tín hiệu `payment-received` hoặc hết hạn → xác nhận → hoàn thành; thất bại thì trả hàng và hủy | Workflow tất định, activity chỉ gọi usecase, workflow id = order id, tín hiệu từ biz qua interface `OrderWorkflowSignaler` |
-| Cronjob | `ExpireStaleOrders`: hủy đơn `PENDING` quá TTL mà workflow chưa bao giờ chạy | Lưới an toàn khi mất sự kiện; chạy lại được, lọc theo thời gian, dùng cùng usecase `CancelOrder` |
-| Server stream | `WatchOrder` | Đẩy thay đổi trạng thái theo từng đơn |
-| OAuth2 scope + quyền theo dòng | `orders.read`, `orders.write`, `inventory.write`; khách chỉ thấy đơn của mình (`customer_id` = subject của token) | Scope ở tầng server, kiểm tra quyền sở hữu ở service trước khi gọi usecase; nhân viên có scope riêng để xem mọi đơn |
-| Tracing xuyên suốt | HTTP → outbox → Kafka → consumer → Temporal | Luôn truyền `ctx` xuống, không `context.Background()` |
-| Giao diện web (3 SPA) | Danh sách đơn có lọc theo trạng thái, form đặt đơn, trang chi tiết có nút trả tiền/hủy và trạng thái cập nhật trực tiếp | Dùng TypeScript SDK sinh từ OpenAPI |
+| CRUD + AIP list/filter/order/pagination | `ListOrders`, `ListInventoryItems` | `filtering`/`ordering`/`pagination`, `ListOption` in biz, translated to Ent in data |
+| State lifecycle in the DO | `Order` | State transition table, typed errors, no direct writes to `status` |
+| Transaction across aggregates | `CreateOrder` writes `orders` + `outbox` in one transaction; `ReserveStock` writes `inventory` + `stock_reservations` | Per `references/resources-and-transactions.md`: biz declares the transaction interface, data implements it |
+| Optimistic locking | `version` on Order and Inventory | `UPDATE ... WHERE version = ?`, mapped to `ErrOrderVersionConflict` |
+| Outbox → Kafka | `OrderPlaced` is written in the same transaction as the order, the relay publishes it to the topic | A single place that publishes events; outbox metrics |
+| Idempotent consumer | The handler `OrderEventHandler` receives `PLACED` and starts the workflow | Decoding failure → `kafka.Permanent`; processing twice does no harm |
+| Temporal saga with compensation | `OrderFulfillmentWorkflow`: reserve stock → wait for the `payment-received` signal or a timeout → confirm → fulfill; on failure, release stock and cancel | Deterministic workflow, activities only call usecases, workflow id = order id, signals from biz through the interface `OrderWorkflowSignaler` |
+| Cronjob | `ExpireStaleOrders`: cancels `PENDING` orders past the TTL whose workflow never ran | Safety net for lost events; safe to rerun, filters by time, uses the same `CancelOrder` usecase |
+| Server stream | `WatchOrder` | Pushes status changes per order |
+| OAuth2 scopes + row-level permissions | `orders.read`, `orders.write`, `inventory.write`; customers see only their own orders (`customer_id` = the token's subject) | Scopes in the server layer, ownership checked in service before calling the usecase; staff have a separate scope to view all orders |
+| End-to-end tracing | HTTP → outbox → Kafka → consumer → Temporal | Always pass `ctx` down, no `context.Background()` |
+| Web UI (3 SPAs) | Order list with a status filter, order form, detail page with pay/cancel buttons and a live-updating status | Uses the TypeScript SDK generated from OpenAPI |
 
-Lý do cronjob không trùng với workflow: workflow lo hết hạn thanh toán của đơn đã được tiếp nhận (`RESERVED`); cron lo đơn `PENDING` mà sự kiện bị mất nên workflow chưa từng khởi động. Đây là cách dùng đúng của cả hai.
+Why the cronjob does not duplicate the workflow: the workflow handles the payment timeout of orders that have been accepted (`RESERVED`); the cron handles `PENDING` orders whose event was lost, so the workflow never started. This is the correct use of both.
 
-## Tầng và tên (theo hợp đồng hiện có trong AGENTS.md)
+## Layers and names (following the existing contract in AGENTS.md)
 
-- biz: `Order`, `OrderLine`, `InventoryItem`, `StockReservation`; usecase `OrderUsecase`, `InventoryUsecase`; repo `OrderRepo`, `InventoryRepo`; `OrderEventPublisher`, `OrderWorkflowSignaler`, `OrderWorkflowStarter`; lỗi `ErrOrder*`, `ErrInventory*`.
-- data: PO của Ent (`orders`, `order_lines`, `inventory_items`, `stock_reservations`, `outbox`), `newOrder`/`toBiz`, publisher trên producer chung trong `*Data`, outbox relay, starter/signaler Temporal.
-- service: `OrderService`, `InventoryService`, `OrderEventHandler`, `OrderFulfillmentWorkflow`, activities, tác vụ cron; `convertOrder`.
-- Không thêm gì ngoài danh sách này trừ khi một mẫu trong bảng ở trên cần.
+- biz: `Order`, `OrderLine`, `InventoryItem`, `StockReservation`; usecases `OrderUsecase`, `InventoryUsecase`; repos `OrderRepo`, `InventoryRepo`; `OrderEventPublisher`, `OrderWorkflowSignaler`, `OrderWorkflowStarter`; errors `ErrOrder*`, `ErrInventory*`.
+- data: Ent POs (`orders`, `order_lines`, `inventory_items`, `stock_reservations`, `outbox`), `newOrder`/`toBiz`, publisher on the shared producer in `*Data`, outbox relay, Temporal starter/signaler.
+- service: `OrderService`, `InventoryService`, `OrderEventHandler`, `OrderFulfillmentWorkflow`, activities, cron task; `convertOrder`.
+- Add nothing beyond this list unless a pattern in the table above needs it.
 
-## Kiểm thử (hàng rào cho AI)
+## Testing (guardrails for the AI)
 
-Giữ cùng cấu trúc test hiện có và thêm bắt buộc:
-- biz: bảng chuyển trạng thái (mọi cặp hợp lệ và không hợp lệ), tính tổng, khả dụng tồn kho.
-- data: repo trên MySQL (khóa lạc quan, giữ hàng idempotent, giữ hàng khi không đủ), outbox cùng transaction.
-- service: ownership (khách A không đọc được đơn của khách B), AIP list, handler consumer idempotent và `kafka.Permanent`.
-- Temporal: dùng test suite của SDK cho ba đường: thành công, hết hàng, hết hạn thanh toán có trả hàng.
-- Cron: hủy đúng đơn quá hạn, bỏ qua đơn có workflow, chạy hai lần không đổi kết quả.
-- OAuth2: bộ test scope trên HTTP và gRPC hiện có, đổi sang scope mới.
-- Một test dạng "bản đồ không lệch": mọi file ghi trong bảng chỉ đường phải tồn tại.
+Keep the existing test structure and add these as mandatory:
+- biz: the state transition table (every valid and invalid pair), total calculation, stock availability.
+- data: repos on MySQL (optimistic locking, idempotent reservation, reservation with insufficient stock), outbox in the same transaction.
+- service: ownership (customer A cannot read customer B's order), AIP list, idempotent consumer handler and `kafka.Permanent`.
+- Temporal: use the SDK's test suite for three paths: success, out of stock, payment timeout with stock release.
+- Cron: cancels exactly the expired orders, skips orders that have a workflow, running twice does not change the result.
+- OAuth2: the existing scope test suite over HTTP and gRPC, switched to the new scopes.
+- A "map does not drift" test: every file listed in the pattern map must exist.
 
-## Phạm vi thay đổi trong repo
+## Scope of changes in the repo
 
-- Đổi tên overlay `scaffold/examples/todo` → `scaffold/examples/order`, thay toàn bộ nội dung Todo (proto, Ent, migration, biz/data/service/server, config, ba SPA, TypeScript SDK sinh lại, README overlay và `README.md.tmpl`).
-- CLI: cờ `--example order`; bỏ `todo`; `.boilerplate.json` giữ khóa `example`; bỏ quy tắc "project cũ không có khóa → Todo". Tiền tố biến môi trường Compose của ví dụ là `ORDER`. `renderComposeFor`, `todoAPITests`, mọi chỗ trong `internal/project` có từ Todo được đổi theo.
-- Harness: `references/examples/todo` → `references/examples/order` (cả hai root Claude Code và Codex); `scripts/harness_examples.go` liệt kê tệp tường minh (không glob); thêm `references/pattern-map.md` (bảng chỉ đường) và liên kết từ `add-a-resource.md`.
-- Test repo: `TestRootTreeHasNoTodo` → `TestRootTreeHasNoOrder`; các test overlay, drift, harness được đổi theo.
-- `scripts/example_todo.go` → `example_order.go`; `make example-todo` → `make example-order`; job CI `example-todo` → `example-order`; mọi tài liệu (`README.md`, `AGENTS.md`/`CLAUDE.md`, `docs/cli.md`, README overlay, README harness).
-- `evals/`: các case và dữ liệu thử có tham chiếu Todo được chuyển sang Order (project-explorer, project-implementer, project-reviewer). Người xây liệt kê trước các chỗ có từ Todo.
-- Các file ngưng hoạt động gắn với API Todo (e2e Keycloak, rollout Kubernetes, test observability) bị xóa khỏi overlay; README ghi rõ các demo `demos/` đó chưa theo kịp. Việc nối lại demo nằm ngoài phạm vi.
+- Rename the overlay `scaffold/examples/todo` → `scaffold/examples/order`, and replace all Todo content (proto, Ent, migrations, biz/data/service/server, config, three SPAs, regenerated TypeScript SDK, the overlay README and `README.md.tmpl`).
+- CLI: flag `--example order`; drop `todo`; `.boilerplate.json` keeps the `example` key; drop the rule "old project without the key → Todo". The Compose environment variable prefix of the example is `ORDER`. `renderComposeFor`, `todoAPITests` and every place in `internal/project` that has the word Todo change accordingly.
+- Harness: `references/examples/todo` → `references/examples/order` (both the Claude Code and Codex roots); `scripts/harness_examples.go` lists files explicitly (no glob); add `references/pattern-map.md` (the pattern map) and a link to it from `add-a-resource.md`.
+- Repo tests: `TestRootTreeHasNoTodo` → `TestRootTreeHasNoOrder`; the overlay, drift and harness tests change accordingly.
+- `scripts/example_todo.go` → `example_order.go`; `make example-todo` → `make example-order`; CI job `example-todo` → `example-order`; all documentation (`README.md`, `AGENTS.md`/`CLAUDE.md`, `docs/cli.md`, the overlay README, the harness README).
+- `evals/`: the cases and test data that reference Todo move to Order (project-explorer, project-implementer, project-reviewer). The builder first lists the places that have the word Todo.
+- Dormant files tied to the Todo API (Keycloak e2e, Kubernetes rollout, observability tests) are deleted from the overlay; the README states that those `demos/` demos have not caught up. Reconnecting the demos is out of scope.
 
-## Ràng buộc
+## Constraints
 
-- Không sửa nội dung `scaffold/base` để chiều ví dụ; nếu buộc phải sửa, sửa ở base cho mọi project và nói rõ trong báo cáo.
-- File Go trong overlay đuôi `.go.tmpl`, gofmt sạch (`TestOverlayGoIsFormatted`); mã sinh tự động (`*.pb.go`, Ent, `wire_gen.go`, OpenAPI, TypeScript SDK) sinh lại trong project vật chất hóa rồi chép về, không sửa tay.
-- Mọi project sinh ra (tối thiểu: `order` đủ 9 component) phải qua `go vet`, `go test`, `go-arch-lint`, `gofmt -l`, không drift sau `make generate`; project `none` không đổi từng byte so với trước thay đổi này.
-- Không push, không commit khóa hay bí mật; cấu hình dùng giá trị giả.
-- Tài liệu tiếng Việt dùng câu đầy đủ; `vietnamizer` chưa cài nên bước biên tập chưa làm.
+- Do not edit the content of `scaffold/base` to suit the example; if an edit is unavoidable, make it in base for every project and say so in the report.
+- Go files in the overlay end in `.go.tmpl` and are gofmt-clean (`TestOverlayGoIsFormatted`); generated code (`*.pb.go`, Ent, `wire_gen.go`, OpenAPI, TypeScript SDK) is regenerated in a materialized project and copied back, never edited by hand.
+- Every generated project (at minimum: `order` with all 9 components) must pass `go vet`, `go test`, `go-arch-lint`, `gofmt -l`, and have no drift after `make generate`; the `none` project does not change by a single byte compared with before this change.
+- Do not push, do not commit keys or secrets; configuration uses fake values.
+- Vietnamese documentation uses complete sentences; `vietnamizer` is not installed, so the editorial pass has not been done.
 
-## Quyết định bổ sung sau builder check (lựa chọn của tác giả thiết kế, người dùng có thể sửa)
+## Additional decisions after the builder check (the design author's choices; the user may change them)
 
-1. **Ai đổi trạng thái.** Mọi chuyển trạng thái chỉ do usecase thực hiện; activity của workflow chỉ gọi usecase, không ghi trạng thái. `PENDING → RESERVED` do activity `ReserveStock` (gọi `OrderUsecase.Reserve`). `PayOrder`: usecase kiểm tra và đổi sang `PAID` trong transaction, ghi sự kiện, rồi gửi tín hiệu `payment-received` qua `OrderWorkflowSignaler`; workflow chỉ dùng tín hiệu để thoát khỏi bước chờ. `CancelOrder` của khách (khi `PENDING` hoặc `RESERVED`): usecase hủy trong transaction, ghi sự kiện, gửi tín hiệu `cancelled`; workflow nhận tín hiệu thì chạy activity trả hàng rồi kết thúc. `RESERVED → CANCELLED` do hết hạn thanh toán: workflow gọi `OrderUsecase.Cancel` rồi `ReleaseStock`. `PAID → FULFILLED` tự động ngay sau thanh toán, là activity `FulfillOrder` (không có bước thủ công). Trả hàng nằm ở một chỗ: `InventoryUsecase.Release`, idempotent theo `(order_id, sku)`.
-2. **Sự kiện.** Cả năm loại `OrderEvent` đều đi qua cùng một outbox, ghi trong cùng transaction với lần đổi trạng thái; không có đường phát thứ hai. Chỉ `PLACED` có consumer (khởi động workflow); bốn loại còn lại phục vụ `WatchOrder` và bên ngoài đăng ký topic, và consumer trong ví dụ bỏ qua chúng một cách tường minh (test kiểm tra).
-3. **`WatchOrder`.** Nguồn thay đổi là truy vấn DB theo chu kỳ trên mỗi stream (đúng khi chạy nhiều replica, không cần pub/sub trong tiến trình hay đọc Kafka). Kratos HTTP không có server stream thật, nên `WatchOrder` chỉ có trên gRPC; ba SPA cập nhật trạng thái bằng polling `GetOrder` mỗi vài giây và dừng khi đơn ở trạng thái cuối. TypeScript SDK sinh từ OpenAPI không phủ stream, và bảng chỉ đường ghi rõ điều này.
-4. **Giá và danh mục.** `InventoryItem` có thêm `unit_price` và là danh mục hàng duy nhất; client chỉ gửi `sku` và `quantity`, biz lấy giá từ Inventory và đóng băng vào `OrderLine` lúc đặt. `AdjustStock` tạo `InventoryItem` nếu chưa có. `INVENTORY_NOT_FOUND` trả ngay ở `CreateOrder` khi `sku` không tồn tại; thiếu hàng chỉ xảy ra ở bước giữ hàng. Migration không seed; test tự dựng dữ liệu, và README của ví dụ có lệnh `AdjustStock` mẫu để có hàng chạy thử.
-5. **Scope.** `inventory.read`, `inventory.write`, `orders.read`, `orders.write`, `orders.admin` (nhân viên xem và hủy mọi đơn). Token cho test do bộ test scope hiện có tự ký bằng khóa giả; luồng đăng nhập cho dev, cùng SPA gắn token, vẫn như Todo hiện nay (SPA chạy với oauth2 tắt theo mặc định) và nằm ngoài phạm vi của thiết kế này.
-6. **Cron.** Chỉ dựa vào TTL: activity đầu tiên của workflow chuyển `PENDING` sang `RESERVED` hoặc `CANCELLED` ngay sau khi nhận sự kiện, nên đơn `PENDING` già hơn TTL (đặt lớn hơn nhiều so với độ trễ đó, đo bằng cấu hình) nghĩa là workflow chưa từng chạy. Cron gọi cùng `OrderUsecase.Cancel` với lý do `EXPIRED`. Không hỏi Temporal. Test "bỏ qua đơn mới" kiểm tra bằng cách đặt thời gian tạo.
+1. **Who changes the status.** Only the usecase performs state transitions; the workflow's activities only call usecases and do not write the status. `PENDING → RESERVED` is done by the activity `ReserveStock` (calls `OrderUsecase.Reserve`). `PayOrder`: the usecase checks and changes to `PAID` in a transaction, writes the event, then sends the `payment-received` signal through `OrderWorkflowSignaler`; the workflow uses the signal only to leave the waiting step. `CancelOrder` by the customer (while `PENDING` or `RESERVED`): the usecase cancels in a transaction, writes the event and sends the `cancelled` signal; when the workflow receives the signal, it runs the stock release activity and ends. `RESERVED → CANCELLED` because of a payment timeout: the workflow calls `OrderUsecase.Cancel`, then `ReleaseStock`. `PAID → FULFILLED` happens automatically right after payment, as the activity `FulfillOrder` (there is no manual step). Stock release lives in one place: `InventoryUsecase.Release`, idempotent by `(order_id, sku)`.
+2. **Events.** All five `OrderEvent` types go through the same outbox, written in the same transaction as the status change; there is no second publishing path. Only `PLACED` has a consumer (it starts the workflow); the other four types serve `WatchOrder` and external subscribers to the topic, and the consumer in the example skips them explicitly (checked by a test).
+3. **`WatchOrder`.** The source of changes is a periodic DB query on each stream (correct with multiple replicas, no in-process pub/sub or Kafka reads needed). Kratos HTTP has no real server streaming, so `WatchOrder` is available only on gRPC; the three SPAs update the status by polling `GetOrder` every few seconds and stop when the order reaches a final state. The TypeScript SDK generated from OpenAPI does not cover streams, and the pattern map says so.
+4. **Price and catalog.** `InventoryItem` also gets `unit_price` and is the only product catalog; the client sends only `sku` and `quantity`, and biz takes the price from Inventory and freezes it into `OrderLine` when the order is placed. `AdjustStock` creates the `InventoryItem` if it does not exist. `INVENTORY_NOT_FOUND` is returned immediately by `CreateOrder` when the `sku` does not exist; running out of stock happens only at the reservation step. Migrations do not seed data; tests build their own data, and the example's README has a sample `AdjustStock` command to get stock for a trial run.
+5. **Scopes.** `inventory.read`, `inventory.write`, `orders.read`, `orders.write`, `orders.admin` (staff view and cancel all orders). Tokens for tests are self-signed with a fake key by the existing scope test suite; the login flow for dev, and SPAs that attach a token, stay as in today's Todo (the SPAs run with oauth2 off by default) and are outside the scope of this design.
+6. **Cron.** Relies only on the TTL: the first activity of the workflow moves `PENDING` to `RESERVED` or `CANCELLED` right after the event is received, so a `PENDING` order older than the TTL (set much larger than that delay, measured by configuration) means the workflow never ran. The cron calls the same `OrderUsecase.Cancel` with the reason `EXPIRED`. It does not query Temporal. The "skips new orders" test checks this by setting the creation time.
 
-## Để người xây quyết
+## Left to the builder
 
-- Tên chính xác của các trường phụ, kích thước trang mặc định, TTL của cron và thời hạn thanh toán (đặt trong config, giá trị ngắn khi chạy test).
-- Cách dựng transaction cắt ngang repo cụ thể theo `resources-and-transactions.md`.
-- Giao diện SPA chi tiết (bố cục, thành phần), miễn có đủ ba màn hình đã nêu.
-- Thứ tự sinh code: proto → Ent → biz → data → service → server → web → harness → evals.
+- The exact names of secondary fields, the default page size, the cron TTL and the payment deadline (set in config, with short values when running tests).
+- How exactly to build the cross-repo transaction, following `resources-and-transactions.md`.
+- The detailed SPA UI (layout, components), as long as it has the three screens listed.
+- The code generation order: proto → Ent → biz → data → service → server → web → harness → evals.

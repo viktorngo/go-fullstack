@@ -1,10 +1,10 @@
-# Một frontend cho mỗi project — Implementation Plan
+# One frontend per project — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Mỗi project có tối đa một frontend nằm trọn trong `web/`, và mọi project mới đều có Agent Harness Kit.
+**Goal:** Each project has at most one frontend, entirely inside `web/`, and every new project has the Agent Harness Kit.
 
-**Architecture:** CLI bỏ harness khỏi danh mục và luôn cài kit khi `new`; ba component frontend loại trừ nhau. File của `web/` được ghép từ bốn lớp: base, framework, Order chung, Order theo framework; lớp sau thay lớp trước theo từng file. Bên ngoài `web/`, mọi thứ (mode, Compose, Docker, Make, CI) chỉ biết tên `frontend`.
+**Architecture:** The CLI drops the harness from the catalog and always installs the kit on `new`; the three frontend components exclude each other. The files of `web/` are merged from four layers: base, framework, shared Order, Order per framework; a later layer replaces an earlier one file by file. Outside `web/`, everything (mode, Compose, Docker, Make, CI) knows only the name `frontend`.
 
 **Tech Stack:** Go (CLI, test), Kratos v3, Vite 7.3.8, Vitest 5.1.2, TypeScript 5.9.3, React 19.2.9, Vue 3.5.47, ESLint 10.16.0, `@hey-api/openapi-ts` 0.99.0, Docker Compose, GitHub Actions.
 
@@ -12,57 +12,57 @@
 
 ## Global Constraints
 
-- Làm trên nhánh `feat/single-frontend`, mỗi task ít nhất một commit theo Conventional Commits. Commit đầu tiên là `docs:` gồm spec và plan này. Không push.
-- Mỗi commit phải qua `go vet ./...` và `go test ./...` ở gốc repo. File generated đi cùng commit với nguồn của nó.
-- Không sửa tay file generated: `wire_gen.go.tmpl`, `*.pb.go.tmpl`, `openapi.yaml`, `src/api/generated/`.
-- `scaffold/base` và `scaffold/frontend` không nhắc Order; chỉ `scaffold/base/compose.yaml` được nhắc todo.
-- Tên component: `frontend-react` "React SPA", `frontend-vue` "Vue SPA", `frontend-vanilla` "Vanilla TypeScript SPA". Không còn `frontend`, `agent-harness`, `agent-harness-claude-code`, `agent-harness-codex`.
-- `.boilerplate.json` có `version: 3` cho cả hai ví dụ; version 1 và 2 bị từ chối, lỗi chỉ dẫn dùng CLI v0.2.0.
-- `add` không bao giờ ghi đè file của người dùng: trùng file là lỗi và không ghi gì. `add` và `update` không chạm file của kit.
-- Dockerfile: stage cuối vẫn là `backend`, giữ nguyên dòng `FROM runtime AS migration`.
-- npm ghim đúng phiên bản kèm lock. `@vitejs/plugin-react` ghim **5.2.0** (bản 6 đòi Vite 8).
-- Không làm: đường nâng cấp project cũ, lệnh đổi framework, cài sẵn Tailwind/shadcn/router/state, đổi giao diện hay nghiệp vụ Order, sửa `demos/`, sửa spec và plan cũ, phát hành.
-- Khi grep trong zsh, đặt glob trong dấu nháy.
+- Work on the branch `feat/single-frontend`, with at least one commit per task following Conventional Commits. The first commit is `docs:` and contains the spec and this plan. Do not push.
+- Every commit must pass `go vet ./...` and `go test ./...` at the repo root. Generated files go in the same commit as their source.
+- Do not edit generated files by hand: `wire_gen.go.tmpl`, `*.pb.go.tmpl`, `openapi.yaml`, `src/api/generated/`.
+- `scaffold/base` and `scaffold/frontend` do not mention Order; only `scaffold/base/compose.yaml` may mention todo.
+- Component names: `frontend-react` "React SPA", `frontend-vue` "Vue SPA", `frontend-vanilla` "Vanilla TypeScript SPA". `frontend`, `agent-harness`, `agent-harness-claude-code`, `agent-harness-codex` no longer exist.
+- `.boilerplate.json` has `version: 3` for both examples; versions 1 and 2 are rejected, with an error that says to use CLI v0.2.0.
+- `add` never overwrites the user's files: an existing file is an error and nothing is written. `add` and `update` do not touch the kit's files.
+- Dockerfile: the last stage is still `backend`; keep the line `FROM runtime AS migration` as it is.
+- npm pins exact versions, with a lock. `@vitejs/plugin-react` is pinned to **5.2.0** (version 6 requires Vite 8).
+- Do not do: an upgrade path for old projects, a command to change the framework, preinstalled Tailwind/shadcn/router/state, changes to the Order UI or business logic, edits to `demos/`, edits to old specs and plans, a release.
+- When running grep in zsh, put globs in quotes.
 
 ## Review Focus
 
-1. Người dùng đã có `web/package.json` riêng rồi chạy `add frontend-react`: báo lỗi trùng file, cây thư mục không đổi. (Task 5)
-2. Gõ qua pipe `frontend-vue` ở menu `add` khi đã có React: báo project đã có React, không báo nhầm "already installed". (Task 2)
-3. Người dùng bấm Ctrl+C ở bước chọn frontend: hủy cả lệnh, không trả về component đã chọn ở bước 1. (Task 3)
-4. `make client-ts` chạy lần đầu khi chưa có `web/node_modules`: tự cài rồi mới sinh SDK. (Task 6)
-5. Dev proxy chỉ chuyển `/v1` và `/v1/...`, không chuyển `/v1foo`; `FRONTEND_API` thay được đích. (Task 5)
+1. The user already has their own `web/package.json` and runs `add frontend-react`: it reports the file conflict and the directory tree does not change. (Task 5)
+2. `frontend-vue` is piped into the `add` menu when React is installed: it reports that the project already has React, not a wrong "already installed". (Task 2)
+3. The user presses Ctrl+C at the frontend step: the whole command is canceled and the components selected in step 1 are not returned. (Task 3)
+4. `make client-ts` runs for the first time without `web/node_modules`: it installs by itself, then generates the SDK. (Task 6)
+5. The dev proxy forwards only `/v1` and `/v1/...`, not `/v1foo`; `FRONTEND_API` can change the target. (Task 5)
 
-## Cấu trúc file nguồn
+## Source file structure
 
 ```
-scaffold/base/web/                        chung mọi framework
+scaffold/base/web/                        shared by every framework
   tsconfig.json  eslint.config.mjs  openapi-ts.config.mjs
   src/main.test.ts  src/api/config.ts
-scaffold/frontend/<react|vue|vanilla>/    gốc = web/
+scaffold/frontend/<react|vue|vanilla>/    root = web/
   package.json  package-lock.json  index.html  vite.config.ts  src/main.ts(x)
   (react) tsconfig.json
   (vue)   eslint.config.mjs  src/App.vue
-scaffold/examples/order/web/              Order chung
+scaffold/examples/order/web/              shared Order
   src/main.test.ts  src/order.css  src/api/{orders.ts,orders.test.ts,generated/}
   src/lib/{order-view.ts,order-view.test.ts}
-scaffold/examples/order/frontend/<fw>/    Order theo framework, gốc = web/
+scaffold/examples/order/frontend/<fw>/    Order per framework, root = web/
   index.html  src/main.ts(x)  src/pages/  (vue) src/App.vue
 ```
 
 ---
 
-### Task 1: Harness có trong mọi project mới, manifest version 3
+### Task 1: The harness is in every new project, manifest version 3
 
 **Files:**
-- Modify: `internal/project/scaffold.go` (hằng harness l.21-37, `catalog`, `sourcePaths`), `internal/project/project.go` (`manifestVersion`, `marshalManifest`, `readManifest`, `newProject`, `addComponents`), `internal/project/commands.go` (`ParseNames`), `internal/cli/cli.go` (`usage`)
+- Modify: `internal/project/scaffold.go` (harness constants l.21-37, `catalog`, `sourcePaths`), `internal/project/project.go` (`manifestVersion`, `marshalManifest`, `readManifest`, `newProject`, `addComponents`), `internal/project/commands.go` (`ParseNames`), `internal/cli/cli.go` (`usage`)
 - Delete: `internal/project/harness.go`
-- Modify: `scaffold/agent-harness/.claude/agent-harness/hooks/session-context.sh:14`, `evals/workspace.py:22`, `evals/workflow/eval.py:205`, `README.md` (mục "Update a project created before this layout")
+- Modify: `scaffold/agent-harness/.claude/agent-harness/hooks/session-context.sh:14`, `evals/workspace.py:22`, `evals/workflow/eval.py:205`, `README.md` (section "Update a project created before this layout")
 - Test: `internal/project/harness_test.go`, `project_test.go`, `project_update_test.go`, `compose_test.go`, `skeleton_test.go`, `smoke_test.go`, `internal/cli/cli_test.go`
 
 **Interfaces:**
-- Produces: `const manifestVersion = 3`; `marshalManifest(names []string, example string) ([]byte, error)` giữ chữ ký; `var harnessPaths = []string{"CLAUDE.md", ".claude"}`, chỉ `newProject` thêm vào danh sách render; helper test `readTree(t *testing.T, dir string) map[string][]byte` (tách từ `TestAddOnOrderProjectMatchesNew`, bỏ qua `.boilerplate.json`).
+- Produces: `const manifestVersion = 3`; `marshalManifest(names []string, example string) ([]byte, error)` keeps its signature; `var harnessPaths = []string{"CLAUDE.md", ".claude"}`, which only `newProject` adds to the render list; test helper `readTree(t *testing.T, dir string) map[string][]byte` (extracted from `TestAddOnOrderProjectMatchesNew`, skips `.boilerplate.json`).
 
-- [ ] **Step 1: Viết test hỏng** trong `harness_test.go` và `project_test.go`
+- [ ] **Step 1: Write failing tests** in `harness_test.go` and `project_test.go`
 
 ```go
 func TestEveryNewProjectHasHarness(t *testing.T) {
@@ -93,62 +93,62 @@ func TestEveryNewProjectHasHarness(t *testing.T) {
 }
 ```
 
-  (Chỉnh chuỗi `"version": 3` theo cách `marshalManifest` đang định dạng.) Thêm:
-  - `TestAddLeavesHarnessAlone`: tạo project `rest`, ghi `CLAUDE.md` thành `"mine\n"` và xóa `.claude/settings.json`; sau `addComponents(…, {"grpc"})` thì `CLAUDE.md` vẫn là `"mine\n"` và `settings.json` vẫn không có.
-  - `TestParseNamesRejectsHarness`: với `agent-harness` và `agent-harness-claude-code`, lỗi đúng bằng `the agent harness is part of every new project; remove "agent-harness" from the component list` (tên trong ngoặc kép là tên người dùng gõ).
-  - `TestOldManifestRejected`: manifest version 1 và 2 cho lỗi chứa `.boilerplate.json was created by an older go-fullstack version; use go-fullstack v0.2.0 for this project` với `add`, `list` và `update`; version 4 vẫn cho lỗi `unsupported`.
+  (Adjust the string `"version": 3` to the way `marshalManifest` currently formats it.) Add:
+  - `TestAddLeavesHarnessAlone`: create a `rest` project, write `"mine\n"` to `CLAUDE.md` and delete `.claude/settings.json`; after `addComponents(…, {"grpc"})`, `CLAUDE.md` is still `"mine\n"` and `settings.json` still does not exist.
+  - `TestParseNamesRejectsHarness`: for `agent-harness` and `agent-harness-claude-code`, the error is exactly `the agent harness is part of every new project; remove "agent-harness" from the component list` (the name in quotes is the name the user typed).
+  - `TestOldManifestRejected`: manifest versions 1 and 2 give an error containing `.boilerplate.json was created by an older go-fullstack version; use go-fullstack v0.2.0 for this project` with `add`, `list` and `update`; version 4 still gives the `unsupported` error.
 
-- [ ] **Step 2: Chạy** `go test ./internal/project -run 'Harness|OldManifest' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt.** Bỏ harness khỏi `catalog`, `sourcePaths` và phần codex; `newProject` render thêm `harnessPaths`; xóa `harness.go` cùng lời gọi trong `addComponents`; các hằng mà test còn dùng chuyển vào file test.
-- [ ] **Step 4: Dọn test cũ.** Xóa `TestRetiredCodexComponent`, `TestAddRetiredCodexComponent`, `TestAddAgentHarness`, `TestMergeHarnessSettings`, `TestAddHarnessMergesSettings`, `TestUpgradeGuideNamesEveryRecordedKit` và phần thông báo import trong `TestHarnessClaudeMD`. `writeHarness` render `harnessPaths`. Manifest trong các test khác lên version 3; test chỉ để chứng minh project v1/v2 còn chạy thì xóa.
-- [ ] **Step 5: Sửa phần dùng component harness.** Bỏ bộ lọc `agent-harness*` trong hook, bỏ `agent-harness` khỏi hai file evals và `usage`. Mục README trên còn một ghi chú ngắn: muốn lấy kit mới thì tạo project tạm bằng CLI mới rồi chép `.claude/`.
-- [ ] **Step 6: Chạy** `go vet ./... && go vet -tags boilerplate_e2e ./... && go test ./...` và lệnh test evals mà job `Build` trong `.github/workflows/go.yml` đang chạy. Expected: PASS.
+- [ ] **Step 2: Run** `go test ./internal/project -run 'Harness|OldManifest' -count=1`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Remove the harness from `catalog` and `sourcePaths`, and remove the codex part; `newProject` also renders `harnessPaths`; delete `harness.go` and its call in `addComponents`; constants that tests still use move to the test file.
+- [ ] **Step 4: Clean up old tests.** Delete `TestRetiredCodexComponent`, `TestAddRetiredCodexComponent`, `TestAddAgentHarness`, `TestMergeHarnessSettings`, `TestAddHarnessMergesSettings`, `TestUpgradeGuideNamesEveryRecordedKit` and the import notice part of `TestHarnessClaudeMD`. `writeHarness` renders `harnessPaths`. Manifests in the other tests move to version 3; delete tests that only prove that v1/v2 projects still work.
+- [ ] **Step 5: Fix the places that use the harness component.** Remove the `agent-harness*` filter in the hook, and remove `agent-harness` from the two evals files and `usage`. The README section above is reduced to a short note: to get the new kit, create a temporary project with the new CLI and copy `.claude/`.
+- [ ] **Step 6: Run** `go vet ./... && go vet -tags boilerplate_e2e ./... && go test ./...` and the evals test command that the `Build` job in `.github/workflows/go.yml` runs. Expected: PASS.
 - [ ] **Step 7: Commit** `feat(cli)!: install the agent harness in every new project`
 
 ---
 
-### Task 2: Mỗi project tối đa một frontend
+### Task 2: At most one frontend per project
 
 **Files:**
-- Rename: `scaffold/base/web/frontend` → `frontend-vanilla`; `scaffold/examples/order/web/frontend` → `frontend-vanilla` (cùng tên trong `package.json`, lock, Dockerfile, Makefile, compose, CI, embed)
+- Rename: `scaffold/base/web/frontend` → `frontend-vanilla`; `scaffold/examples/order/web/frontend` → `frontend-vanilla` (same name in `package.json`, lock, Dockerfile, Makefile, compose, CI, embed)
 - Modify: `internal/project/{scaffold,commands,project,compose}.go`, `internal/cli/cli.go:165-186`, `Makefile`, `scripts/example_order.go`
 - Test: `internal/project/{project,skeleton,scaffold_overlay,compose}_test.go`, `internal/cli/cli_test.go`, `scripts/example_order_test.go`
 
 **Interfaces:**
 - Consumes: `readTree`, manifest version 3 (Task 1).
-- Produces: `Component{Name, Description string; Frontend bool}`; `frontendOf(names []string) string` (tên frontend trong danh sách, hoặc `""`); `exampleOrderArgs(dir, frontend string) []string`; `materializeOrder(root, dir, frontend string, stdout io.Writer) error`; `make test-skeleton|example-order|skeleton-generated FRONTEND=react|vue|vanilla`, mặc định `react`.
+- Produces: `Component{Name, Description string; Frontend bool}`; `frontendOf(names []string) string` (the frontend name in the list, or `""`); `exampleOrderArgs(dir, frontend string) []string`; `materializeOrder(root, dir, frontend string, stdout io.Writer) error`; `make test-skeleton|example-order|skeleton-generated FRONTEND=react|vue|vanilla`, default `react`.
 
-- [ ] **Step 1: Viết test hỏng** `TestOneFrontendPerProject` với các ca sau; lỗi so khớp toàn văn:
+- [ ] **Step 1: Write a failing test** `TestOneFrontendPerProject` with the following cases; errors are matched in full:
 
-| Ca | Kết quả |
+| Case | Result |
 |---|---|
-| `new` với `rest,frontend-react,frontend-vue` | `a project has one frontend; choose one of frontend-react, frontend-vue`; thư mục không được tạo |
-| `new` với `frontend-react,frontend-react` | thành công, manifest có một `frontend-react` |
-| `Add(…, {"frontend-vue"}, …)` khi có React | `frontend-react is already installed and a project has one frontend; frontend-vue cannot be added`; `readTree` và manifest không đổi |
-| `Add(…, {"frontend-react"}, …)` khi có React | không lỗi, `readTree` không đổi |
+| `new` with `rest,frontend-react,frontend-vue` | `a project has one frontend; choose one of frontend-react, frontend-vue`; the directory is not created |
+| `new` with `frontend-react,frontend-react` | succeeds, the manifest has one `frontend-react` |
+| `Add(…, {"frontend-vue"}, …)` when React is installed | `frontend-react is already installed and a project has one frontend; frontend-vue cannot be added`; `readTree` and the manifest do not change |
+| `Add(…, {"frontend-react"}, …)` when React is installed | no error, `readTree` does not change |
 | `ParseNames({"frontend"})` | `unknown component "frontend"; choose frontend-react, frontend-vue or frontend-vanilla` |
-| manifest ghi tay có hai frontend | `list` và `add` báo lỗi nêu cả hai tên |
+| a handwritten manifest with two frontends | `list` and `add` report an error naming both |
 
-  Trong `cli_test.go`, đổi `TestAddMenuOffersOnlyMissingComponents` thành bảng, manifest `{"version":3,"components":["rest","frontend-react"],"example":"none"}`:
+  In `cli_test.go`, turn `TestAddMenuOffersOnlyMissingComponents` into a table, with the manifest `{"version":3,"components":["rest","frontend-react"],"example":"none"}`:
 
 ```go
 for input, want := range map[string]string{
 	"rest\n":         "rest is already installed",
 	"frontend-vue\n": "frontend-react is already installed and a project has one frontend; frontend-vue cannot be added",
-} { /* chạy Run(add) qua pipe như test cũ */ }
-// menu có "  cronjob " và không có "  frontend-" nào
+} { /* run Run(add) through a pipe like the old test */ }
+// the menu has "  cronjob " and has no "  frontend-"
 ```
 
-- [ ] **Step 2: Chạy** `go test ./internal/project ./internal/cli -run 'OneFrontend|AddMenu' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt.** Quy tắc một frontend nằm trong `validateComponentDependencies` và được `readManifest` gọi lại. `Add` lọc danh sách đưa cho `Chooser`: bỏ component đã cài, và bỏ mọi frontend nếu đã có một. Sau khi có tên, `Add` kiểm tra xung đột frontend trước, rồi mới kiểm tra "already installed" cho tên đến từ `Chooser`; xóa phần kiểm tra đó trong `choose`.
-- [ ] **Step 4: Tham số `FRONTEND`.** `scripts/example_order.go` có usage `example_order materialize <dir> [react|vue|vanilla]`, giá trị khác bị từ chối. `TestExampleOrderArgs` so chính xác chuỗi tham số cho mặc định và cho `vue`. `exampleOrderComponents` còn các component không phải frontend.
-- [ ] **Step 5: Tách test đang chọn cả ba frontend** (`newFrontendSkeleton`, `TestRenderComposeServiceSelection`, `TestSourcePathsOrderMatchesLegacy`, `TestOverlayFilesAreSelected`, bộ test drift) thành một lượt cho mỗi frontend. `newFrontendSkeleton(t, name string)` nhận đúng một tên. Xóa `TestAddReactAndVueToExistingFrontend`. Job `example-order` trong `go.yml` tạm chạy với React để CI không hỏng; ma trận đầy đủ ở Task 9.
-- [ ] **Step 6: Chạy** `go test ./...` và `make example-order FRONTEND=vue DIR=<thư mục mới>`. Expected: PASS; manifest của project có đúng một frontend.
+- [ ] **Step 2: Run** `go test ./internal/project ./internal/cli -run 'OneFrontend|AddMenu' -count=1`. Expected: FAIL.
+- [ ] **Step 3: Implement.** The one-frontend rule lives in `validateComponentDependencies` and `readManifest` calls it again. `Add` filters the list it passes to `Chooser`: it drops installed components, and drops every frontend if there already is one. Once it has the names, `Add` checks for a frontend conflict first, and only then checks "already installed" for names that come from `Chooser`; remove that check from `choose`.
+- [ ] **Step 4: The `FRONTEND` parameter.** `scripts/example_order.go` has the usage `example_order materialize <dir> [react|vue|vanilla]`; any other value is rejected. `TestExampleOrderArgs` compares the exact argument string for the default and for `vue`. `exampleOrderComponents` keeps only the components that are not frontends.
+- [ ] **Step 5: Split the tests that select all three frontends** (`newFrontendSkeleton`, `TestRenderComposeServiceSelection`, `TestSourcePathsOrderMatchesLegacy`, `TestOverlayFilesAreSelected`, the drift test suite) into one pass per frontend. `newFrontendSkeleton(t, name string)` takes exactly one name. Delete `TestAddReactAndVueToExistingFrontend`. The `example-order` job in `go.yml` runs with React for now so that CI does not break; the full matrix comes in Task 9.
+- [ ] **Step 6: Run** `go test ./...` and `make example-order FRONTEND=vue DIR=<new directory>`. Expected: PASS; the project's manifest has exactly one frontend.
 - [ ] **Step 7: Commit** `feat(cli)!: allow one frontend per project`
 
 ---
 
-### Task 3: Menu hai bước
+### Task 3: Two-step menu
 
 **Files:**
 - Modify: `internal/cli/cli.go` (`choose`)
@@ -156,13 +156,13 @@ for input, want := range map[string]string{
 
 **Interfaces:**
 - Consumes: `project.Component.Frontend` (Task 2).
-- Produces: `selectComponents(keys *bufio.Reader, out io.Writer, items []project.Component) ([]string, error)`. `choose` chỉ còn bật raw mode rồi gọi hàm này.
+- Produces: `selectComponents(keys *bufio.Reader, out io.Writer, items []project.Component) ([]string, error)`. `choose` only turns on raw mode and calls this function.
 
-Quy tắc chỉ dựa vào `items`, nên `new` và `add` dùng chung:
-- Không có mục ngoài frontend: bỏ bước 1. Không có frontend: bỏ bước 2, và bước 1 cần ít nhất một mục.
-- Có cả hai: bước 1 được để trống. Bước 2 có thêm dòng `none` ở đầu chỉ khi bước 1 đã chọn gì đó. Con trỏ bắt đầu ở dòng đầu.
+The rules depend only on `items`, so `new` and `add` share them:
+- No items other than frontends: skip step 1. No frontends: skip step 2, and step 1 requires at least one item.
+- Both present: step 1 may be left empty. Step 2 has an extra `none` line at the top only when step 1 selected something. The cursor starts on the first line.
 
-- [ ] **Step 1: Viết test hỏng**
+- [ ] **Step 1: Write a failing test**
 
 ```go
 func TestSelectComponents(t *testing.T) {
@@ -200,124 +200,124 @@ func TestSelectComponents(t *testing.T) {
 }
 ```
 
-  Thêm `TestSelectComponentsText`: với phím `" \r\r"`, output chứa `Select components with ↑/↓, Space to toggle, Enter to confirm.` rồi `Select a frontend with ↑/↓, Enter to confirm.` và một dòng `none`; phần in trước tiêu đề thứ hai không chứa `frontend-`. Với phím `"\r\r"`, output không có `none`.
+  Add `TestSelectComponentsText`: with the keys `" \r\r"`, the output contains `Select components with ↑/↓, Space to toggle, Enter to confirm.`, then `Select a frontend with ↑/↓, Enter to confirm.` and a `none` line; the part printed before the second title does not contain `frontend-`. With the keys `"\r\r"`, the output has no `none`.
 
-- [ ] **Step 2: Chạy** `go test ./internal/cli -run SelectComponents -count=1`. Expected: FAIL, `undefined: selectComponents`.
-- [ ] **Step 3: Cài đặt.** Một vòng đọc phím dùng chung cho hai bước (tham số: tiêu đề, danh sách, chọn nhiều hay chọn một, có bắt buộc chọn không). Bước chọn một không vẽ ô `[ ]`.
-- [ ] **Step 4: Chạy lại**; Expected: PASS. Chạy `go run . new <thư mục mới>` trong terminal thật, chọn `rest` rồi React. Expected: `Created <dir> with rest, frontend-react`.
+- [ ] **Step 2: Run** `go test ./internal/cli -run SelectComponents -count=1`. Expected: FAIL, `undefined: selectComponents`.
+- [ ] **Step 3: Implement.** One key-reading loop shared by both steps (parameters: title, list, multiple or single choice, whether a choice is required). The single-choice step does not draw the `[ ]` box.
+- [ ] **Step 4: Run again**; Expected: PASS. Run `go run . new <new directory>` in a real terminal, select `rest`, then React. Expected: `Created <dir> with rest, frontend-react`.
 - [ ] **Step 5: Commit** `feat(cli): choose the frontend in its own menu step`
 
 ---
 
-### Task 4: Tên `frontend` bên ngoài `web/`
+### Task 4: The name `frontend` outside `web/`
 
 **Files:**
-- Modify: `internal/project/scaffold.go` (`render`), `internal/project/project.go` (`defaults.go`), `internal/project/compose.go:120-215`, `scaffold/base/compose.yaml`, README của skeleton và Order (phần chạy frontend)
+- Modify: `internal/project/scaffold.go` (`render`), `internal/project/project.go` (`defaults.go`), `internal/project/compose.go:120-215`, `scaffold/base/compose.yaml`, the READMEs of the skeleton and Order (the part on running the frontend)
 - Delete: `scaffold/examples/order/internal/server/spa.go.tmpl`, `spa_test.go.tmpl`
 - Test: `internal/project/{compose,project,skeleton,skeleton_drift,smoke_frontend}_test.go`
 
 **Interfaces:**
 - Consumes: `isFrontendComponent`, `frontendOf` (Task 2).
-- Produces: `processName(component string) string` trả `frontend` cho cả ba frontend, còn lại giữ nguyên. Mode `server frontend`, file `cmd/server/frontend_mode.go`, service Compose `frontend`, biến cổng `<PREFIX>_FRONTEND_PORT`, biến API `FRONTEND_API`.
+- Produces: `processName(component string) string` returns `frontend` for all three frontends and leaves other names unchanged. Mode `server frontend`, file `cmd/server/frontend_mode.go`, Compose service `frontend`, port variable `<PREFIX>_FRONTEND_PORT`, API variable `FRONTEND_API`.
 
-- [ ] **Step 1: Viết test hỏng** `TestFrontendProcessName`, chạy cho cả ba framework và cả hai ví dụ, chọn `rest` + frontend:
-  - có `cmd/server/frontend_mode.go`, không có file nào khớp `cmd/server/frontend_*_mode.go`;
-  - Compose có service `frontend`, cổng `127.0.0.1:${SERVICE_FRONTEND_PORT:-3000}:3000` (Order: `ORDER_FRONTEND_PORT`), `FRONTEND_API: http://rest:8000`, `depends_on` có `rest`;
-  - ngoài dòng `target:`, Compose không chứa `frontend-react`, `frontend-vue`, `frontend-vanilla`; không có `FRONTEND_TODO_API`, `FRONTEND_ORDER_API`;
-  - không có `rest`: `FRONTEND_API: ${FRONTEND_API:-http://host.docker.internal:8000}` và `extra_hosts`;
-  - project chỉ có frontend: `cmd/server/defaults.go` có mode mặc định `frontend`; project `rest` + frontend giữ mode mặc định `rest`.
-- [ ] **Step 2: Chạy** `go test ./internal/project -run FrontendProcessName -count=1`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt.** Bỏ bảng `frontendPorts` và bước đổi tên biến theo ví dụ. Dockerfile chưa đổi: đến hết task này, Compose vẫn dùng `target: <component>` và mode vẫn phục vụ `web/<component>/dist`; Task 5 đổi cả hai.
-- [ ] **Step 4: Cập nhật** quy tắc drift cho hai file `spa` đã xóa, hai README, và tên service/biến trong `smoke_frontend_test.go`.
-- [ ] **Step 5: Chạy** `go vet -tags boilerplate_e2e ./... && go test ./...`. Expected: PASS.
+- [ ] **Step 1: Write a failing test** `TestFrontendProcessName`, run for all three frameworks and both examples, selecting `rest` + frontend:
+  - `cmd/server/frontend_mode.go` exists, and no file matches `cmd/server/frontend_*_mode.go`;
+  - Compose has the service `frontend`, port `127.0.0.1:${SERVICE_FRONTEND_PORT:-3000}:3000` (Order: `ORDER_FRONTEND_PORT`), `FRONTEND_API: http://rest:8000`, and `depends_on` has `rest`;
+  - apart from the `target:` line, Compose does not contain `frontend-react`, `frontend-vue`, `frontend-vanilla`; there is no `FRONTEND_TODO_API` or `FRONTEND_ORDER_API`;
+  - without `rest`: `FRONTEND_API: ${FRONTEND_API:-http://host.docker.internal:8000}` and `extra_hosts`;
+  - a frontend-only project: `cmd/server/defaults.go` has the default mode `frontend`; a `rest` + frontend project keeps the default mode `rest`.
+- [ ] **Step 2: Run** `go test ./internal/project -run FrontendProcessName -count=1`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Remove the `frontendPorts` table and the step that renames variables per example. The Dockerfile does not change yet: until the end of this task, Compose still uses `target: <component>` and the mode still serves `web/<component>/dist`; Task 5 changes both.
+- [ ] **Step 4: Update** the drift rules for the two deleted `spa` files, the two READMEs, and the service/variable names in `smoke_frontend_test.go`.
+- [ ] **Step 5: Run** `go vet -tags boilerplate_e2e ./... && go test ./...`. Expected: PASS.
 - [ ] **Step 6: Commit** `refactor!: name the SPA process frontend for every framework`
 
 ---
 
-### Task 5: Một ứng dụng Vite trong `web/`
+### Task 5: One Vite application in `web/`
 
 **Files:**
-- Create: cây nguồn ở mục "Cấu trúc file nguồn", trừ `openapi-ts.config.mjs` (Task 6) và `eslint.config.mjs` (Task 7)
+- Create: the source tree in the section "Source file structure", except `openapi-ts.config.mjs` (Task 6) and `eslint.config.mjs` (Task 7)
 - Move: `scaffold/examples/order/clients/typescript/generated/` → `scaffold/examples/order/web/src/api/generated/`; `scaffold/base/clients/typescript/config.ts` → `scaffold/base/web/src/api/config.ts`
 - Delete: `scaffold/{base,examples/order}/clients/`, `scaffold/{base,examples/order}/web/frontend-*`, `scaffold/examples/order/web/list-page.ts`, `scaffold/examples/order/Dockerfile`
-- Modify: `scaffold/embed.go`, `internal/project/scaffold.go`, `scaffold/base/{Dockerfile,Makefile,.gitignore,.dockerignore,.go-arch-lint.yml}`, `scaffold/examples/order/Makefile`, `.gitlab-ci.yml` của base và Order
+- Modify: `scaffold/embed.go`, `internal/project/scaffold.go`, `scaffold/base/{Dockerfile,Makefile,.gitignore,.dockerignore,.go-arch-lint.yml}`, `scaffold/examples/order/Makefile`, `.gitlab-ci.yml` of base and Order
 - Test: `internal/project/{scaffold_overlay,skeleton,skeleton_drift,project,smoke_frontend}_test.go`
 
 **Interfaces:**
 - Consumes: `processName` (Task 4).
-- Produces: `frontendDir = "scaffold/frontend"`; `frontendLayers(framework, example string) []string` (các thư mục nguồn theo thứ tự ưu tiên tăng dần); `frontendFiles(framework, example string) []string` (đường dẫn `web/…`, không gồm `web/openapi-ts.config.mjs`, và với `none` không gồm `web/src/api/config.ts`). `sourcePaths` chọn `config.ts` khi có `rest` và một frontend, hoặc Order có frontend. `export const createClientConfig = <T extends object>(config?: T) => …` trong `config.ts`. Framework là `react`, `vue`, `vanilla`. Make: `frontend`, `test-frontend`; quy tắc cài `web/node_modules/.package-lock.json`.
+- Produces: `frontendDir = "scaffold/frontend"`; `frontendLayers(framework, example string) []string` (the source directories in increasing order of precedence); `frontendFiles(framework, example string) []string` (paths `web/…`, not including `web/openapi-ts.config.mjs`, and for `none` not including `web/src/api/config.ts`). `sourcePaths` selects `config.ts` when there is `rest` and a frontend, or when Order has a frontend. `export const createClientConfig = <T extends object>(config?: T) => …` in `config.ts`. The framework is `react`, `vue` or `vanilla`. Make: `frontend`, `test-frontend`; the install rule `web/node_modules/.package-lock.json`.
 
-- [ ] **Step 1: Viết test hỏng**
-  - `TestFrontendLayers`: file có ở nhiều lớp thì lấy theo thứ tự Order theo framework, Order chung, framework, base; `none` không đọc lớp Order.
-  - `TestProjectHasOnlyItsFramework`, cho ba framework và hai ví dụ: `web/package.json` có `"name": "web"`; dependency của framework khác không có (`react`, `react-dom`, `@vitejs/plugin-react` chỉ ở React; `vue`, `vue-tsc`, `@vitejs/plugin-vue` chỉ ở Vue); không có `.vue` hay `.tsx` ngoài framework của nó; `tsconfig.json` có `jsx` chỉ ở React; không có thư mục `web/frontend*`.
-  - `TestBackendOnlyProjectHasNoWeb`: `rest,grpc` không có `web/`; Dockerfile vẫn có đúng hai stage `frontend-build` và `frontend`, stage cuối là `backend`.
-  - `TestAddFrontendRefusesUserFiles`: project `rest` có sẵn `web/package.json` với nội dung `{}`; `addComponents(…, {"frontend-react"})` báo lỗi nêu `web/package.json`, `readTree` trước và sau bằng nhau.
-  - `TestRootTreeHasNoOrder`, `TestRootTreeHasNoTodo` quét thêm `scaffold/frontend`: `rootTreeDirs = []string{baseDir, frontendDir}`.
-  - `TestDevProxy` (cần npm, bỏ qua khi `-short`), cho ba framework. Nạp `web/vite.config.ts` bằng `loadConfigFromFile` của Vite qua một script `node`, rồi kiểm tra `server.proxy` có đúng một khóa là regex: khớp `/v1`, `/v1/items`, `/v1?x=1`; không khớp `/v1foo`, `/src/v1/`. Đích là `http://127.0.0.1:8000`, và là `http://127.0.0.1:9000` khi đặt `FRONTEND_API=http://127.0.0.1:9000`.
-- [ ] **Step 2: Chạy** `go test ./internal/project -run 'FrontendLayers|OnlyItsFramework|BackendOnly|RefusesUserFiles|DevProxy' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Chuyển nguồn bằng `git mv`** theo cây trên.
-  - `package.json`: scripts `dev` = `vite`, `build` = `tsc && vite build` (Vue: `vue-tsc && vite build`), `test` = `vitest run`. React thêm `@vitejs/plugin-react` 5.2.0. Order không có `package.json` riêng. Sinh lock bằng `npm install --package-lock-only`.
-  - `vite.config.ts`: `defineConfig` từ `vitest/config`, plugin của framework, `test.environment: 'jsdom'`, cổng 5173, khóa proxy `'^/v1(/|\\?|$)'`.
-  - `web/tsconfig.json` ở base không có `jsx`; React có bản riêng với `jsx: react-jsx`; Vue và vanilla dùng bản base. Không dùng `extends`.
-  - Order: trang nằm trong `src/pages/` (kể cả `cell.ts` của vanilla), `web/orders.ts` → `src/api/orders.ts`, `web/order-view.ts` → `src/lib/order-view.ts`. Trang gọi thẳng `listOrders(status, pageToken)` và `listInventory(pageToken)`.
-  - SDK: `generated/` chuyển nguyên từng byte, vì nó import `../config.js` và đường dẫn tương đối này không đổi. `config.ts` hiện import kiểu từ `generated/`, nên phải viết lại thành hàm generic, giữ nguyên hành vi (`baseUrl: ''`, header `Accept: application/protojson`, `parseAs: 'json' as const`, đổi `Content-Type: application/json` thành `application/protojson` rồi gọi `globalThis.fetch`). File phải qua typecheck cả khi có và chưa có `generated/`.
-  - Cho đến Task 6 và 7, `openapi-ts.config.mjs` ở gốc trỏ output và `runtimeConfigPath` vào `web/src/api/`; `web/.lint` lint `web/src/`, với `web/src/api/` là nơi được gọi mạng và import SDK.
-- [ ] **Step 4: Chuyển test logic Order sang Vitest**, giữ nguyên tên ca.
-  - `src/lib/order-view.test.ts`: 17 ca của `order-view.test.mjs`, trừ "the adapter sends order requests and throws the API error body".
-  - `src/api/orders.test.ts`: ca vừa trừ và các ca của `pagination.test.mjs`, trừ ca adapter trả mảng.
-- [ ] **Step 5: Đổi phần sinh và phần build.**
-  - `embed.go`: thêm pattern chọn lọc cho `frontend/*` (từng file cấu hình và `src`), để `node_modules` và `dist` cục bộ không bị nhúng.
-  - Compose dùng `target: frontend`; bỏ ngoại lệ dòng `target:` trong `TestFrontendProcessName`.
-  - Dockerfile: `frontend-build` chép `web/package.json` và lock, `npm ci`, `COPY web/ ./`, `npm run build`; stage `frontend` lấy `web/dist`. Bỏ các stage theo framework và `spa-source`. `render` ghi `spa.Mode("web/dist", …)`.
-  - Makefile (base và Order): target frontend chỉ có khi tồn tại `web/package.json`. Quy tắc `web/node_modules/.package-lock.json: web/package.json web/package-lock.json` chạy `npm --prefix web ci --no-audit --no-fund` rồi `touch $@`; các target khác phụ thuộc file này.
-  - GitLab `frontend-check` chỉ chạy khi có `web/package.json`: test và build trong `web/` (lint thêm ở Task 7). Các file ignore dùng `web/node_modules` và `web/dist`.
-- [ ] **Step 6: Sửa test cũ.** `TestFrontendSkeleton` đọc `web/` thay cho `web/<name>/`; chuỗi cấm `fetch(` chỉ áp dụng ngoài `src/api/`. `TestOverlayFilesAreSelected` ánh xạ `examples/order/frontend/<fw>/x` và `frontend/<fw>/x` thành `web/x`. `TestArchLintFailsOnBadImport` tạo thư mục giả ở `web/node_modules/flatted/golang/pkg/flatted`. Bỏ các quy tắc drift của `web/*` và Dockerfile. Xóa `TestFrontendImageCopiesTypeScriptSDK`.
-- [ ] **Step 7: Chạy** `go vet -tags boilerplate_e2e ./... && go test ./...`; sau đó với mỗi framework, `make example-order FRONTEND=<fw> DIR=<mới>` rồi trong project `make frontend test-frontend`. Expected: PASS, có `web/dist/index.html`.
+- [ ] **Step 1: Write failing tests**
+  - `TestFrontendLayers`: a file present in several layers is taken in the order Order per framework, shared Order, framework, base; `none` does not read the Order layers.
+  - `TestProjectHasOnlyItsFramework`, for three frameworks and two examples: `web/package.json` has `"name": "web"`; dependencies of other frameworks are absent (`react`, `react-dom`, `@vitejs/plugin-react` only in React; `vue`, `vue-tsc`, `@vitejs/plugin-vue` only in Vue); no `.vue` or `.tsx` outside its framework; `tsconfig.json` has `jsx` only in React; there is no `web/frontend*` directory.
+  - `TestBackendOnlyProjectHasNoWeb`: `rest,grpc` has no `web/`; the Dockerfile still has exactly the two stages `frontend-build` and `frontend`, and the last stage is `backend`.
+  - `TestAddFrontendRefusesUserFiles`: a `rest` project already has `web/package.json` with the content `{}`; `addComponents(…, {"frontend-react"})` reports an error naming `web/package.json`, and `readTree` before and after are equal.
+  - `TestRootTreeHasNoOrder`, `TestRootTreeHasNoTodo` also scan `scaffold/frontend`: `rootTreeDirs = []string{baseDir, frontendDir}`.
+  - `TestDevProxy` (needs npm, skipped with `-short`), for three frameworks. Load `web/vite.config.ts` with Vite's `loadConfigFromFile` through a `node` script, then check that `server.proxy` has exactly one key and it is a regex: it matches `/v1`, `/v1/items`, `/v1?x=1`; it does not match `/v1foo`, `/src/v1/`. The target is `http://127.0.0.1:8000`, and is `http://127.0.0.1:9000` when `FRONTEND_API=http://127.0.0.1:9000` is set.
+- [ ] **Step 2: Run** `go test ./internal/project -run 'FrontendLayers|OnlyItsFramework|BackendOnly|RefusesUserFiles|DevProxy' -count=1`. Expected: FAIL.
+- [ ] **Step 3: Move the sources with `git mv`** following the tree above.
+  - `package.json`: scripts `dev` = `vite`, `build` = `tsc && vite build` (Vue: `vue-tsc && vite build`), `test` = `vitest run`. React adds `@vitejs/plugin-react` 5.2.0. Order has no `package.json` of its own. Generate the lock with `npm install --package-lock-only`.
+  - `vite.config.ts`: `defineConfig` from `vitest/config`, the framework's plugin, `test.environment: 'jsdom'`, port 5173, proxy key `'^/v1(/|\\?|$)'`.
+  - `web/tsconfig.json` in base has no `jsx`; React has its own copy with `jsx: react-jsx`; Vue and vanilla use the base copy. Do not use `extends`.
+  - Order: the pages live in `src/pages/` (including `cell.ts` of vanilla), `web/orders.ts` → `src/api/orders.ts`, `web/order-view.ts` → `src/lib/order-view.ts`. The pages call `listOrders(status, pageToken)` and `listInventory(pageToken)` directly.
+  - SDK: `generated/` moves byte for byte, because it imports `../config.js` and that relative path does not change. `config.ts` currently imports types from `generated/`, so it must be rewritten as a generic function with the same behavior (`baseUrl: ''`, header `Accept: application/protojson`, `parseAs: 'json' as const`, changes `Content-Type: application/json` to `application/protojson` and then calls `globalThis.fetch`). The file must pass the typecheck both with and without `generated/`.
+  - Until Tasks 6 and 7, `openapi-ts.config.mjs` at the root points the output and `runtimeConfigPath` into `web/src/api/`; `web/.lint` lints `web/src/`, with `web/src/api/` as the place allowed to call the network and import the SDK.
+- [ ] **Step 4: Move the Order logic tests to Vitest**, keeping the case names.
+  - `src/lib/order-view.test.ts`: the 17 cases of `order-view.test.mjs`, except "the adapter sends order requests and throws the API error body".
+  - `src/api/orders.test.ts`: the case just excluded and the cases of `pagination.test.mjs`, except the case where the adapter returns an array.
+- [ ] **Step 5: Change the generation and build parts.**
+  - `embed.go`: add selective patterns for `frontend/*` (each configuration file and `src`), so that local `node_modules` and `dist` are not embedded.
+  - Compose uses `target: frontend`; remove the exception for the `target:` line in `TestFrontendProcessName`.
+  - Dockerfile: `frontend-build` copies `web/package.json` and the lock, `npm ci`, `COPY web/ ./`, `npm run build`; stage `frontend` takes `web/dist`. Remove the per-framework stages and `spa-source`. `render` writes `spa.Mode("web/dist", …)`.
+  - Makefile (base and Order): the frontend targets exist only when `web/package.json` exists. The rule `web/node_modules/.package-lock.json: web/package.json web/package-lock.json` runs `npm --prefix web ci --no-audit --no-fund` and then `touch $@`; the other targets depend on this file.
+  - GitLab `frontend-check` runs only when there is a `web/package.json`: test and build in `web/` (lint is added in Task 7). The ignore files use `web/node_modules` and `web/dist`.
+- [ ] **Step 6: Fix old tests.** `TestFrontendSkeleton` reads `web/` instead of `web/<name>/`; the forbidden string `fetch(` applies only outside `src/api/`. `TestOverlayFilesAreSelected` maps `examples/order/frontend/<fw>/x` and `frontend/<fw>/x` to `web/x`. `TestArchLintFailsOnBadImport` creates the fake directory at `web/node_modules/flatted/golang/pkg/flatted`. Remove the drift rules of `web/*` and the Dockerfile. Delete `TestFrontendImageCopiesTypeScriptSDK`.
+- [ ] **Step 7: Run** `go vet -tags boilerplate_e2e ./... && go test ./...`; then for each framework, `make example-order FRONTEND=<fw> DIR=<new>` and, in the project, `make frontend test-frontend`. Expected: PASS, `web/dist/index.html` exists.
 - [ ] **Step 8: Commit** `refactor!: keep the frontend and its SDK as one Vite app in web/`
 
 ---
 
-### Task 6: `make client-ts` chạy từ `web/`
+### Task 6: `make client-ts` runs from `web/`
 
 **Files:**
 - Move: `scaffold/base/openapi-ts.config.mjs` → `scaffold/base/web/openapi-ts.config.mjs`
-- Modify: `internal/project/scaffold.go`, `scaffold/embed.go`, hai Makefile, `frontend-contract.yml`, ba `package.json` và lock
+- Modify: `internal/project/scaffold.go`, `scaffold/embed.go`, the two Makefiles, `frontend-contract.yml`, the three `package.json` files and locks
 - Test: `internal/project/{project,skeleton,scaffold_overlay,smoke_frontend}_test.go`
 
 **Interfaces:**
-- Consumes: `frontendFiles`, `config.ts`, quy tắc cài npm (Task 5).
-- Produces: `sourcePaths` chọn `web/openapi-ts.config.mjs` khi và chỉ khi có `rest` và một frontend.
+- Consumes: `frontendFiles`, `config.ts`, the npm install rule (Task 5).
+- Produces: `sourcePaths` selects `web/openapi-ts.config.mjs` if and only if there is `rest` and a frontend.
 
-- [ ] **Step 1: Viết test hỏng**
-  - `TestRestAndFrontendInEitherOrder`, cho hai ví dụ và ba framework: `new rest` rồi `add` frontend, `new` frontend rồi `add rest`, và `new` cả hai cho `readTree` giống nhau, trừ `cmd/server/defaults.go`: `add` không đổi mode mặc định của project có sẵn.
-  - `TestAddRestKeepsUserAPIConfig`: Order chỉ có frontend; ghi `// mine` vào cuối `web/src/api/config.ts`; `add rest` thành công, file giữ nguyên, và `web/` chỉ có thêm `openapi-ts.config.mjs`.
-  - `TestClientTSOnlyWithRestAndFrontend`: `rest` một mình và frontend một mình không có `web/openapi-ts.config.mjs`; `make -n client-ts` ở đó báo không có target; không project nào có `clients/` hay `openapi-ts.config.mjs` ở gốc.
-  - `TestClientTSGeneratesForNewProto` (cần npm và Buf, bỏ qua khi `-short`), cho ba framework: project `none` có `rest`, thêm proto mẫu như `addSmokeGreeter`, **không** cài npm trước, chạy `make client-ts`. Expected: có `web/src/api/generated/sdk.gen.ts` và `web/node_modules`; sau đó `npm --prefix web run build` và `npm --prefix web test` đạt.
-- [ ] **Step 2: Chạy** `go test ./internal/project -run 'EitherOrder|UserAPIConfig|ClientTS' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt.**
-  - `openapi-ts.config.mjs`: `input: '../openapi.yaml'`, output `src/api/generated` với `importFileExtension: '.js'`, `runtimeConfigPath` trỏ tới `src/api/config.ts`. Bỏ phần `render` viết lại đường dẫn cho file này.
-  - `client-ts`: chỉ có khi tồn tại `web/openapi-ts.config.mjs`; phụ thuộc `api` và quy tắc cài npm; chạy `cd web && npx --no-install openapi-ts`. `@hey-api/openapi-ts` 0.99.0 là devDependency của cả ba framework.
-- [ ] **Step 4: Sinh lại SDK Order.** `make example-order FRONTEND=react DIR=<mới>`, `make client-ts` trong project, chép `web/src/api/generated/` về overlay. Chạy lại với Vue và vanilla. Expected: ba framework cho SDK giống nhau từng byte.
-- [ ] **Step 5: Cập nhật** `frontend-contract.yml` và `addSmokeGreeter` theo đường dẫn mới.
-- [ ] **Step 6: Chạy** `go vet -tags boilerplate_e2e ./... && go test ./...`. Expected: PASS.
+- [ ] **Step 1: Write failing tests**
+  - `TestRestAndFrontendInEitherOrder`, for two examples and three frameworks: `new rest` then `add` frontend, `new` frontend then `add rest`, and `new` with both give the same `readTree`, except `cmd/server/defaults.go`: `add` does not change the default mode of an existing project.
+  - `TestAddRestKeepsUserAPIConfig`: Order with only a frontend; append `// mine` to the end of `web/src/api/config.ts`; `add rest` succeeds, the file is unchanged, and `web/` gains only `openapi-ts.config.mjs`.
+  - `TestClientTSOnlyWithRestAndFrontend`: `rest` alone and a frontend alone have no `web/openapi-ts.config.mjs`; `make -n client-ts` there reports that the target does not exist; no project has `clients/` or an `openapi-ts.config.mjs` at the root.
+  - `TestClientTSGeneratesForNewProto` (needs npm and Buf, skipped with `-short`), for three frameworks: a `none` project with `rest`, add a sample proto like `addSmokeGreeter`, do **not** install npm first, run `make client-ts`. Expected: `web/src/api/generated/sdk.gen.ts` and `web/node_modules` exist; after that `npm --prefix web run build` and `npm --prefix web test` pass.
+- [ ] **Step 2: Run** `go test ./internal/project -run 'EitherOrder|UserAPIConfig|ClientTS' -count=1`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - `openapi-ts.config.mjs`: `input: '../openapi.yaml'`, output `src/api/generated` with `importFileExtension: '.js'`, `runtimeConfigPath` points to `src/api/config.ts`. Remove the part of `render` that rewrites paths for this file.
+  - `client-ts`: exists only when `web/openapi-ts.config.mjs` exists; depends on `api` and the npm install rule; runs `cd web && npx --no-install openapi-ts`. `@hey-api/openapi-ts` 0.99.0 is a devDependency of all three frameworks.
+- [ ] **Step 4: Regenerate the Order SDK.** `make example-order FRONTEND=react DIR=<new>`, `make client-ts` in the project, copy `web/src/api/generated/` back to the overlay. Run again with Vue and vanilla. Expected: the three frameworks give byte-for-byte identical SDKs.
+- [ ] **Step 5: Update** `frontend-contract.yml` and `addSmokeGreeter` to the new paths.
+- [ ] **Step 6: Run** `go vet -tags boilerplate_e2e ./... && go test ./...`. Expected: PASS.
 - [ ] **Step 7: Commit** `refactor!: generate the TypeScript SDK from web/`
 
 ---
 
-### Task 7: ESLint trong ứng dụng
+### Task 7: ESLint inside the application
 
 **Files:**
 - Create: `scaffold/base/web/eslint.config.mjs`, `scaffold/frontend/vue/eslint.config.mjs`, `internal/project/frontend_lint_test.go`
 - Delete: `scaffold/{base,examples/order}/web/.lint/`
-- Modify: ba `package.json` và lock, `scaffold/embed.go`, `internal/project/scaffold.go`, hai Makefile, hai `.gitlab-ci.yml`, `frontend-contract.yml`, các file ignore
+- Modify: the three `package.json` files and locks, `scaffold/embed.go`, `internal/project/scaffold.go`, the two Makefiles, the two `.gitlab-ci.yml` files, `frontend-contract.yml`, the ignore files
 
 **Interfaces:**
-- Consumes: bố cục `src/api/` (Task 6).
+- Consumes: the `src/api/` layout (Task 6).
 - Produces: script `lint` = `eslint . --max-warnings 0`; Make `lint-frontend`.
 
-- [ ] **Step 1: Viết test hỏng** `TestFrontendLint` (cần npm, bỏ qua khi `-short`), cho ba framework trên project `none` có `rest`: `npm ci`, `npm run lint` đạt khi chưa sửa gì; sau đó ghi từng file dưới đây, chạy lint, đòi hỏi mã thoát khác 0 và output có tên luật, rồi xóa file.
+- [ ] **Step 1: Write a failing test** `TestFrontendLint` (needs npm, skipped with `-short`), for three frameworks on a `none` project with `rest`: `npm ci`, and `npm run lint` passes before any change; then write each file below, run lint, require a non-zero exit code and the rule name in the output, and delete the file.
 
-| File | Nội dung | Luật |
+| File | Content | Rule |
 |---|---|---|
 | `src/a.ts` | `fetch("/v1/items/list")` | `no-restricted-globals` |
 | `src/a.ts` | `new XMLHttpRequest()` | `no-restricted-globals` |
@@ -327,57 +327,57 @@ func TestSelectComponents(t *testing.T) {
 | `src/a.ts` | `require("ky")` | `no-restricted-syntax` |
 | `src/a.ts` | `/* eslint-disable */ fetch("/v1/x")` | `no-restricted-globals` |
 | `src/pages/a.ts` | `import { client } from "../api/generated/client.gen.js"` | `no-restricted-imports` |
-| `src/a.tsx` (React) | `window.fetch` trong `onClick` | `no-restricted-globals` |
-| `src/A.vue` (Vue) | `globalThis.fetch` trong `<script setup lang="ts">` | `no-restricted-globals` |
+| `src/a.tsx` (React) | `window.fetch` in `onClick` | `no-restricted-globals` |
+| `src/A.vue` (Vue) | `globalThis.fetch` in `<script setup lang="ts">` | `no-restricted-globals` |
 
-  Các ca phải đạt: `src/api/a.ts` gọi `fetch` và import `./generated/client.gen.js`; `src/pages/a.ts` import `../api/a.js`.
-  Thêm `TestVueESLintConfigMatchesBase`: bỏ import `vue-eslint-parser` và khối `**/*.vue` khỏi bản Vue bằng `cutHunks`, phần còn lại phải bằng bản base từng byte.
-- [ ] **Step 2: Chạy** `go test ./internal/project -run 'FrontendLint|VueESLint' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Cài đặt.** Dựng từ `.lint/eslint.config.mjs` hiện có, giữ `noInlineConfig`. Bỏ qua `dist/` và `src/api/generated/`. Thông báo lỗi chỉ dẫn gọi API qua module trong `src/api/`, không nhắc Order. devDependencies: `eslint` 10.16.0, `@typescript-eslint/parser` 8.75.0; chỉ Vue có `vue-eslint-parser` 10.5.1.
-- [ ] **Step 4: Chuyển nơi gọi lint.** `lint-frontend` chạy `npm --prefix web run lint`; GitLab `frontend-check` chạy lint, test, build; `frontend-contract.yml` lấy cache npm theo `web/package-lock.json`. Xóa `TestFrontendSkeletonLint` và quy tắc drift của `.lint`.
-- [ ] **Step 5: Chạy** `go test ./...`, và `make lint-frontend` trong project Order của cả ba framework. Expected: PASS, không cảnh báo.
+  Cases that must pass: `src/api/a.ts` calls `fetch` and imports `./generated/client.gen.js`; `src/pages/a.ts` imports `../api/a.js`.
+  Add `TestVueESLintConfigMatchesBase`: remove the `vue-eslint-parser` import and the `**/*.vue` block from the Vue copy with `cutHunks`; the rest must equal the base copy byte for byte.
+- [ ] **Step 2: Run** `go test ./internal/project -run 'FrontendLint|VueESLint' -count=1`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Build from the existing `.lint/eslint.config.mjs`, keeping `noInlineConfig`. Ignore `dist/` and `src/api/generated/`. The error message says to call the API through a module in `src/api/` and does not mention Order. devDependencies: `eslint` 10.16.0, `@typescript-eslint/parser` 8.75.0; only Vue has `vue-eslint-parser` 10.5.1.
+- [ ] **Step 4: Move the lint callers.** `lint-frontend` runs `npm --prefix web run lint`; GitLab `frontend-check` runs lint, test, build; `frontend-contract.yml` keys the npm cache on `web/package-lock.json`. Delete `TestFrontendSkeletonLint` and the drift rule of `.lint`.
+- [ ] **Step 5: Run** `go test ./...`, and `make lint-frontend` in the Order project of all three frameworks. Expected: PASS, no warnings.
 - [ ] **Step 6: Commit** `refactor!: lint the frontend from its own package`
 
 ---
 
-### Task 8: Hướng dẫn trong Agent Harness Kit
+### Task 8: Guidance in the Agent Harness Kit
 
-**Files (dưới `scaffold/agent-harness/.claude/`; viết bằng tiếng Anh):**
+**Files (under `scaffold/agent-harness/.claude/`; written in English):**
 - Modify: `agent-harness/instructions/project.md:19,50,53`; `agent-harness/references/{testing.md:37,add-a-resource.md:192,review-criteria.md:17,22,shadcn.md}`; `agents/{project-implementer.md:25,project-reviewer.md:29}`; `skills/{frontend-change,project-review,project-change,project-verify,write-spec,implement-plan,write-plan}`
 - Test: `internal/project/harness_test.go`
 
 **Interfaces:**
 - Consumes: `web/`, `web/src/api`, `make lint-frontend|test-frontend|frontend|client-ts`, service `frontend`.
 
-- [ ] **Step 1: Viết test hỏng** `TestHarnessUsesOneFrontendLayout`: không file nào của kit chứa `web/frontend`, `web/.lint`, `clients/typescript`, `web/orders.ts`, `list-page`, `web/order-view`; `frontend-change` có `web/src/api`, `make lint-frontend` và `make client-ts`. `harnessWordLimits` giữ nguyên.
-- [ ] **Step 2: Chạy** `go test ./internal/project -run Harness -count=1`. Expected: FAIL, liệt kê các file còn đường dẫn cũ.
-- [ ] **Step 3: Viết lại.** Agent biết framework từ danh sách component mà hook SessionStart in ra. Mỗi project có một ứng dụng, nên bỏ hướng dẫn chọn ứng dụng. Nêu rõ `web/src/api/` là nơi duy nhất gọi HTTP và dùng SDK. Chạy `make harness-examples` nếu nguồn trong `scripts/harness_examples.go` đã đổi.
-- [ ] **Step 4: Chạy thử `shadcn.md`** trong project tạm React và Vue (shadcn 4.24.1, shadcn-vue 2.9.0, Tailwind 4.3.5): alias `@/*` đặt thẳng trong `web/tsconfig.json`; sửa `vite.config.ts` có sẵn ở cả hai framework, giữ proxy và cấu hình Vitest; thêm một component `button` và dùng nó trong trang. Expected: `make lint-frontend test-frontend frontend` và `docker compose build frontend` đạt. Tài liệu ghi đúng các lệnh đã chạy.
-- [ ] **Step 5: Chạy** `go test ./...` và `go run ./scripts harness_examples --check`. Expected: PASS.
+- [ ] **Step 1: Write a failing test** `TestHarnessUsesOneFrontendLayout`: no file of the kit contains `web/frontend`, `web/.lint`, `clients/typescript`, `web/orders.ts`, `list-page`, `web/order-view`; `frontend-change` has `web/src/api`, `make lint-frontend` and `make client-ts`. `harnessWordLimits` stays as it is.
+- [ ] **Step 2: Run** `go test ./internal/project -run Harness -count=1`. Expected: FAIL, listing the files that still have old paths.
+- [ ] **Step 3: Rewrite.** The agent learns the framework from the component list that the SessionStart hook prints. Each project has one application, so remove the guidance on choosing an application. State clearly that `web/src/api/` is the only place that calls HTTP and uses the SDK. Run `make harness-examples` if a source in `scripts/harness_examples.go` changed.
+- [ ] **Step 4: Try out `shadcn.md`** in temporary React and Vue projects (shadcn 4.24.1, shadcn-vue 2.9.0, Tailwind 4.3.5): put the alias `@/*` directly in `web/tsconfig.json`; edit the existing `vite.config.ts` in both frameworks, keeping the proxy and the Vitest configuration; add a `button` component and use it in the page. Expected: `make lint-frontend test-frontend frontend` and `docker compose build frontend` pass. The document records exactly the commands that were run.
+- [ ] **Step 5: Run** `go test ./...` and `go run ./scripts harness_examples --check`. Expected: PASS.
 - [ ] **Step 6: Commit** `docs(harness): follow the single frontend layout`
 
 ---
 
-### Task 9: CI và tài liệu của repo
+### Task 9: CI and repo documentation
 
 **Files:**
-- Modify: `.github/workflows/go.yml`, `README.md`, `docs/cli.md`, `AGENTS.md` (`CLAUDE.md` là symlink tới file này), `scaffold/base/README.md`, `scaffold/examples/order/README.md`, `README.md.tmpl`
+- Modify: `.github/workflows/go.yml`, `README.md`, `docs/cli.md`, `AGENTS.md` (`CLAUDE.md` is a symlink to this file), `scaffold/base/README.md`, `scaffold/examples/order/README.md`, `README.md.tmpl`
 - Test: `internal/project/skeleton_docs_test.go`
 
-- [ ] **Step 1: CI.** Trong `go.yml`, phần Go của skeleton và Order chạy một lần với React. Thêm job `frontend`, ma trận `[react, vue, vanilla]`: tạo project Order bằng `make example-order FRONTEND=${{ matrix.frontend }}`, chạy `make lint-frontend test-frontend frontend`, rồi `make client-ts` và đòi hỏi `openapi.yaml` cùng `web/src/api/generated` không đổi. Job này cài Buf như job `example-order`. Cache npm theo `scaffold/frontend/${{ matrix.frontend }}/package-lock.json`. Skeleton của ba framework đã có `go test ./...` trong job Build kiểm tra.
-- [ ] **Step 2: Test tài liệu.** Thêm `TestDocsUseCurrentFrontendLayout`: các file ở mục Files (trừ `go.yml`) không chứa `web/frontend`, `web/.lint`, `clients/typescript`, `FRONTEND_ORDER_API`, `FRONTEND_TODO_API`. Với `README.md`, bỏ qua mục "Dormant demo entry points". Chạy, expected: FAIL.
-- [ ] **Step 3: Viết lại tài liệu.** `README.md` và `docs/cli.md` nêu: một frontend cho mỗi project; muốn đổi framework thì tạo project mới; harness luôn được cài; project do CLI cũ tạo không được hỗ trợ; menu hai bước. `AGENTS.md`: bố cục repo có `scaffold/frontend/`, thứ tự bốn lớp, cách sửa nguồn frontend, tham số `FRONTEND`, và bỏ "all three SPAs".
-- [ ] **Step 4: Chạy** `go test ./...`, và `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/go.yml` nếu máy tải được. Expected: PASS; nếu bỏ qua actionlint thì ghi rõ trong báo cáo.
-- [ ] **Step 5: Commit** `docs: describe the single frontend layout` và `ci: check each frontend framework`
+- [ ] **Step 1: CI.** In `go.yml`, the Go part of the skeleton and Order runs once with React. Add a job `frontend`, matrix `[react, vue, vanilla]`: create an Order project with `make example-order FRONTEND=${{ matrix.frontend }}`, run `make lint-frontend test-frontend frontend`, then `make client-ts` and require that `openapi.yaml` and `web/src/api/generated` do not change. This job installs Buf like the `example-order` job. Key the npm cache on `scaffold/frontend/${{ matrix.frontend }}/package-lock.json`. The skeletons of the three frameworks are already checked by `go test ./...` in the Build job.
+- [ ] **Step 2: Documentation test.** Add `TestDocsUseCurrentFrontendLayout`: the files in the Files section (except `go.yml`) do not contain `web/frontend`, `web/.lint`, `clients/typescript`, `FRONTEND_ORDER_API`, `FRONTEND_TODO_API`. For `README.md`, skip the section "Dormant demo entry points". Run it, expected: FAIL.
+- [ ] **Step 3: Rewrite the documentation.** `README.md` and `docs/cli.md` state: one frontend per project; to change the framework, create a new project; the harness is always installed; projects created by an old CLI are not supported; the two-step menu. `AGENTS.md`: the repo layout has `scaffold/frontend/`, the order of the four layers, how to edit the frontend sources, the `FRONTEND` parameter, and "all three SPAs" is removed.
+- [ ] **Step 4: Run** `go test ./...`, and `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/go.yml` if the machine can download it. Expected: PASS; if actionlint is skipped, say so in the report.
+- [ ] **Step 5: Commit** `docs: describe the single frontend layout` and `ci: check each frontend framework`
 
 ---
 
-### Task 10: Kiểm chứng toàn bộ
+### Task 10: Full verification
 
-**Files:** chỉ sửa khi bước dưới lộ lỗi; mỗi lỗi có test tái hiện và commit `fix:` riêng.
+**Files:** edit only when a step below reveals a bug; each bug gets a reproducing test and its own `fix:` commit.
 
 - [ ] **Step 1:** `go vet ./... && go vet -tags boilerplate_e2e ./... && go test -count=1 ./...`. Expected: PASS.
-- [ ] **Step 2:** `make skeleton-generated`. Expected: `git status --short` rỗng.
-- [ ] **Step 3:** `make smoke-boilerplate` (cần Docker). Expected: PASS với React và Vue.
-- [ ] **Step 4: Chạy thật.** Tạo project Order có React, bật các phụ thuộc và `rest` bằng Compose, chạy `npm run dev` trong `web/`. Mở `http://localhost:5173`, tạo một đơn hàng qua giao diện. Expected: đơn xuất hiện trong danh sách, request `/v1/...` đi qua cổng 5173, console không có lỗi. Dọn đúng các container và tiến trình đã bật.
-- [ ] **Step 5: Báo cáo** kết quả từng bước, kể cả bước không chạy được và lý do.
+- [ ] **Step 2:** `make skeleton-generated`. Expected: `git status --short` is empty.
+- [ ] **Step 3:** `make smoke-boilerplate` (needs Docker). Expected: PASS with React and Vue.
+- [ ] **Step 4: Real run.** Create an Order project with React, start the dependencies and `rest` with Compose, run `npm run dev` in `web/`. Open `http://localhost:5173` and create an order through the UI. Expected: the order appears in the list, the `/v1/...` requests go through port 5173, and the console has no errors. Clean up exactly the containers and processes that were started.
+- [ ] **Step 5: Report** the result of each step, including steps that could not run and why.
