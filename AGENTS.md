@@ -29,10 +29,6 @@ scaffold/examples/order/ Example overlay for `--example order`: the Order
 scaffold/agent-harness/  Agent Harness Kit sources (Claude Code).
 scripts/                 Template tools: harness_examples, example_order.
                          Never rendered into a project.
-demos/                   Dormant operations demos (Kubernetes,
-                         observability, Keycloak). They still describe the
-                         removed Todo example and have not caught up with
-                         the Order API. See demos/README.md.
 evals/                   Agent Harness Kit evals.
 docs/                    User and maintainer guides.
 ```

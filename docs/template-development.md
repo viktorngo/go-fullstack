@@ -31,7 +31,6 @@ scaffold/frontend/            The SPA of each framework: react, vue, vanilla
 scaffold/examples/order/      Example overlay, applied only by --example order
 scaffold/agent-harness/       Agent Harness Kit sources
 scripts/                      Template tools: harness_examples, example_order
-demos/                        Dormant operations demos (Kubernetes, observability, Keycloak)
 evals/                        Agent Harness Kit evals
 docs/                         User and maintainer guides
 ```

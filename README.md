@@ -105,7 +105,6 @@ Work on this repository:
 | [Template development](docs/template-development.md) | Change the CLI, the skeleton, the frontends or the Order example, and test the change |
 | [Repository guidelines](AGENTS.md) | Look up the layering rules, naming and commit conventions |
 | [Order overlay conventions](scaffold/examples/order/README.md) | Edit the files of the Order example |
-| [Dormant demos](demos/README.md) | See the old Kubernetes, observability and Keycloak demos, which no longer run |
 
 ## License
 
