@@ -65,15 +65,7 @@ func resolveAddedDatabase(state manifest, names []string, database string) (stri
 	if state.Database != "" && database != state.Database {
 		return "", fmt.Errorf("this project uses %s; its database cannot be changed to %s", state.Database, database)
 	}
-	return database, checkSupported(database)
-}
-
-// checkSupported rejects the databases that have no layer yet.
-func checkSupported(database string) error {
-	if database == DatabaseNone {
-		return fmt.Errorf("database %s is not supported yet", database)
-	}
-	return nil
+	return database, nil
 }
 
 // databaseRewrites gives the files of a skeleton with the components names,

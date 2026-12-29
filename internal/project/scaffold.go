@@ -277,10 +277,19 @@ var observabilityFiles = []string{
 // baseDir holds their example-free form; example "order" takes data.go and
 // operation.go from the overlay and its own ProviderSets from exampleFiles.
 var noneSharedFiles = append([]string{
-	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/transaction.go", "internal/data/transaction_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/driver.go", "internal/data/driver_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
-	"api/.gitkeep", "configs/database.yaml",
+	"internal/biz/biz.go", "internal/data/data.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
+	"api/.gitkeep",
 	"internal/security", "internal/service/service.go",
 }, observabilityFiles...)
+
+// databaseSharedFiles are the files that example "none" keeps besides noneSharedFiles
+// and migrationFiles when the project has a database.
+var databaseSharedFiles = []string{
+	"configs/database.yaml", "internal/biz/transaction.go",
+	"internal/data/database.go", "internal/data/database_test.go",
+	"internal/data/driver.go", "internal/data/driver_test.go",
+	"internal/data/transaction.go", "internal/data/transaction_test.go",
+}
 
 // apiTests are the API tests that need more than one component: the OAuth2
 // scope tables need oauth2 and the transport they guard, and the trace test
@@ -373,7 +382,10 @@ func sourcePaths(names []string, example, database string) []string {
 	}
 	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)
-		files = append(files, migrationFiles(example, database)...)
+		if database != DatabaseNone {
+			files = append(files, databaseSharedFiles...)
+			files = append(files, migrationFiles(example, database)...)
+		}
 	}
 	if framework := frameworkOf(names); framework != "" {
 		files = append(files, frontendServer...)
@@ -409,7 +421,7 @@ func sourceFiles(source, framework, example, database string) (map[string][]byte
 	if err != nil {
 		return nil, err
 	}
-	if database != "" && database != DatabaseNone {
+	if database != "" {
 		layer, err := layerFiles(templateFiles, databaseDir+"/"+database, source, false)
 		if err != nil {
 			return nil, err

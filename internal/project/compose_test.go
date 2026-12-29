@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -398,5 +399,43 @@ func TestPostgresCompose(t *testing.T) {
 	}
 	if deps, _ := model.Services["rest"]["depends_on"].(map[string]any); deps["postgres"] == nil {
 		t.Errorf("rest depends on %v, want postgres", deps)
+	}
+}
+
+// TestNoneCompose: without a database the modes still get Kafka and Temporal,
+// and wait only for services the file has.
+func TestNoneCompose(t *testing.T) {
+	// The database decides, whatever the caller found out about migrations.
+	for _, withMigrations := range []bool{false, true} {
+		data, err := renderComposeFor([]string{"rest", "consumer", "worker", "cronjob"}, withMigrations, exampleNone, "example.com/acme/demo", DatabaseNone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := regexp.MustCompile(`(?i)mysql|postgres|migrat|KRATOS_DATABASE|ATLAS`).Find(data); found != nil {
+			t.Errorf("compose mentions %s:\n%s", found, data)
+		}
+		var model composeModel
+		if err := yaml.Unmarshal(data, &model); err != nil {
+			t.Fatal(err)
+		}
+		if len(model.Volumes) != 0 {
+			t.Errorf("volumes = %v, want none", model.Volumes)
+		}
+		for name, service := range model.Services {
+			deps, _ := service["depends_on"].(map[string]any)
+			for dep := range deps {
+				if model.Services[dep] == nil {
+					t.Errorf("%s depends on %s, which the file does not have", name, dep)
+				}
+			}
+		}
+		for _, name := range []string{"rest", "consumer", "worker", "cronjob"} {
+			env, _ := model.Services[name]["environment"].(map[string]any)
+			for _, key := range []string{"KRATOS_KAFKA_BROKERS", "KRATOS_TEMPORAL_HOST_PORT"} {
+				if env[key] == nil {
+					t.Errorf("%s has no %s: %v", name, key, env)
+				}
+			}
+		}
 	}
 }

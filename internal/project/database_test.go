@@ -193,7 +193,7 @@ func TestNewRejectsDatabaseBeforeWriting(t *testing.T) {
 }
 
 // databaseFiles are the shared files whose content depends on the database.
-var databaseFiles = []string{".gitlab-ci.yml", "Makefile", "README.md", "deploy/kubernetes/config.yaml"}
+var databaseFiles = []string{".gitlab-ci.yml", "Makefile", "README.md", "deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml"}
 
 // addFirstDatabase creates a project with only a cronjob, lets edit change it,
 // adds REST with database, and returns the files before and after and what add
@@ -281,6 +281,8 @@ const harnessExamples = ".claude/agent-harness/references/examples/"
 var databaseTraces = map[string]*regexp.Regexp{
 	DatabaseMySQL:    regexp.MustCompile(`(?i)mysql`),
 	DatabasePostgres: regexp.MustCompile(`(?i)postgres|pgx`),
+	// What only a project with a database has.
+	DatabaseNone: regexp.MustCompile(`KRATOS_DATABASE|ATLAS_DATABASE|DATABASE_TEST_DSN|test-db|database-test|InTx`),
 }
 
 // TestDatabaseLeavesNoTrace: a project mentions no database it does not use.
@@ -288,6 +290,7 @@ func TestDatabaseLeavesNoTrace(t *testing.T) {
 	for database, absent := range map[string][]string{
 		DatabaseMySQL:    {DatabasePostgres},
 		DatabasePostgres: {DatabaseMySQL},
+		DatabaseNone:     {DatabaseMySQL, DatabasePostgres, DatabaseNone},
 	} {
 		t.Run(database, func(t *testing.T) {
 			for name, content := range readTree(t, newDatabaseSkeleton(t, database)) {
@@ -295,6 +298,11 @@ func TestDatabaseLeavesNoTrace(t *testing.T) {
 					continue
 				}
 				for _, other := range absent {
+					// The harness is the same in every project: it says what to
+					// run when there are database tests.
+					if other == DatabaseNone && strings.HasPrefix(name, ".claude/") {
+						continue
+					}
 					if databaseTraces[other].MatchString(name) {
 						t.Errorf("a %s project has the file %s", database, name)
 					}
@@ -337,6 +345,7 @@ func TestDatabaseModulesSurviveTidy(t *testing.T) {
 	for database, want := range map[string][]string{
 		DatabaseMySQL:    {"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/go-sql-driver/mysql"},
 		DatabasePostgres: {"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/jackc/pgx/v5"},
+		DatabaseNone:     nil,
 	} {
 		t.Run(database, func(t *testing.T) {
 			dir := newDatabaseSkeleton(t, database)
@@ -362,8 +371,9 @@ func TestDatabaseModulesSurviveTidy(t *testing.T) {
 
 // TestAddKeepsDatabase: add without a database uses the one of the project.
 func TestAddKeepsDatabase(t *testing.T) {
-	for database, absent := range map[string]string{
-		DatabasePostgres: "github.com/go-sql-driver/mysql",
+	for database, absent := range map[string][]string{
+		DatabasePostgres: {"github.com/go-sql-driver/mysql"},
+		DatabaseNone:     {"github.com/go-sql-driver/mysql", "github.com/jackc/", "ariga.io/", "entgo.io/", "github.com/XSAM/otelsql"},
 	} {
 		t.Run(database, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "service")
@@ -382,16 +392,51 @@ func TestAddKeepsDatabase(t *testing.T) {
 			if err != nil || state.Database != database {
 				t.Errorf("manifest database = %q, %v; want %q", state.Database, err, database)
 			}
-			want, err := renderComposeFor([]string{"rest", "worker"}, true, exampleNone, "example.com/service", database)
+			want, err := renderComposeFor([]string{"rest", "worker"}, database != DatabaseNone, exampleNone, "example.com/service", database)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := readFile(t, dir, generatedComposeFile); got != string(want) {
 				t.Errorf("Compose differs from a project created with %s:\n%s", database, got)
 			}
-			if strings.Contains(readFile(t, dir, "go.mod"), absent) {
-				t.Errorf("go.mod requires %s", absent)
+			for _, module := range absent {
+				if strings.Contains(readFile(t, dir, "go.mod"), module) {
+					t.Errorf("go.mod requires %s", module)
+				}
+			}
+			if _, err := root.Stat("atlas.hcl"); errors.Is(err, fs.ErrNotExist) != (database == DatabaseNone) {
+				t.Errorf("atlas.hcl of a %s project: %v", database, err)
+			}
+			if testing.Short() {
+				return
+			}
+			cmd := exec.Command("go", "vet", "-mod=readonly", "./...")
+			cmd.Dir = dir
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("go vet: %v\n%s", err, output)
 			}
 		})
+	}
+}
+
+// TestNoneFiles: a project without a database has no file that serves one.
+func TestNoneFiles(t *testing.T) {
+	dir := newDatabaseSkeleton(t, DatabaseNone)
+	for _, name := range []string{
+		"atlas.hcl", "configs/database.yaml", "cmd/server/migrate.go", "deploy/migrations", "deploy/kubernetes/migration",
+		"internal/biz/transaction.go",
+		"internal/data/driver.go", "internal/data/driver_test.go",
+		"internal/data/database.go", "internal/data/database_test.go",
+		"internal/data/transaction.go", "internal/data/transaction_test.go",
+		"internal/data/migrations_test.go", "internal/data/migrations_mysql_test.go", "internal/data/migrations_postgres_test.go",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v, want no such file", name, err)
+		}
+	}
+	for _, name := range []string{"internal/data/data.go", "internal/data/providers.go", "internal/data/temporal.go", "internal/data/clients_test.go"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+			t.Error(err)
+		}
 	}
 }

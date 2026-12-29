@@ -32,6 +32,8 @@ type serviceDependency struct {
 	Condition string `yaml:"condition"`
 }
 
+// usesDatabase reports whether a mode has the data layer, and so a database
+// unless the project was created without one.
 func usesDatabase(name string) bool {
 	switch name {
 	case "rest", "grpc", "consumer", "worker":
@@ -78,10 +80,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 	// The skeleton's cronjob gets the backends once another mode brings the data
 	// layer, so its job can use a repo without a Compose override.
 	hasDataLayer := slices.ContainsFunc(names, usesDatabase)
-	modeUsesDatabase := func(name string) bool {
+	usesData := func(name string) bool {
 		return exampleUsesDatabase(name, example) || (name == "cronjob" && hasDataLayer)
 	}
-	hasDatabase := slices.ContainsFunc(names, modeUsesDatabase)
+	hasDatabase := database != DatabaseNone && slices.ContainsFunc(names, usesData)
 	// Without the migrate job the other modes wait for the first long-running
 	// one; the one-shot cronjob has no readiness check to wait for.
 	firstDatabaseMode := slices.IndexFunc(names, usesDatabase)
@@ -121,11 +123,11 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 	}
 	hasWorker := slices.Contains(names, "worker")
 	// usesTemporal reports whether a mode can start or signal workflows. In the
-	// example every mode with a database does: REST, gRPC and the cronjob
+	// example every mode with the data layer does: REST, gRPC and the cronjob
 	// build the order usecase, which signals the fulfillment workflow. In the
 	// skeleton the same modes do once a worker is installed to run workflows.
 	usesTemporal := func(name string) bool {
-		return modeUsesDatabase(name) && (!skeleton || hasWorker)
+		return usesData(name) && (!skeleton || hasWorker)
 	}
 	if slices.ContainsFunc(names, usesTemporal) {
 		model.Services["temporal"] = template.Services["temporal"]
@@ -157,7 +159,7 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 		}
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]
-		if modeUsesDatabase(name) {
+		if hasDatabase && usesData(name) {
 			env["KRATOS_DATABASE_SOURCE"] = databaseSource
 			if skeleton {
 				// configs/database.yaml opens no database without a driver.
@@ -171,9 +173,9 @@ func renderComposeFor(names []string, withMigrations bool, example, module, data
 					deps[names[firstDatabaseMode]] = healthy
 				}
 			}
-			if hasConsumer {
-				env["KRATOS_KAFKA_BROKERS"] = template.AppEnv["KRATOS_KAFKA_BROKERS"]
-			}
+		}
+		if hasConsumer && usesData(name) {
+			env["KRATOS_KAFKA_BROKERS"] = template.AppEnv["KRATOS_KAFKA_BROKERS"]
 		}
 		switch name {
 		case "rest":

@@ -163,9 +163,6 @@ func newProject(pins Pins, directory, module string, names []string, example, da
 	if err != nil {
 		return err
 	}
-	if err := checkSupported(database); err != nil {
-		return err
-	}
 	pinned, sums, err := pinnedMod(pins, slices.Contains(names, oauth2Component), database)
 	if err != nil {
 		return err
@@ -293,7 +290,7 @@ func addComponents(pins Pins, root *os.Root, out io.Writer, requested []string, 
 			})
 		}
 	}
-	if state.Example == exampleNone && slices.ContainsFunc(names, usesDatabase) {
+	if state.Example == exampleNone && database != DatabaseNone && NeedsDatabase(names) {
 		withMigrations, err = canMigrate(root, paths)
 		if err != nil {
 			return nil, err
