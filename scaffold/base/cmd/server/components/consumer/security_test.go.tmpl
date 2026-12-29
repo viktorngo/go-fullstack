@@ -13,7 +13,7 @@ import (
 func TestBuildRejectsInvalidKafkaSecurity(t *testing.T) {
 	_, cleanup, err := Build(
 		&conf.Server{Kafka: &conf.Server_Kafka{Brokers: []string{"127.0.0.1:9092"}, Tls: &conf.TLS{Enabled: "maybe"}}},
-		&conf.Data{Database: &conf.Data_Database{Driver: "mysql", Source: "app@tcp(127.0.0.1:1)/app"}},
+		&conf.Data{},
 		slog.New(slog.DiscardHandler), nil)
 	if err == nil {
 		cleanup()

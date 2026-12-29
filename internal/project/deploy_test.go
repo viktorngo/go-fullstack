@@ -111,7 +111,7 @@ var deployComponents = []string{"rest", "grpc", "consumer", "worker", "cronjob",
 
 func renderDeploy(t *testing.T, module, example string) map[string][]byte {
 	t.Helper()
-	files, err := render(append(slices.Clone(base), sourcePaths(deployComponents, example)...), deployComponents, module, example)
+	files, err := render(append(slices.Clone(base), sourcePaths(deployComponents, example, DatabaseMySQL)...), deployComponents, module, example, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestKubernetesAPIRequiresOAuth2(t *testing.T) {
 	for _, example := range []string{exampleNone, exampleOrder} {
 		for _, names := range [][]string{{"rest", "grpc"}, {"rest", "grpc", oauth2Component}} {
 			t.Run(example+" "+strings.Join(names, ","), func(t *testing.T) {
-				files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, "example.com/shop", example)
+				files, err := render(append(slices.Clone(base), sourcePaths(names, example, DatabaseMySQL)...), names, "example.com/shop", example, DatabaseMySQL)
 				if err != nil {
 					t.Fatal(err)
 				}

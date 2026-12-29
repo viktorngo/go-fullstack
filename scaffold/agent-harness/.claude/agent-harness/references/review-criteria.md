@@ -4,7 +4,7 @@
 
 Check each row that the diff touches, and every row in a review of the whole
 project. A green `go test ./...` does not cover the storage rows, because the
-MySQL tests skip there; `make test-mysql` runs them.
+database tests skip there; `make test-db` runs them.
 
 | The diff changes | Check |
 |---|---|
@@ -25,7 +25,7 @@ MySQL tests skip there; `make test-mysql` runs them.
 | `configs/` or the config proto | `TestLoadShippedConfig` passes, and durations are in seconds |
 | what a mode connects to | In the Compose files, the mode has the address and the `depends_on` of the database, Kafka or Temporal it now uses. `KAFKA_TOPICS` lists each new topic and its `.dlq` topic |
 
-Report MySQL tests, frontend tests, image builds and Compose runs that the change
+Report database tests, frontend tests, image builds and Compose runs that the change
 needs and nobody ran as open checks, not as passed.
 
 ## Workload and complexity

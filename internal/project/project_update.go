@@ -48,7 +48,7 @@ func updateProject(pins Pins, root *os.Root, dryRun bool) (updatePlan, error) {
 	if err != nil || !slices.Contains(state.Components, "rest") {
 		return updatePlan{}, err
 	}
-	plan, err := planRESTSwagger(pins, root)
+	plan, err := planRESTSwagger(pins, root, state.Database)
 	if err == nil && dryRun {
 		err = checkUpdatePlan(root, plan)
 	} else if err == nil && !plan.empty() {
@@ -60,7 +60,7 @@ func updateProject(pins Pins, root *os.Root, dryRun bool) (updatePlan, error) {
 	return plan, nil
 }
 
-func planRESTSwagger(pins Pins, root *os.Root) (updatePlan, error) {
+func planRESTSwagger(pins Pins, root *os.Root, database string) (updatePlan, error) {
 	mod, oldMod, err := readProjectMod(root)
 	if err != nil {
 		return updatePlan{}, err
@@ -95,13 +95,13 @@ func planRESTSwagger(pins Pins, root *os.Root) (updatePlan, error) {
 		if err := checkSwaggerRoutes(root); err != nil {
 			return updatePlan{}, err
 		}
-		files, err = render([]string{swaggerFile, openAPIEmbedSource}, nil, mod.Module.Mod.Path, exampleOrder)
+		files, err = render([]string{swaggerFile, openAPIEmbedSource}, nil, mod.Module.Mod.Path, exampleOrder, database)
 		if err != nil {
 			return updatePlan{}, err
 		}
 		updates = append(updates, rewrite{restHTTPFile, oldHTTP, nextHTTP})
 	}
-	deps, err := dependencies(pins, root, mod, oldMod, false, nil, swaggerDep)
+	deps, err := dependencies(pins, root, mod, oldMod, false, database, nil, swaggerDep)
 	if err != nil {
 		return updatePlan{}, err
 	}

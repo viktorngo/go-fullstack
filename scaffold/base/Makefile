@@ -55,18 +55,33 @@ all: config
 test:
 	go test ./...
 
+# @database mysql
 ifneq ($(wildcard internal/data/migrations_test.go),)
 # Run the storage tests on the MySQL of this project's Compose file. They create
 # and drop databases of their own, so the development data stays. The password
 # is read from the container and never printed.
-.PHONY: test-mysql
-test-mysql:
+.PHONY: test-db
+test-db:
 	docker compose up -d --wait mysql
 	@password="$$(docker compose exec -T mysql printenv MYSQL_ROOT_PASSWORD)" && \
 	address="$$(docker compose port mysql 3306)" && \
-	export MYSQL_TEST_DSN="root:$$password@tcp($$address)/?timeout=5s" && \
+	export DATABASE_TEST_DSN="root:$$password@tcp($$address)/?timeout=5s" && \
 	go test -count=1 ./internal/data/...
 endif
+# @end
+# @database postgres
+ifneq ($(wildcard internal/data/migrations_test.go),)
+# Run the storage tests on the PostgreSQL of this project's Compose file. They
+# create and drop databases of their own, so the development data stays.
+.PHONY: test-db
+test-db:
+	docker compose up -d --wait postgres
+	@user="$$(docker compose exec -T postgres printenv POSTGRES_USER)" && \
+	address="$$(docker compose port postgres 5432)" && \
+	export DATABASE_TEST_DSN="postgres://$$user@$$address/postgres?sslmode=disable" && \
+	go test -count=1 ./internal/data/...
+endif
+# @end
 
 # Check the import rules in .go-arch-lint.yml.
 lint-arch:

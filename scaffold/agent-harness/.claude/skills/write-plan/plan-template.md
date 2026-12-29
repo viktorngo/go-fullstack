@@ -25,7 +25,7 @@ Status: Draft
 ## Final check
 
 - [ ] `go test ./...`, `go vet ./...` and `make lint-arch` pass
-- [ ] `make test-mysql` and `make test-frontend` pass: <each one, or not affected>
+- [ ] `make test-db` and `make test-frontend` pass: <each one, or not affected>
 - [ ] `docker compose build` passes: <or not affected>
 - [ ] The change works on `docker compose up --build -d --wait`, with the user's permission: <or not affected>
 - [ ] project-reviewer read the final source of every task, and every fix made after a review: <the last review of each task>

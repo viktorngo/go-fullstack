@@ -119,7 +119,7 @@ message Server {
 
 message Data {
   message Database {
-    // Driver name registered with database/sql, e.g. "mysql".
+    // Database the project uses; empty opens none.
     string driver = 1;
     // Driver-specific DSN. Keep credentials out of version control.
     string source = 2;

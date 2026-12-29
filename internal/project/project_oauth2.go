@@ -27,7 +27,7 @@ func existingOAuth2(root *os.Root, names []string) ([]byte, bool, error) {
 func installOAuth2(root *os.Root, module string, files map[string][]byte, installed []string, current []byte, bundled bool) ([]rewrite, error) {
 	var updates []rewrite
 	if current != nil {
-		disabled, err := render([]string{oauth2DisabledSource}, nil, module, exampleNone)
+		disabled, err := render([]string{oauth2DisabledSource}, nil, module, exampleNone, "")
 		if err != nil {
 			return nil, err
 		}

@@ -133,7 +133,8 @@ differs. Map driver errors to `biz` typed errors. Repos receive the shared
 `*Data` and never build their own clients. Event publishers and workflow
 starters are implemented here too, on the shared producer and Temporal client.
 
-A new or changed table needs a migration in the same commit:
+If the project has `atlas.hcl`, a new or changed table needs a migration in the
+same commit:
 
 1. Edit `internal/data/ent/schema` and run `make generate`. In a project
    without Ent, first add `internal/data/ent/generate.go` as the project README
@@ -143,7 +144,7 @@ A new or changed table needs a migration in the same commit:
    `atlas.sum` by hand.
 3. Read the SQL in `deploy/migrations` for table locks, dropped data and
    `NOT NULL` columns without a default. Commit it with `atlas.sum`.
-4. Test the repo on the database that `newMigratedMySQL` in
+4. Test the repo on the database that `newMigratedDB` in
    `internal/data/migrations_test.go` returns, so it runs on the migrated
    schema.
 
@@ -209,7 +210,7 @@ check in the Compose files that it has the address and the `depends_on`.
 Run `make all` to refresh Wire and `go.mod`, then `go test ./...`,
 `go vet ./...` and `make lint-arch`. With `rest` and a frontend, run
 `make client-ts` to regenerate the SDK. With a changed table or query, also run
-`make test-mysql`; with a changed frontend,
+`make test-db`; with a changed frontend,
 `make lint-frontend test-frontend frontend`. Run
 `docker compose build`, and ask the user before you start the stack to try the
 resource. See [testing](testing.md).

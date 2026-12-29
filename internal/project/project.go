@@ -2,9 +2,11 @@ package project
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -33,14 +35,17 @@ type manifest struct {
 	Components []string `json:"components"`
 	// Example is "none" or "order". It is required: a manifest without it is invalid.
 	Example string `json:"example,omitempty"`
+	// Database is "mysql", "postgres" or "none". It is absent while no component
+	// uses one, and in projects of v0.5.x, which use MySQL.
+	Database string `json:"database,omitempty"`
 }
 
 // manifestVersion is the only .boilerplate.json version this CLI reads and
 // writes. Projects of versions 1 and 2 have another layout.
 const manifestVersion = 3
 
-func marshalManifest(names []string, example string) ([]byte, error) {
-	data, err := json.MarshalIndent(manifest{Version: manifestVersion, Components: names, Example: example}, "", "  ")
+func marshalManifest(names []string, example, database string) ([]byte, error) {
+	data, err := json.MarshalIndent(manifest{Version: manifestVersion, Components: names, Example: example, Database: database}, "", "  ")
 	return append(data, '\n'), err
 }
 
@@ -97,6 +102,9 @@ func readManifest(root *os.Root) (manifest, []byte, error) {
 		return state, nil, fmt.Errorf("invalid components in %s: %w", manifestName, err)
 	}
 	state.Components = names
+	if state.Database, err = resolveDatabase(names, state.Example, state.Database); err != nil {
+		return state, nil, fmt.Errorf("invalid database in %s: %w", manifestName, err)
+	}
 	return state, content, nil
 }
 
@@ -137,7 +145,7 @@ func requireAbsent(name string) error {
 	return fmt.Errorf("%s already exists", name)
 }
 
-func newProject(pins Pins, directory, module string, names []string, example string) error {
+func newProject(pins Pins, directory, module string, names []string, example, database string) error {
 	if example == "" {
 		example = defaultExample
 	}
@@ -151,7 +159,11 @@ func newProject(pins Pins, directory, module string, names []string, example str
 	if defaultMode < 0 {
 		return errors.New("select at least one runtime component")
 	}
-	pinned, sums, err := pinnedMod(pins, slices.Contains(names, oauth2Component))
+	database, err := resolveDatabase(names, example, database)
+	if err != nil {
+		return err
+	}
+	pinned, sums, err := pinnedMod(pins, slices.Contains(names, oauth2Component), database)
 	if err != nil {
 		return err
 	}
@@ -162,16 +174,16 @@ func newProject(pins Pins, directory, module string, names []string, example str
 	if err != nil {
 		return err
 	}
-	files, err := render(slices.Concat(base, harnessPaths, sourcePaths(names, example)), names, module, example)
+	files, err := render(slices.Concat(base, harnessPaths, sourcePaths(names, example, database)), names, module, example, database)
 	if err != nil {
 		return err
 	}
-	compose, err := renderComposeFor(names, true, example, module)
+	compose, err := renderComposeFor(names, true, example, module, database)
 	if err != nil {
 		return err
 	}
 	files[composeFile], files[generatedComposeFile] = []byte(composeEntry), compose
-	state, err := marshalManifest(names, example)
+	state, err := marshalManifest(names, example, database)
 	if err != nil {
 		return err
 	}
@@ -222,7 +234,10 @@ func populateProject(directory string, files map[string][]byte, state []byte) (e
 	return applyAdd(root, files, []rewrite{{name: manifestName, next: state}})
 }
 
-func addComponents(pins Pins, root *os.Root, requested []string) ([]string, error) {
+// addComponents installs the requested components into the project in root and
+// returns the ones it lacked. The empty database keeps the one of the project,
+// or chooses the default when the new components bring its first data layer.
+func addComponents(pins Pins, root *os.Root, out io.Writer, requested []string, database string) ([]string, error) {
 	lock, err := lockProject(root)
 	if err != nil {
 		return nil, err
@@ -238,12 +253,16 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	added := slices.DeleteFunc(slices.Clone(requested), func(name string) bool {
 		return slices.Contains(state.Components, name)
 	})
-	if len(added) == 0 {
-		return nil, nil
-	}
-	names, err := ParseNames(append(state.Components, added...))
+	names, err := ParseNames(slices.Concat(state.Components, added))
 	if err != nil {
 		return nil, err
+	}
+	// A database that differs is an error even when there is nothing to add.
+	if database, err = resolveAddedDatabase(state, names, database); err != nil {
+		return nil, err
+	}
+	if len(added) == 0 {
+		return nil, nil
 	}
 	if err := validateComponentDependencies(names); err != nil {
 		return nil, err
@@ -253,8 +272,8 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	previous := sourcePaths(state.Components, state.Example)
-	paths := slices.DeleteFunc(sourcePaths(names, state.Example), func(name string) bool {
+	previous := sourcePaths(state.Components, state.Example, state.Database)
+	paths := slices.DeleteFunc(sourcePaths(names, state.Example, database), func(name string) bool {
 		return slices.Contains(previous, name)
 	})
 	withMigrations := false
@@ -267,18 +286,18 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		withMigrations = bytes.Contains(mainSource, []byte("var migrationCommand "))
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
-				return slices.Contains(exampleMigrationFiles, name)
+				return slices.Contains(migrationFiles(state.Example, database), name)
 			})
 		}
 	}
-	if state.Example == exampleNone && slices.ContainsFunc(names, usesDatabase) {
+	if state.Example == exampleNone && database != DatabaseNone && NeedsDatabase(names) {
 		withMigrations, err = canMigrate(root, paths)
 		if err != nil {
 			return nil, err
 		}
 		if !withMigrations {
 			paths = slices.DeleteFunc(paths, func(name string) bool {
-				return slices.Contains(noneMigrationFiles, name)
+				return slices.Contains(migrationFiles(state.Example, database), name)
 			})
 		}
 	}
@@ -301,7 +320,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	if addsAPI && authSource == nil && slices.Contains(state.Components, oauth2Component) {
 		return nil, fmt.Errorf("installed oauth2 component is missing %s", oauth2ServerFile)
 	}
-	files, err := render(paths, added, mod.Module.Mod.Path, state.Example)
+	files, err := render(paths, added, mod.Module.Mod.Path, state.Example, database)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +347,7 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 		if !addsRuntime {
 			selectedModules = minimumPins
 		}
-		depUpdates, err := dependencies(pins, root, mod, oldMod, withOAuth2, minimumPins, selectedModules...)
+		depUpdates, err := dependencies(pins, root, mod, oldMod, withOAuth2, database, minimumPins, selectedModules...)
 		if err != nil {
 			return nil, err
 		}
@@ -338,13 +357,22 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 			// Keep Compose settings for projects that already received bundled OAuth2.
 			composeNames = append(slices.Clone(names), oauth2Component)
 		}
-		composeUpdates, err := updateCompose(root, files, composeNames, withMigrations, state.Example, mod.Module.Mod.Path)
+		composeUpdates, err := updateCompose(root, files, composeNames, withMigrations, state.Example, mod.Module.Mod.Path, database)
 		if err != nil {
 			return nil, err
 		}
 		updates = append(updates, composeUpdates...)
 	}
-	newManifest, err := marshalManifest(names, state.Example)
+	var kept []string
+	if state.Example == exampleNone && state.Database == "" && database != "" && database != DatabaseNone {
+		var databaseUpdates []rewrite
+		databaseUpdates, kept, err = databaseRewrites(root, state.Components, mod.Module.Mod.Path, database)
+		if err != nil {
+			return nil, err
+		}
+		updates = append(updates, databaseUpdates...)
+	}
+	newManifest, err := marshalManifest(names, state.Example, database)
 	if err != nil {
 		return nil, err
 	}
@@ -364,6 +392,9 @@ func addComponents(pins Pins, root *os.Root, requested []string) ([]string, erro
 	}
 	if err := applyAdd(root, files, updates); err != nil {
 		return nil, err
+	}
+	if len(kept) > 0 {
+		fmt.Fprintf(out, "Kept your changes in %s. Add the database parts by hand; see docs/cli.md in go-fullstack.\n", strings.Join(kept, ", "))
 	}
 	return added, nil
 }
@@ -391,8 +422,8 @@ func readProjectMod(root *os.Root) (*modfile.File, []byte, error) {
 	return mod, old, nil
 }
 
-func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, withOAuth2 bool, minimumPins []string, modules ...string) ([]rewrite, error) {
-	template, templateSums, err := pinnedMod(pins, withOAuth2)
+func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, withOAuth2 bool, database string, minimumPins []string, modules ...string) ([]rewrite, error) {
+	template, templateSums, err := pinnedMod(pins, withOAuth2, database)
 	if err != nil {
 		return nil, err
 	}
@@ -402,6 +433,7 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 	}
 	var updates []rewrite
 	changed := false
+	var missing []*modfile.Require
 	for _, req := range template.Require {
 		path := req.Mod.Path
 		if len(modules) != 0 && !slices.Contains(modules, path) {
@@ -409,14 +441,18 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 		}
 		version, present := existing[path]
 		if !present {
-			mod.AddNewRequire(path, req.Mod.Version, req.Indirect)
-			changed = true
+			missing = append(missing, &modfile.Require{Mod: req.Mod, Indirect: req.Indirect})
 		} else if slices.Contains(minimumPins, path) && semver.Compare(version, req.Mod.Version) < 0 {
 			if err := mod.AddRequire(path, req.Mod.Version); err != nil {
 				return nil, err
 			}
 			changed = true
 		}
+	}
+	if len(missing) != 0 {
+		mod.SetRequireSeparateIndirect(slices.Concat(mod.Require, missing))
+		mod.Cleanup()
+		changed = true
 	}
 	mod.SortBlocks()
 	next, err := mod.Format()
@@ -442,10 +478,24 @@ func dependencies(pins Pins, root *os.Root, mod *modfile.File, oldMod []byte, wi
 		}
 	}
 	if len(checksums) > previous {
-		next := strings.Join(slices.Sorted(maps.Keys(checksums)), "\n") + "\n"
+		next := strings.Join(slices.SortedFunc(maps.Keys(checksums), compareSums), "\n") + "\n"
 		updates = append(updates, rewrite{"go.sum", oldSums, []byte(next)})
 	}
 	return updates, nil
+}
+
+// compareSums orders lines of go.sum as the go command does: by module, then
+// by semantic version.
+func compareSums(a, b string) int {
+	pathA, restA, _ := strings.Cut(a, " ")
+	pathB, restB, _ := strings.Cut(b, " ")
+	versionA, _, _ := strings.Cut(restA, " ")
+	versionB, _, _ := strings.Cut(restB, " ")
+	return cmp.Or(
+		strings.Compare(pathA, pathB),
+		semver.Compare(strings.TrimSuffix(versionA, "/go.mod"), strings.TrimSuffix(versionB, "/go.mod")),
+		strings.Compare(restA, restB),
+	)
 }
 
 // canMigrate reports whether a project without an example can build and run

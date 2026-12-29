@@ -184,7 +184,7 @@ checks for its source branch to avoid duplicate runs.
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `vuln-check` | Every pipeline | Known vulnerabilities that the code calls (`govulncheck`). Only a warning on a merge request |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
-| `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations, compares them with the Ent schema and runs the outbox tests |
+| `database-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations, compares them with the Ent schema and runs the outbox tests |
 | `image` | Default branch and tags, with a container registry in GitLab | Builds the images and pushes them, tagged with the Git tag or the commit. Docker in Docker needs a privileged runner |
 
 The optional jobs detect their inputs in the repository, so adding a
@@ -254,7 +254,7 @@ project. If you use the commit gate, run its `install` command again.
 
 The Compose files are for local development only; they hold sample passwords and
 publish ports on `127.0.0.1` only. Their `mysql` service is the project's local
-database, for the app and for `make test-mysql`. Do not start another MySQL.
+database, for the app and for `make test-db`. Do not start another MySQL.
 
 Order services use MySQL, the consumer adds Kafka and initializes its topics,
 and the worker adds Temporal. The `cronjob` mode runs once per start.
@@ -343,12 +343,12 @@ migrations, compare them with the Ent schema and check the outbox run on the
 MySQL of Compose:
 
 ```bash
-make test-mysql
+make test-db
 ```
 
 It starts only the `mysql` service, when it is not running yet. The tests create
 and drop databases of their own (`order_test` among them), so the data of the app stays. In
-`go test ./...` these tests skip, because `MYSQL_TEST_DSN` and
+`go test ./...` these tests skip, because `DATABASE_TEST_DSN` and
 `ORDER_OUTBOX_TEST_MYSQL_DSN` are not set.
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. The readiness and liveness ports for REST, gRPC, consumer, worker, and frontend are 8081, 8082, 8083, 8084, and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.

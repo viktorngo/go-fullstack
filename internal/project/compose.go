@@ -32,6 +32,8 @@ type serviceDependency struct {
 	Condition string `yaml:"condition"`
 }
 
+// usesDatabase reports whether a mode has the data layer, and so a database
+// unless the project was created without one.
 func usesDatabase(name string) bool {
 	switch name {
 	case "rest", "grpc", "consumer", "worker":
@@ -49,7 +51,7 @@ func exampleUsesDatabase(name, example string) bool {
 }
 
 func renderCompose(names []string, withMigrations bool) ([]byte, error) {
-	return renderComposeFor(names, withMigrations, exampleOrder, templateModule)
+	return renderComposeFor(names, withMigrations, exampleOrder, templateModule, DatabaseMySQL)
 }
 
 // renderComposeFor renders the Compose model. The template compose.yaml is
@@ -58,7 +60,7 @@ func renderCompose(names []string, withMigrations bool) ([]byte, error) {
 // for example "none" it is replaced with a prefix derived from the module and
 // the Kafka topic job starts with an empty list, since the skeleton declares no
 // topics.
-func renderComposeFor(names []string, withMigrations bool, example, module string) ([]byte, error) {
+func renderComposeFor(names []string, withMigrations bool, example, module, database string) ([]byte, error) {
 	skeleton := example == exampleNone
 	data, err := readBase("compose.yaml")
 	if err != nil {
@@ -68,6 +70,7 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		composeModel `yaml:",inline"`
 		AppEnv       map[string]string `yaml:"x-app-env"`
 		OAuth2Env    map[string]string `yaml:"x-oauth2-env"`
+		PostgresEnv  map[string]string `yaml:"x-postgres-env"`
 	}
 	if err := yaml.Unmarshal(data, &template); err != nil {
 		return nil, fmt.Errorf("read template Compose config: %w", err)
@@ -77,16 +80,21 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	// The skeleton's cronjob gets the backends once another mode brings the data
 	// layer, so its job can use a repo without a Compose override.
 	hasDataLayer := slices.ContainsFunc(names, usesDatabase)
-	modeUsesDatabase := func(name string) bool {
+	usesData := func(name string) bool {
 		return exampleUsesDatabase(name, example) || (name == "cronjob" && hasDataLayer)
 	}
-	hasDatabase := slices.ContainsFunc(names, modeUsesDatabase)
+	hasDatabase := database != DatabaseNone && slices.ContainsFunc(names, usesData)
 	// Without the migrate job the other modes wait for the first long-running
 	// one; the one-shot cronjob has no readiness check to wait for.
 	firstDatabaseMode := slices.IndexFunc(names, usesDatabase)
+	databaseService, databaseSource := "mysql", template.AppEnv["KRATOS_DATABASE_SOURCE"]
+	if database == DatabasePostgres {
+		databaseService, databaseSource = "postgres", template.PostgresEnv["KRATOS_DATABASE_SOURCE"]
+	}
 	if hasDatabase {
-		model.Services["mysql"] = template.Services["mysql"]
-		model.Volumes = map[string]any{"mysql-data": template.Volumes["mysql-data"]}
+		volume := databaseService + "-data"
+		model.Services[databaseService] = template.Services[databaseService]
+		model.Volumes = map[string]any{volume: template.Volumes[volume]}
 	}
 	if hasDatabase && withMigrations {
 		migration := template.Services["migrate"]
@@ -94,6 +102,10 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		migration["command"] = []string{"migrate"}
 		delete(migration, "image")
 		delete(migration, "pull_policy")
+		if database == DatabasePostgres {
+			migration["environment"] = map[string]string{"ATLAS_DATABASE_URL": template.PostgresEnv["ATLAS_DATABASE_URL"]}
+			migration["depends_on"] = map[string]serviceDependency{databaseService: {Condition: "service_healthy"}}
+		}
 		model.Services["migrate"] = migration
 	}
 	hasConsumer := slices.Contains(names, "consumer")
@@ -111,11 +123,11 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	}
 	hasWorker := slices.Contains(names, "worker")
 	// usesTemporal reports whether a mode can start or signal workflows. In the
-	// example every mode with a database does: REST, gRPC and the cronjob
+	// example every mode with the data layer does: REST, gRPC and the cronjob
 	// build the order usecase, which signals the fulfillment workflow. In the
 	// skeleton the same modes do once a worker is installed to run workflows.
 	usesTemporal := func(name string) bool {
-		return modeUsesDatabase(name) && (!skeleton || hasWorker)
+		return usesData(name) && (!skeleton || hasWorker)
 	}
 	if slices.ContainsFunc(names, usesTemporal) {
 		model.Services["temporal"] = template.Services["temporal"]
@@ -147,23 +159,23 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 		}
 		deps := make(map[string]serviceDependency)
 		readinessPort := readinessPorts[name]
-		if modeUsesDatabase(name) {
-			env["KRATOS_DATABASE_SOURCE"] = template.AppEnv["KRATOS_DATABASE_SOURCE"]
+		if hasDatabase && usesData(name) {
+			env["KRATOS_DATABASE_SOURCE"] = databaseSource
 			if skeleton {
 				// configs/database.yaml opens no database without a driver.
-				env["KRATOS_DATABASE_DRIVER"] = "mysql"
+				env["KRATOS_DATABASE_DRIVER"] = database
 			}
 			if withMigrations {
 				deps["migrate"] = serviceDependency{Condition: "service_completed_successfully"}
 			} else {
-				deps["mysql"] = healthy
+				deps[databaseService] = healthy
 				if firstDatabaseMode >= 0 && name != names[firstDatabaseMode] {
 					deps[names[firstDatabaseMode]] = healthy
 				}
 			}
-			if hasConsumer {
-				env["KRATOS_KAFKA_BROKERS"] = template.AppEnv["KRATOS_KAFKA_BROKERS"]
-			}
+		}
+		if hasConsumer && usesData(name) {
+			env["KRATOS_KAFKA_BROKERS"] = template.AppEnv["KRATOS_KAFKA_BROKERS"]
 		}
 		switch name {
 		case "rest":
@@ -219,8 +231,8 @@ func renderComposeFor(names []string, withMigrations bool, example, module strin
 	return []byte(rename.Replace(out.String())), nil
 }
 
-func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module string) ([]rewrite, error) {
-	generated, err := renderComposeFor(names, withMigrations, example, module)
+func updateCompose(root *os.Root, files map[string][]byte, names []string, withMigrations bool, example, module, database string) ([]rewrite, error) {
+	generated, err := renderComposeFor(names, withMigrations, example, module, database)
 	if err != nil {
 		return nil, err
 	}

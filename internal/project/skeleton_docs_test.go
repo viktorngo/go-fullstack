@@ -24,7 +24,7 @@ func newDocumentedSkeleton(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "documented")
 	names := []string{"frontend-react"}
-	if err := newProject(testPins, dir, "example.com/documented", append(names, skeletonComponents...), exampleNone); err != nil {
+	if err := newProject(testPins, dir, "example.com/documented", append(names, skeletonComponents...), exampleNone, ""); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -135,7 +135,7 @@ func fencedAfter(t *testing.T, doc, file string) string {
 // TestSkeletonGuideBufFiles keeps the Buf files the guides ask the reader to
 // copy identical to the ones an order project ships.
 func TestSkeletonGuideBufFiles(t *testing.T) {
-	files, err := render([]string{"buf.gen.yaml", "buf.api.yaml", "buf.lock"}, []string{"rest", "grpc"}, "example.com/documented", exampleOrder)
+	files, err := render([]string{"buf.gen.yaml", "buf.api.yaml", "buf.lock"}, []string{"rest", "grpc"}, "example.com/documented", exampleOrder, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,9 @@ func TestSkeletonGuideBufFiles(t *testing.T) {
 	}
 	readme, err := os.ReadFile(filepath.Join(repoPath(baseDir), "README.md"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if readme, err = selectDatabase(readme, DatabaseMySQL); err != nil {
 		t.Fatal(err)
 	}
 	guides := map[string]string{"README.md": string(readme)}
@@ -298,7 +301,7 @@ func TestReadmeListsEveryVariable(t *testing.T) {
 		t.Run(example, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "documented")
 			names := append([]string{"frontend-react"}, skeletonComponents...)
-			if err := newProject(testPins, dir, "example.com/documented", names, example); err != nil {
+			if err := newProject(testPins, dir, "example.com/documented", names, example, ""); err != nil {
 				t.Fatal(err)
 			}
 			want := make(map[string]string)

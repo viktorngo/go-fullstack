@@ -2,6 +2,8 @@ GOHOSTOS:=$(shell go env GOHOSTOS)
 
 # The frontend of the generated projects, one per project: react, vue or vanilla.
 FRONTEND ?= react
+# Database of the project test-skeleton generates: mysql, postgres or none.
+DATABASE ?= mysql
 # Components every skeleton check generates: all backend components, oauth2 and
 # the frontend.
 ALL_COMPONENTS=rest,grpc,consumer,worker,oauth2,cronjob,frontend-$(FRONTEND)
@@ -33,11 +35,11 @@ test:
 	go test ./...
 
 .PHONY: test-skeleton
-# Generate an example-none project with every component into DIR (must not exist; default: a new temp dir), then vet and test it
+# Generate an example-none project with every component, FRONTEND and DATABASE into DIR (must not exist; default: a new temp dir), and vet and test it
 test-skeleton:
 	@dir="$(DIR)"; \
 		if [ -z "$$dir" ]; then dir="$$(mktemp -d)/skeleton"; fi; \
-		go run . new "$$dir" --module example.com/acme/skeleton --components $(ALL_COMPONENTS) && \
+		go run . new "$$dir" --module example.com/acme/skeleton --components $(ALL_COMPONENTS) --database $(DATABASE) && \
 		cd "$$dir" && go vet ./... && go test ./... && \
 		printf '\nSkeleton project: %s\n' "$$dir"
 

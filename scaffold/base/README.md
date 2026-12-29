@@ -36,7 +36,12 @@ docker compose ps
 | `rest` | [Swagger UI](http://127.0.0.1:8000/api/docs) | `{{ENV_PREFIX}}_HTTP_PORT` |
 | `grpc` | `127.0.0.1:9000` | `{{ENV_PREFIX}}_GRPC_PORT` |
 | `frontend-react`, `frontend-vue` or `frontend-vanilla` | [Frontend](http://127.0.0.1:3000) | `{{ENV_PREFIX}}_FRONTEND_PORT` |
+<!-- @database mysql -->
 | MySQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:13306` | `{{ENV_PREFIX}}_MYSQL_PORT` |
+<!-- @end -->
+<!-- @database postgres -->
+| PostgreSQL, for `rest`, `grpc`, `consumer` or `worker` | `127.0.0.1:15432` | `{{ENV_PREFIX}}_POSTGRES_PORT` |
+<!-- @end -->
 
 The table lists every component this template offers. Only the rows for the
 components installed in this project apply; `go-fullstack list` shows them.
@@ -71,8 +76,14 @@ modified and check for conflicts without writing to the project.
 
 | Mode | Entry point | Local dependencies |
 | --- | --- | --- |
-| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | MySQL (Compose) once a database is configured |
-| `grpc` | gRPC on port 9000 | MySQL (Compose) once a database is configured |
+<!-- @database mysql postgres -->
+| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | The database (Compose) once one is configured |
+| `grpc` | gRPC on port 9000 | The database (Compose) once one is configured |
+<!-- @end -->
+<!-- @database none -->
+| `rest` | HTTP on port 8000, optional Swagger UI at `/api/docs` | None |
+| `grpc` | gRPC on port 9000 | None |
+<!-- @end -->
 | `consumer` | Kafka consumer transport; idles until a handler is registered | Kafka |
 | `worker` | Temporal worker | Temporal |
 | `cronjob` | Runs the sample maintenance usecase once and exits | Schedule externally when needed |
@@ -116,11 +127,13 @@ client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
 
 ## Before you start
 
+<!-- @database mysql postgres -->
 - **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
-  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_DRIVER`
+  installed, Compose starts the database and passes `KRATOS_DATABASE_DRIVER`
   and `KRATOS_DATABASE_SOURCE` to these modes and to `cronjob`. A process started
   directly opens no database until you set both (see
   [Run components directly](#run-components-directly)).
+<!-- @end -->
 - **Kafka topics in Compose.** Kafka does not create topics on first use. List
   yours in `KAFKA_TOPICS` (see
   [Docker Compose configuration](#docker-compose-configuration)).
@@ -226,6 +239,7 @@ the same contract in
    Commit `openapi.yaml` with the stubs; the build embeds it.
 2. **DO and repo interface**: declare the domain object, usecase and repo
    interface in `internal/biz/` and register the usecase in `biz.ProviderSet`.
+<!-- @database mysql postgres -->
 3. **Storage**: `*Data` in `internal/data/data.go` already holds the shared
    database driver, Kafka producer and Temporal client. The project ships
    without Ent so that `make all` works on an empty schema. To add it with
@@ -239,13 +253,22 @@ the same contract in
      commit the reviewed SQL and `atlas.sum`; `atlas.hcl`, the Dockerfile stage
      and the Compose service are already there (see
      [Database migrations](#database-migrations));
-   - test the repo on the database that `newMigratedMySQL` in
+   - test the repo on the database that `newMigratedDB` in
      `internal/data/migrations_test.go` returns, so it runs on the migrated schema.
    Take the connection of each call from `d.conn(ctx)`, for example
    `ent.NewClient(ent.Driver(d.conn(ctx)))`, so that the repo joins the
    transaction of the caller. Register the repo constructor in
    `data.ProviderSet`. Packages under `internal/data/<sub>/` belong to the `data`
    layer too.
+<!-- @end -->
+<!-- @database none -->
+3. **Storage**: this project has no database. `*Data` in `internal/data/data.go`
+   already holds the shared Kafka producer, and `temporal.go` next to it builds
+   the Temporal client. Add the client of your store or of another service to
+   `*Data`, open and close it in `NewData`, and implement `biz.<Resource>Repo` in
+   `internal/data/`. Register the repo constructor in `data.ProviderSet`.
+   Packages under `internal/data/<sub>/` belong to the `data` layer too.
+<!-- @end -->
 4. **Service**: add `internal/service/<resource>.go`, register it in
    `service.ProviderSet`, and register the HTTP and gRPC services in
    `internal/server/`.
@@ -264,7 +287,12 @@ context flow and provider sets, and CI runs both.
 `vendors` and add its name to `canUse`. Do not add storage drivers, Kafka or
 Temporal clients there; those belong in `internal/data`.
 
+<!-- @database mysql postgres -->
 ### Aggregates and transactions
+<!-- @end -->
+<!-- @database none -->
+### Aggregates
+<!-- @end -->
 
 An aggregate is a group of objects that must be valid together, such as a
 document and its lines. Plain reads and CRUD do not need one. When a rule covers
@@ -276,9 +304,16 @@ several objects:
   set the fields.
 - Declare one repo per root. It loads and saves the whole aggregate.
 - Refer to another aggregate by its ID.
+<!-- @database mysql postgres -->
 - Guard a save with the version that was read: put it in the `WHERE` clause and
   return a conflict error when no row matches.
+<!-- @end -->
+<!-- @database none -->
+- Guard a save with the version that was read, and return a conflict error when
+  the stored version is another one.
+<!-- @end -->
 
+<!-- @database mysql postgres -->
 When one operation writes through several repos, inject `biz.Transaction` into
 the usecase:
 
@@ -296,6 +331,7 @@ transaction. Do not call another service or publish to Kafka in the function,
 because a rollback cannot undo that; store an event in an outbox table in the
 same transaction and publish it from there.
 
+<!-- @end -->
 ## OAuth2 for REST and gRPC
 
 Select the `oauth2` component when creating a project or run
@@ -369,7 +405,9 @@ branch to avoid duplicate runs.
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `vuln-check` | Every pipeline | Known vulnerabilities that the code calls (`govulncheck`). Only a warning on a merge request |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
-| `mysql-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable MySQL 8.4 server: applies the migrations |
+<!-- @database mysql postgres -->
+| `database-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable database server: applies the migrations |
+<!-- @end -->
 | `image` | Default branch and tags, with a container registry in GitLab | Builds the images and pushes them, tagged with the Git tag or the commit. Docker in Docker needs a privileged runner |
 
 ## Agent Harness Kit
@@ -433,14 +471,31 @@ project. If you use the commit gate, run its `install` command again.
 
 ## Docker Compose configuration
 
-The Compose files are for local development only; they hold sample passwords and
-publish ports on `127.0.0.1` only. Their `mysql` service is the project's local
-database, for the app and for `make test-mysql`. Do not start another MySQL.
+The Compose files are for local development only: any password in them is a
+sample, and they publish ports on `127.0.0.1` only.
 
-MySQL is available for modes that use a database, the consumer adds Kafka, and
+<!-- @database mysql -->
+Their `mysql` service is the project's local database, for the app and for
+`make test-db`. Do not start another MySQL.
+<!-- @end -->
+<!-- @database postgres -->
+Their `postgres` service is the project's local database, for the app and for
+`make test-db`. Do not start another PostgreSQL. It accepts every connection
+without a password, so never copy its settings to a server that others reach.
+<!-- @end -->
+<!-- @database mysql postgres -->
+
+The database is available for modes that use one, the consumer adds Kafka, and
 the worker adds Temporal. `rest`, `grpc`, `consumer`, `worker` and `cronjob` get
 the addresses of all three that are installed; a project with only `cronjob` has
 none of them. The `cronjob` mode runs once per start, so
+<!-- @end -->
+<!-- @database none -->
+The consumer adds Kafka and the worker adds Temporal. `rest`, `grpc`,
+`consumer`, `worker` and `cronjob` get the addresses of both that are installed;
+a project with only `cronjob` has none of them. The `cronjob` mode runs once per
+start, so
+<!-- @end -->
 `docker compose up --wait` exits 1 when the job ends, even if it succeeded.
 `docker compose ps --all` shows its exit code.
 `go-fullstack add` updates `compose.boilerplate.yaml` to match the installed
@@ -473,16 +528,20 @@ deployment the data comes from.
 |---|---|
 | `operation.duration` | Time, rate and outcome of every request, Kafka record, Temporal activity and job run. Labels: `stage`, `operation`, `outcome`, `code` |
 | `kafka.consumer.lag`, `kafka.dlq.messages` | Records that wait, and records that were given up on |
+<!-- @database mysql postgres -->
 | `db.sql.connection.*` | Open connections of the pool, and the time spent waiting for one |
+<!-- @end -->
 | `go.*` | Goroutines, heap and garbage collection |
 
 The outcome `client_error` is a request that the service refused; alert on
 `error` only.
 
+<!-- @database mysql postgres -->
 A SQL statement is a span of the request that runs it. The span holds the text of
 the statement but not its arguments, so pass values as arguments and never
 write them into the SQL.
 
+<!-- @end -->
 Logs are JSON lines with the trace and span IDs. `LOG_LEVEL` is `debug`, `info`
 (the default), `warn` or `error`; `LOG_FORMAT=text` is easier to read in a
 terminal. When `/readyz` fails, the log says which dependency caused it.
@@ -498,12 +557,20 @@ thresholds from what the service does on a normal day.
 
 ## Kubernetes
 
+<!-- @database mysql postgres -->
 `deploy/kubernetes` has a manifest for each component and a Job that applies the
 migrations. [Its guide](deploy/kubernetes/README.md) says which settings and
 Secrets they need and how to release a version.
+<!-- @end -->
+<!-- @database none -->
+`deploy/kubernetes` has a manifest for each component.
+[Its guide](deploy/kubernetes/README.md) says which settings and Secrets they
+need and how to release a version.
+<!-- @end -->
 
 ## Run components directly
 
+<!-- @database mysql -->
 `configs/database.yaml` leaves the database driver empty, so a process started
 directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=mysql` and
 `KRATOS_DATABASE_SOURCE`, a DSN that includes `parseTime=true&loc=UTC`. Compose
@@ -519,11 +586,35 @@ docker compose run --rm --build migrate
 export KRATOS_DATABASE_DRIVER=mysql
 export KRATOS_DATABASE_SOURCE="$(docker compose exec -T mysql printenv MYSQL_USER):$(docker compose exec -T mysql printenv MYSQL_PASSWORD)@tcp($(docker compose port mysql 3306))/$(docker compose exec -T mysql printenv MYSQL_DATABASE)?timeout=5s&parseTime=true&loc=UTC&charset=utf8mb4"
 ```
+<!-- @end -->
+<!-- @database postgres -->
+`configs/database.yaml` leaves the database driver empty, so a process started
+directly opens no database. To use one, set `KRATOS_DATABASE_DRIVER=postgres`
+and `KRATOS_DATABASE_SOURCE`, a `postgres://` URL. Compose sets both. Store
+instants in `timestamptz` columns, which do not depend on the time zone of a
+host.
+
+To use the PostgreSQL of Compose, apply the migrations and take the settings
+from the container, which also starts it. Never write a DSN with a password in a
+file of the project.
+
+```bash
+docker compose run --rm --build migrate
+export KRATOS_DATABASE_DRIVER=postgres
+export KRATOS_DATABASE_SOURCE="postgres://$(docker compose exec -T postgres printenv POSTGRES_USER)@$(docker compose port postgres 5432)/$(docker compose exec -T postgres printenv POSTGRES_DB)?sslmode=disable"
+```
+<!-- @end -->
+<!-- @database mysql postgres -->
 
 Each process opens at most 25 connections and replaces them after 3 minutes.
 Change this with `KRATOS_DATABASE_MAX_OPEN_CONNS` and
 `KRATOS_DATABASE_CONN_MAX_LIFETIME`; keep the total of all replicas below
-MySQL's `max_connections`.
+the limit of the database server.
+<!-- @end -->
+<!-- @database none -->
+`go run ./cmd/server <mode>` starts one mode. [Configuration](#configuration)
+lists its settings.
+<!-- @end -->
 
 ### Run the frontend
 
@@ -549,13 +640,24 @@ npm run dev
 Open `http://localhost:5173`. It proxies `/v1` to `FRONTEND_API` too, with the
 same default, so start `go run ./cmd/server rest` for API calls.
 
+<!-- @database mysql postgres -->
 ### Database migrations
 
 `deploy/migrations` holds the SQL that Atlas applies, listed in `atlas.sum`.
-Compose runs a one-shot `migrate` service before any mode that uses MySQL;
-it does nothing while the directory is empty. To run a mode directly, install
-the Atlas CLI, set `ATLAS_DATABASE_URL` to the URL of the migration account
-(`mysql://...`, not the DSN of the app) and run `go run ./cmd/server migrate`.
+Compose runs a one-shot `migrate` service before any mode that uses the
+database; it does nothing while the directory is empty. To run a mode directly,
+install the Atlas CLI, set `ATLAS_DATABASE_URL` to the URL of the migration
+account and run `go run ./cmd/server migrate`.
+
+<!-- @end -->
+<!-- @database mysql -->
+That URL starts with `mysql://`; it is not the DSN of the app.
+<!-- @end -->
+<!-- @database postgres -->
+That URL starts with `postgres://`, like the one of the app, but names the
+migration account.
+<!-- @end -->
+<!-- @database mysql postgres -->
 
 After you change an Ent schema, run `go generate ./internal/data/ent`, then
 `atlas migrate diff <name> --env ent` with the standard Atlas CLI (its
@@ -563,16 +665,17 @@ After you change an Ent schema, run `go generate ./internal/data/ent`, then
 and commit it with `atlas.sum`. Never edit a migration that has been applied.
 
 `go test ./internal/data` checks `atlas.sum`. The tests that apply the
-migrations run on the MySQL of Compose:
+migrations run on the database of Compose:
 
 ```bash
-make test-mysql
+make test-db
 ```
 
-It starts only the `mysql` service, when it is not running yet. The tests create
-and drop databases of their own, so the data of the app stays. In
-`go test ./...` these tests skip, because `MYSQL_TEST_DSN` is not set.
+It starts only the database service, when it is not running yet. The tests
+create and drop databases of their own, so the data of the app stays. In
+`go test ./...` these tests skip, because `DATABASE_TEST_DSN` is not set.
 
+<!-- @end -->
 ### Configuration
 
 `configs/` is the default config directory. The per-component YAML files are merged at startup and `-conf` can point to a different file or directory. `go test ./cmd/server` loads the files in `configs/`. Write durations in seconds (`86400s`); a value such as `24h` stops every process at startup. The readiness and liveness ports for REST, gRPC, consumer, worker and frontend are 8081, 8082, 8083, 8084 and 8086 respectively. Query `/readyz` or `/livez` on the relevant port. Set `server.health_addr` in a process-specific config when you need to override that port.
@@ -623,16 +726,32 @@ APIs:
 | `KRATOS_OAUTH2_AUDIENCE` | none | Audience issued for this API |
 | `KRATOS_OAUTH2_SIGNING_ALG` | `RS256` | Expected RS, PS, ES or EdDSA signature algorithm |
 
+<!-- @database mysql postgres -->
 Database:
 
 | Variable | Default | Meaning |
 |---|---|---|
+<!-- @end -->
+<!-- @database mysql -->
 | `KRATOS_DATABASE_DRIVER` | none | `mysql` opens the database; empty opens none |
 | `KRATOS_DATABASE_SOURCE` | none | **Secret.** DSN with `parseTime=true&loc=UTC` |
+<!-- @end -->
+<!-- @database postgres -->
+| `KRATOS_DATABASE_DRIVER` | none | `postgres` opens the database; empty opens none |
+| `KRATOS_DATABASE_SOURCE` | none | **Secret.** `postgres://...` URL of the app account |
+<!-- @end -->
+<!-- @database mysql postgres -->
 | `KRATOS_DATABASE_MAX_OPEN_CONNS` | `25` | Connections one process may open |
 | `KRATOS_DATABASE_CONN_MAX_LIFETIME` | `180s` | Age at which a connection is replaced |
+<!-- @end -->
+<!-- @database mysql -->
 | `ATLAS_DATABASE_URL` | none | **Secret.** `mysql://...` URL of the migration account, read only by the `migrate` command |
 
+<!-- @end -->
+<!-- @database postgres -->
+| `ATLAS_DATABASE_URL` | none | **Secret.** `postgres://...` URL of the migration account, read only by the `migrate` command |
+
+<!-- @end -->
 Kafka:
 
 | Variable | Default | Meaning |

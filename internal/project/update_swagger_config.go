@@ -107,7 +107,7 @@ func swaggerConfigBindings(root *os.Root) ([]rewrite, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(stage)
-	files, err := render([]string{"buf.gen.config.yaml"}, nil, "", exampleOrder)
+	files, err := render([]string{"buf.gen.config.yaml"}, nil, "", exampleOrder, "")
 	if err != nil {
 		return nil, err
 	}

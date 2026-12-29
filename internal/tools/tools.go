@@ -45,6 +45,7 @@ import (
 	_ "github.com/google/uuid"
 	_ "github.com/google/wire"
 	_ "github.com/gorilla/websocket"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "github.com/swaggo/files/v2"
 	_ "github.com/twmb/franz-go/pkg/kadm"
 	_ "github.com/twmb/franz-go/pkg/kerr"

@@ -16,7 +16,7 @@ Run the checks from the appropriate directories with the required environment.
 For Go changes, run `go test ./...`, `go vet ./...` and `make lint-arch` when the
 Makefile has that target. Its first run downloads the tool. For frontend changes, use the verification steps in
 [frontend-change](../frontend-change/SKILL.md). For a schema, migration or query
-change, run `make test-mysql`, which uses the project's own MySQL in Compose and
+change, run `make test-db`, which uses the project's own database in Compose and
 needs no permission; `go test ./...` skips those tests. Include targeted regression
 evidence and concurrency checks when warranted. Obtain authorization before
 installing tools or starting any other service.

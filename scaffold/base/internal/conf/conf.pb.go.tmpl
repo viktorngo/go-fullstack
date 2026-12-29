@@ -747,7 +747,7 @@ func (x *Server_OAuth2) GetSigningAlg() string {
 
 type Data_Database struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Driver name registered with database/sql, e.g. "mysql".
+	// Database the project uses; empty opens none.
 	Driver string `protobuf:"bytes,1,opt,name=driver,proto3" json:"driver,omitempty"`
 	// Driver-specific DSN. Keep credentials out of version control.
 	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`

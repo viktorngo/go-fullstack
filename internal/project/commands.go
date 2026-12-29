@@ -36,10 +36,14 @@ func components(items []component) []Component {
 // Chooser asks the user to pick from items and returns the chosen names.
 type Chooser func(items []Component) ([]string, error)
 
+// DatabaseChooser asks the user for the database of a project. The empty answer
+// means the default.
+type DatabaseChooser func() (string, error)
+
 // New renders a project with the given components into directory, which must
-// not exist.
-func New(pins Pins, directory, module string, names []string, example string) error {
-	return newProject(pins, directory, module, names, example)
+// not exist. The empty example and database mean the defaults.
+func New(pins Pins, directory, module string, names []string, example, database string) error {
+	return newProject(pins, directory, module, names, example, database)
 }
 
 // RequireAbsent fails when name exists.
@@ -73,8 +77,13 @@ func List(out io.Writer) error {
 // Add installs components into the project in the working directory or its
 // parents. args are component names as ParseNames accepts them; with none,
 // choose picks from the components that can still be added, after an
-// interrupted add has been recovered.
-func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
+// interrupted add has been recovered. The empty database means none was asked
+// for: chooseDatabase then picks one when choose picked the first components
+// that need it.
+func Add(pins Pins, out io.Writer, args []string, database string, choose Chooser, chooseDatabase DatabaseChooser) error {
+	if err := ValidateDatabase(database); err != nil {
+		return err
+	}
 	root, _, err := openProject()
 	if err != nil {
 		return err
@@ -93,6 +102,11 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 		if err := errors.Join(readErr, lock.Close()); err != nil {
 			return err
 		}
+		if NeedsDatabase(current.Components) {
+			if _, err := resolveAddedDatabase(current, current.Components, database); err != nil {
+				return err
+			}
+		}
 		hasFrontend := frontendOf(current.Components) != ""
 		available := slices.DeleteFunc(slices.Clone(catalog), func(c component) bool {
 			return slices.Contains(current.Components, c.name) || hasFrontend && isFrontendComponent(c.name)
@@ -105,11 +119,17 @@ func Add(pins Pins, out io.Writer, args []string, choose Chooser) error {
 		if err == nil {
 			err = checkChosen(current.Components, requested)
 		}
+		if err == nil && database == "" && current.Database == "" && current.Example == exampleNone && NeedsDatabase(requested) {
+			database, err = chooseDatabase()
+		}
+		if err == nil {
+			fmt.Fprintf(out, "Adding %s...\n", strings.Join(requested, ", "))
+		}
 	}
 	if err != nil {
 		return err
 	}
-	added, err := addComponents(pins, root, requested)
+	added, err := addComponents(pins, root, out, requested, database)
 	if err != nil {
 		return err
 	}

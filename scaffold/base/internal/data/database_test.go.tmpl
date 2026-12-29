@@ -91,7 +91,7 @@ func TestDatabasePoolLimits(t *testing.T) {
 	}
 }
 
-// TestDatabaseNeedsSource: the MySQL driver takes an empty DSN as a server on
+// TestDatabaseNeedsSource: a driver may take an empty DSN as a server on
 // 127.0.0.1, so a missing setting must fail at startup instead.
 func TestDatabaseNeedsSource(t *testing.T) {
 	_, _, err := NewData(&conf.Data{Database: &conf.Data_Database{Driver: "pooltest"}}, slog.New(slog.DiscardHandler))

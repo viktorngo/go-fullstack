@@ -39,7 +39,7 @@ func withOverlay(t *testing.T, files map[string]string) {
 
 func renderFor(t *testing.T, names []string, example string) map[string][]byte {
 	t.Helper()
-	files, err := render(append(slices.Clone(base), sourcePaths(names, example)...), names, overlayTestModule, example)
+	files, err := render(append(slices.Clone(base), sourcePaths(names, example, DatabaseMySQL)...), names, overlayTestModule, example, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestOverlaySuppliesSourceMissingFromBase(t *testing.T) {
 		"internal/overlay_only_dir/a.go.tmpl":  "package dir\n",
 		"internal/overlay_only_dir/sub/b.yaml": "b: 1\n",
 	})
-	files, err := render([]string{"internal/biz/overlay_only.go", "internal/overlay_only_dir"}, []string{"rest"}, overlayTestModule, exampleOrder)
+	files, err := render([]string{"internal/biz/overlay_only.go", "internal/overlay_only_dir"}, []string{"rest"}, overlayTestModule, exampleOrder, DatabaseMySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestOverlaySuppliesSourceMissingFromBase(t *testing.T) {
 		}
 	}
 	// Without the overlay a missing source is still an error.
-	if _, err := render([]string{"internal/biz/overlay_only.go"}, []string{"rest"}, overlayTestModule, exampleNone); err == nil {
+	if _, err := render([]string{"internal/biz/overlay_only.go"}, []string{"rest"}, overlayTestModule, exampleNone, DatabaseMySQL); err == nil {
 		t.Fatal("example none rendered a source that exists only in the overlay")
 	}
 }
@@ -216,7 +216,7 @@ func TestOverlayRejectsAmbiguousFiles(t *testing.T) {
 		"internal/server/health.go":      "package server\n",
 		"internal/server/health.go.tmpl": "package server\n",
 	})
-	if _, err := render(append(slices.Clone(base), sourcePaths([]string{"rest"}, exampleOrder)...), []string{"rest"}, overlayTestModule, exampleOrder); err == nil {
+	if _, err := render(append(slices.Clone(base), sourcePaths([]string{"rest"}, exampleOrder, DatabaseMySQL)...), []string{"rest"}, overlayTestModule, exampleOrder, DatabaseMySQL); err == nil {
 		t.Fatal("want an error when both x and x.tmpl exist in the overlay")
 	}
 }
@@ -277,7 +277,7 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 					names = append(names, c.name)
 				}
 			}
-			sources[example+frameworkOf(names)] = slices.Concat(base, sourcePaths(names, example))
+			sources[example+frameworkOf(names)] = slices.Concat(base, sourcePaths(names, example, DatabaseMySQL))
 		}
 	}
 	selected := func(example, framework, logical string) bool {
@@ -345,24 +345,26 @@ func TestOverlayFilesAreSelected(t *testing.T) {
 
 // TestOverlayGoIsFormatted keeps every overlay Go file valid and gofmt-clean.
 func TestOverlayGoIsFormatted(t *testing.T) {
-	err := fs.WalkDir(templateFiles, exampleOverlayDir, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {
-			return err
-		}
-		data, err := templateFiles.ReadFile(name)
+	for _, dir := range []string{databaseDir, exampleOverlayDir} {
+		err := fs.WalkDir(templateFiles, dir, func(name string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go.tmpl") {
+				return err
+			}
+			data, err := templateFiles.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			formatted, err := format.Source(data)
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			} else if !bytes.Equal(formatted, data) {
+				t.Errorf("%s is not gofmt-formatted", name)
+			}
+			return nil
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		formatted, err := format.Source(data)
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-		} else if !bytes.Equal(formatted, data) {
-			t.Errorf("%s is not gofmt-formatted", name)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

@@ -40,6 +40,10 @@ Three things to know before you edit a template:
 - **Templates do not compile here.** `scaffold/base/` holds each file at its path in
   a generated project, but its Go files end in `.go.tmpl`. They build and run tests
   only in a generated project.
+- **Each database has a layer.** `scaffold/database/<mysql|postgres|none>/` holds the
+  files that differ between databases. A file there replaces or adds the base file
+  at the same path. Small differences in a shared file are blocks between
+  `# @database <names>` and `# @end`.
 - **The Order example is an overlay.** A file in
   [`scaffold/examples/order/`](../scaffold/examples/order/README.md) replaces or adds
   the base file at the same path.
@@ -52,7 +56,7 @@ Three things to know before you edit a template:
 | --- | --- |
 | `make cli` | Builds `bin/go-fullstack`. |
 | `make test` | Runs `go vet ./...` and `go test ./...` for the CLI. Without `-short` the tests generate projects and check archtest, drift and the docs. |
-| `make test-skeleton` | Generates a project without an example and with every component in a temporary directory (or `DIR=<new dir>`), and runs `go vet ./...` and `go test ./...` there. |
+| `make test-skeleton` | Generates a project without an example and with every component in a temporary directory (or `DIR=<new dir>`), and runs `go vet ./...` and `go test ./...` there. `DATABASE=mysql\|postgres\|none` picks its database; the default is `mysql`. |
 | `make skeleton-generated` | Regenerates `internal/conf/conf.pb.go.tmpl` and `cmd/server/components/*/wire_gen.go.tmpl` of `scaffold/base` in a generated project and copies them back. |
 | `make example-order` | Creates the full Order project. `FRONTEND=react\|vue\|vanilla` picks its frontend; the default is `react`. |
 | `make harness-examples` | Regenerates the Order reference examples of the Agent Harness Kit. |
@@ -134,7 +138,8 @@ The first two directories must not mention Order or todo.
 ## Test the change
 
 Run `make test` for every change, and `make test-skeleton` when you touched
-`scaffold/base/`.
+`scaffold/base/`. When you touched `scaffold/database/` or a `@database` block, run
+it with each `DATABASE`.
 
 ### Smoke tests
 
@@ -143,12 +148,12 @@ make smoke-boilerplate
 ```
 
 The suite needs Buf on `PATH` and Docker Compose v2.20.0 or later. It builds the CLI
-and generates five projects:
+and generates seven projects:
 
 | Case | Project | What it checks |
 | --- | --- | --- |
-| Skeleton | Default project with `rest`, `grpc`, `consumer` and `worker` | It has no Order files, builds and passes its tests. Needs no Docker. |
-| Skeleton stack | Default project with every runtime and `frontend-react`, plus a first API | Every mode runs with Compose, and the frontend serves its intro page and reaches the API through its proxy. |
+| Skeleton | One project each for MySQL and PostgreSQL, with `rest`, `grpc`, `consumer` and `worker` | It has no Order files, builds and passes its tests. Needs no Docker. |
+| Skeleton stack | One project each for MySQL and PostgreSQL, with every runtime and `frontend-react`, plus a first API | The migrations apply, every mode runs with Compose and is ready, and the frontend serves its intro page and reaches the API through its proxy. |
 | Delivery | Order project with `rest`; `consumer` and `worker` are added later | An order is saved with its `PLACED` event. After the add, the next order goes through the outbox, Kafka and Temporal until it is `FULFILLED`, with the original REST trace ID. |
 | React and Vue | One Order project for each | Compose starts the frontend, REST and MySQL. The static bundle, a deep link to an order, and the order and inventory calls through the proxy work. |
 
@@ -159,7 +164,7 @@ go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' ./internal/project
 ```
 
 Each case has its own Compose project with ports on the loopback address. The suite
-stops the processes and removes its containers and MySQL volumes. When a case fails,
+stops the processes and removes its containers and database volumes. When a case fails,
 it prints the process and container logs.
 
 ### Agent Harness Kit evals
@@ -176,7 +181,7 @@ These run real Claude Code sessions against the kit:
 | Job | What it checks |
 | --- | --- |
 | `build` | Build, `go vet` and `go test ./...` of the CLI, and the graders of the evals |
-| `skeleton` | `make test-skeleton` with MySQL, and that `make generate` changes no file |
+| `skeleton` | Once per database (`mysql`, `postgres`, `none`): `make test-skeleton`, that the migrations apply to a real database (not for `none`), and that `make generate` changes no file |
 | `example-order` | The Order project with React: `go vet`, `go test ./...` with MySQL for the migration and outbox tests, Ent and Wire drift, and that the overlay's protobuf code and `openapi.yaml` match a fresh generation |
 | `frontend` | The Order project once per framework: `make lint-frontend test-frontend frontend`, plus OpenAPI and TypeScript SDK drift |
 | `harness-examples-check` | The reference examples of the Agent Harness Kit are up to date |

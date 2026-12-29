@@ -118,6 +118,20 @@ var oauth2Modules = []string{
 	"github.com/golang-jwt/jwt/v5",
 }
 
+// databaseModules returns the modules of the template that a project on database
+// does not use.
+func databaseModules(database string) []string {
+	mysql := []string{"github.com/go-sql-driver/mysql", "filippo.io/edwards25519"}
+	postgres := []string{"github.com/jackc/pgx/v5", "github.com/jackc/pgpassfile", "github.com/jackc/pgservicefile", "github.com/jackc/puddle/v2"}
+	switch database {
+	case DatabaseMySQL:
+		return postgres
+	case DatabasePostgres:
+		return mysql
+	}
+	return slices.Concat(mysql, postgres, []string{"ariga.io/atlas", "entgo.io/ent", "github.com/XSAM/otelsql", "github.com/go-kratos/aip-go/ents"})
+}
+
 // frontendServer is the Go side of every SPA: the server that serves its build.
 var frontendServer = []string{"cmd/server/components/spa", "internal/server/spa.go", "internal/server/spa_test.go", "deploy/kubernetes/frontend.yaml"}
 
@@ -208,15 +222,17 @@ var base = []string{
 	"deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml", "deploy/observability/alerts.yaml", "deploy/observability/dashboard.json",
 }
 
-// migrationFiles are the Atlas config, the migrate command and the migration
-// test of every project with a database mode; each example adds its own SQL.
-var migrationFiles = []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "deploy/kubernetes/migration/job.yaml"}
-
-var exampleMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations", "internal/data/migrations_schema_test.go")
-
-// noneMigrationFiles keep the empty migration directory in Git, so that the
+// migrationFiles returns the Atlas config, the migrate command, the migrations
+// and their tests of a project with a database mode. The example has its own
+// SQL; without it .gitkeep keeps the empty directory in Git, so that the
 // migration image builds before the first migration exists.
-var noneMigrationFiles = append(slices.Clone(migrationFiles), "deploy/migrations/.gitkeep")
+func migrationFiles(example, database string) []string {
+	files := []string{"atlas.hcl", "cmd/server/migrate.go", "internal/data/migrations_test.go", "internal/data/migrations_" + database + "_test.go", "deploy/kubernetes/migration/job.yaml"}
+	if example == exampleNone {
+		return append(files, "deploy/migrations/.gitkeep")
+	}
+	return append(files, "deploy/migrations", "internal/data/migrations_schema_test.go")
+}
 
 var exampleFiles = append([]string{
 	"buf.lock", "buf.api.yaml", "buf.gen.yaml",
@@ -224,7 +240,7 @@ var exampleFiles = append([]string{
 	"api/order/v1/order_event.proto",
 	"configs/order.yaml", "deploy/observability/outbox-alerts.yaml", "internal/biz/order.go", "internal/biz/order_test.go", "internal/biz/inventory.go", "internal/biz/inventory_test.go",
 	"internal/biz/order_event.go", "internal/biz/payment.go", "internal/biz/payment_test.go",
-	"internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/outbox_metrics.go",
+	"internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/driver.go", "internal/data/driver_test.go", "internal/data/clients_test.go", "internal/data/outbox_metrics.go",
 	"internal/data/ent", "internal/data/transaction.go", "internal/data/order.go",
 	"internal/data/order_test.go", "internal/data/inventory.go", "internal/data/inventory_test.go",
 	"internal/data/order_event.go", "internal/data/order_workflow.go", "internal/data/order_workflow_test.go",
@@ -261,10 +277,19 @@ var observabilityFiles = []string{
 // baseDir holds their example-free form; example "order" takes data.go and
 // operation.go from the overlay and its own ProviderSets from exampleFiles.
 var noneSharedFiles = append([]string{
-	"internal/biz/biz.go", "internal/biz/transaction.go", "internal/data/transaction.go", "internal/data/transaction_test.go", "internal/data/data.go", "internal/data/database.go", "internal/data/database_test.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
-	"api/.gitkeep", "configs/database.yaml",
+	"internal/biz/biz.go", "internal/data/data.go", "internal/data/clients_test.go", "internal/data/providers.go", "internal/data/temporal.go",
+	"api/.gitkeep",
 	"internal/security", "internal/service/service.go",
 }, observabilityFiles...)
+
+// databaseSharedFiles are the files that example "none" keeps besides noneSharedFiles
+// and migrationFiles when the project has a database.
+var databaseSharedFiles = []string{
+	"configs/database.yaml", "internal/biz/transaction.go",
+	"internal/data/database.go", "internal/data/database_test.go",
+	"internal/data/driver.go", "internal/data/driver_test.go",
+	"internal/data/transaction.go", "internal/data/transaction_test.go",
+}
 
 // apiTests are the API tests that need more than one component: the OAuth2
 // scope tables need oauth2 and the transport they guard, and the trace test
@@ -303,7 +328,7 @@ func isSkeletonOnlyPath(name string) bool {
 	return slices.Contains(skeletonOnlyFiles, name)
 }
 
-func sourcePaths(names []string, example string) []string {
+func sourcePaths(names []string, example, database string) []string {
 	withExample := example != exampleNone
 	var files []string
 	needsExample := false
@@ -338,7 +363,7 @@ func sourcePaths(names []string, example string) []string {
 	}
 	if needsExample && withExample {
 		files = append(files, exampleFiles...)
-		files = append(files, exampleMigrationFiles...)
+		files = append(files, migrationFiles(example, database)...)
 	}
 	files = append(files, apiTests(names)...)
 	hasAPI, hasOAuth2 := slices.ContainsFunc(names, isAPIComponent), slices.Contains(names, oauth2Component)
@@ -357,7 +382,10 @@ func sourcePaths(names []string, example string) []string {
 	}
 	if needsExample && !withExample {
 		files = append(files, noneSharedFiles...)
-		files = append(files, noneMigrationFiles...)
+		if database != DatabaseNone {
+			files = append(files, databaseSharedFiles...)
+			files = append(files, migrationFiles(example, database)...)
+		}
 	}
 	if framework := frameworkOf(names); framework != "" {
 		files = append(files, frontendServer...)
@@ -380,8 +408,9 @@ func sourcePaths(names []string, example string) []string {
 // sourceFiles reads the template files of one logical source path (a file or a
 // directory), keyed by their logical path. The harnessPaths are read from
 // agentHarnessSource and web/ from frontendLayers; every other source comes from
-// baseDir. For example "order" overlaySource is merged on top.
-func sourceFiles(source, framework, example string) (map[string][]byte, error) {
+// baseDir with the layer of the database merged on top. For example "order"
+// overlaySource is merged last.
+func sourceFiles(source, framework, example, database string) (map[string][]byte, error) {
 	if slices.Contains(harnessPaths, source) {
 		return layerFiles(templateFiles, agentHarnessSource, source, false)
 	}
@@ -392,6 +421,13 @@ func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if database != "" {
+		layer, err := layerFiles(templateFiles, databaseDir+"/"+database, source, false)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(files, layer)
+	}
 	if example == exampleOrder {
 		overlay, err := overlaySource(source)
 		if err != nil {
@@ -400,7 +436,7 @@ func sourceFiles(source, framework, example string) (map[string][]byte, error) {
 		maps.Copy(files, overlay)
 	}
 	if len(files) == 0 {
-		// Neither baseDir nor the overlay has this source.
+		// No layer has this source.
 		return nil, &fs.PathError{Op: "open", Path: baseDir + "/" + source, Err: fs.ErrNotExist}
 	}
 	return files, nil
@@ -493,10 +529,10 @@ func layerFiles(fsys fs.FS, dir, logical string, skipReadme bool) (map[string][]
 	return files, nil
 }
 
-func render(files []string, names []string, module, example string) (map[string][]byte, error) {
+func render(files, names []string, module, example, database string) (map[string][]byte, error) {
 	result := make(map[string][]byte)
 	for _, source := range files {
-		contents, err := sourceFiles(source, frameworkOf(names), example)
+		contents, err := sourceFiles(source, frameworkOf(names), example, database)
 		if err != nil {
 			return nil, err
 		}
@@ -505,10 +541,13 @@ func render(files []string, names []string, module, example string) (map[string]
 			continue
 		}
 		for _, name := range slices.Sorted(maps.Keys(contents)) {
-			content := contents[name]
 			target := name
 			if name == oauth2DisabledSource {
 				target = oauth2ServerFile
+			}
+			content, err := selectDatabase(contents[name], database)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			// baseDir files are the example-free skeleton and name the service
 			// with tokens; order overlay files carry none.
@@ -607,6 +646,9 @@ func generateProtos(dir string, files map[string][]byte, config, api bool) error
 	if _, present := files["Makefile"]; !present {
 		data, err := readBase("Makefile")
 		if err != nil {
+			return err
+		}
+		if data, err = selectDatabase(data, DatabaseNone); err != nil {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(dir, "Makefile"), data, 0644); err != nil {
@@ -723,7 +765,9 @@ type Pins struct {
 	GoMod, GoSum []byte
 }
 
-func pinnedMod(pins Pins, withOAuth2 bool) (*modfile.File, []byte, error) {
+// pinnedMod returns the pins of a project: those of the template without the
+// modules only the CLI, OAuth2 or another database needs.
+func pinnedMod(pins Pins, withOAuth2 bool, database string) (*modfile.File, []byte, error) {
 	mod, err := modfile.Parse("template/go.mod", pins.GoMod, nil)
 	if err != nil {
 		return nil, nil, err
@@ -731,11 +775,13 @@ func pinnedMod(pins Pins, withOAuth2 bool) (*modfile.File, []byte, error) {
 	if err := mod.DropRequire("golang.org/x/term"); err != nil {
 		return nil, nil, err
 	}
+	unused := databaseModules(database)
 	if !withOAuth2 {
-		for _, name := range oauth2Modules {
-			if err := mod.DropRequire(name); err != nil {
-				return nil, nil, err
-			}
+		unused = append(unused, oauth2Modules...)
+	}
+	for _, name := range unused {
+		if err := mod.DropRequire(name); err != nil {
+			return nil, nil, err
 		}
 	}
 	mod.Cleanup()
@@ -746,16 +792,12 @@ func pinnedMod(pins Pins, withOAuth2 bool) (*modfile.File, []byte, error) {
 	}
 	mod.SetRequireSeparateIndirect(mod.Require)
 	mod.Cleanup()
-	sum := pins.GoSum
-	if !withOAuth2 {
-		var filtered bytes.Buffer
-		for line := range bytes.SplitAfterSeq(sum, []byte("\n")) {
-			name, _, _ := bytes.Cut(line, []byte(" "))
-			if !slices.Contains(oauth2Modules, string(name)) {
-				filtered.Write(line)
-			}
+	var sum bytes.Buffer
+	for line := range bytes.SplitAfterSeq(pins.GoSum, []byte("\n")) {
+		name, _, _ := bytes.Cut(line, []byte(" "))
+		if !slices.Contains(unused, string(name)) {
+			sum.Write(line)
 		}
-		sum = filtered.Bytes()
 	}
-	return mod, sum, nil
+	return mod, sum.Bytes(), nil
 }
