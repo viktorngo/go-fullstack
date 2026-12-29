@@ -4,7 +4,7 @@
 > example (`todo-api`, `todo-worker`, `todo.events`, the Todo schema) and have
 > not caught up with the Order API. Read them as a pattern, not as a deployment
 > of the Order example. See
-> [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
+> [Dormant demo entry points](../../README.md#dormant-demo-entry-points).
 
 The API Service exposes HTTP on 8000 and gRPC on 9000. Both Deployments
 start with two replicas and roll one extra pod at a time while keeping the
@@ -76,7 +76,7 @@ authentication, supply `ROLLOUT_GRPC_BEARER_TOKEN` in the environment.
 
 > Dormant: the Todo-era gRPC probe was removed with the Todo example, so the
 > script exits with a message. See
-> [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
+> [Dormant demo entry points](../../README.md#dormant-demo-entry-points).
 
 ```sh
 bash demos/deploy/kubernetes/verify-rollout.sh \

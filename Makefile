@@ -73,7 +73,7 @@ smoke-boilerplate:
 .PHONY: smoke-observability
 # Dormant: the observability demo has no smoke suite since the Todo example was removed
 smoke-observability:
-	@echo 'smoke-observability is dormant: its Todo-era suite was removed with the Todo example, and the observability demo has not caught up with the Order API. See README.md, "Dormant demo entry points".' >&2
+	@echo 'smoke-observability is dormant: its Todo-era suite was removed with the Todo example, and the observability demo has not caught up with the Order API. See demos/README.md, "Dormant demo entry points".' >&2
 	@exit 1
 
 # show help

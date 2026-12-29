@@ -1,56 +1,66 @@
-# Hướng dẫn sử dụng CLI của go-fullstack
+# CLI user guide
 
-`go-fullstack` tạo project Go/Kratos từ các component bạn chọn. Bạn có thể bắt đầu với một API và thêm gRPC, frontend, Kafka hoặc Temporal khi cần. Mỗi project nhận module Go riêng và cấu hình chạy. Mặc định project là một khung rỗng, chưa có resource nghiệp vụ nào. Thêm `--example order` nếu muốn có ví dụ Order (đơn hàng, tồn kho, outbox, consumer Kafka và workflow Temporal) làm mã mẫu.
+`go-fullstack` generates Go services built on Kratos from the components you
+choose. Start with one API, and add gRPC, a frontend, Kafka or Temporal when you
+need them.
 
-## 1. Cài CLI
+- [Install the CLI](#install-the-cli)
+- [Create and run a project](#create-and-run-a-project)
+- [Choose components](#choose-components)
+- [List, add and update components](#list-add-and-update-components)
+- [Run without Docker](#run-without-docker)
+- [Build the images](#build-the-images)
+- [Work with Claude Code](#work-with-claude-code)
+- [Troubleshooting](#troubleshooting)
 
-Cài CLI từ GitHub với Go **1.27 trở lên**. Binary chứa sẵn template nên bạn có thể tạo project mà không cần clone repo.
+## Install the CLI
+
+Install it from GitHub with Go **1.27 or later**. The binary contains the
+templates, so you do not need to clone this repository.
 
 ```sh
 go install github.com/viktorngo/go-fullstack@latest
 go-fullstack --help
 ```
 
-Nếu shell chưa tìm thấy `go-fullstack`, thêm thư mục mà `go env GOBIN` in ra vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`.
+If your shell cannot find `go-fullstack`, add the directory that `go env GOBIN`
+prints to `PATH`. If `GOBIN` is empty, add `$(go env GOPATH)/bin`.
 
-- Để tạo project, cần Make và Buf trên `PATH`. Nếu chưa có Buf, cài phiên bản dùng trong CI bằng `go install github.com/bufbuild/buf/cmd/buf@v1.76.0`. Lần sinh mã đầu tiên, Go tải các plugin protobuf theo phiên bản đã ghim.
-- Để chạy stack phát triển bằng container, dùng Docker với Docker Compose **v2.20.0 trở lên**.
-- Nếu build frontend trực tiếp trên máy, cần Node.js **22.18 trở lên** và npm. Docker tự cung cấp Node.js khi build frontend trong container.
+What else you need depends on what you do:
 
-Để build CLI từ mã nguồn đã clone, chạy `make cli` trong repo rồi dùng `./bin/go-fullstack`.
+| Task | Requirement |
+| --- | --- |
+| Create a project | Make and Buf on `PATH`. To install the Buf version that CI uses, run `go install github.com/bufbuild/buf/cmd/buf@v1.76.0`. |
+| Run the project in containers | Docker with Docker Compose **v2.20.0 or later** |
+| Build the frontend on your machine | Node.js **22.18 or later** and npm. A Docker build brings its own Node.js. |
 
-Mã Go của CLI nằm ở `main.go` (gốc repo) và `internal/`: `internal/cli` phân tích lệnh, `internal/project` sinh và cập nhật project. Khung rỗng mà CLI sinh ra khi không có `--example` nằm trong `scaffold/base/`; file Go ở đó mang đuôi `.go.tmpl` nên chỉ được build và test trong project sinh ra. Sau khi sửa khung, chạy `make test-skeleton` để sinh một project `none` đủ component rồi chạy `go vet ./...` và `go test ./...` trong đó. Nếu thay đổi ảnh hưởng tới mã sinh tự động (`conf.proto`, injector hoặc provider set của Wire), chạy `make skeleton-generated` để sinh lại `conf.pb.go.tmpl` và `wire_gen.go.tmpl`. Mã SPA trong `web/` của project được ghép từ bốn thư mục, thư mục sau ghi đè thư mục trước: `scaffold/base/web` (chung mọi framework), `scaffold/frontend/<react|vue|vanilla>`, `scaffold/examples/order/web` (mã Order chung) và `scaffold/examples/order/frontend/<react|vue|vanilla>` (trang Order của từng framework). Mã mẫu Order nằm riêng trong `scaffold/examples/order/` và chỉ được áp lên khi chạy với `--example order`. Nếu muốn sửa mẫu Order, chạy `make example-order` để sinh một project Order đầy đủ (mặc định dùng React; thêm `FRONTEND=vue` hoặc `FRONTEND=vanilla` để đổi framework). Sửa và kiểm thử trong project đó. Chỉ chép về `scaffold/examples/order/` những file đã có sẵn trong overlay hoặc file mới chỉ dành cho Order, đặt đúng logical path; riêng file Go cần thêm đuôi `.tmpl`. Thay đổi ở file dùng chung thì sửa thẳng trong `scaffold/base/`, không chép vào overlay. Xem [Work on the template](../README.md#work-on-the-template).
+The first code generation also downloads the pinned protobuf plugins.
 
-## 2. Tạo và chạy project đầu tiên
+To build the CLI from a clone of this repository, run `make cli` and use
+`./bin/go-fullstack`. To change the templates, see
+[Template development](template-development.md).
 
-Chạy từ thư mục cha nơi bạn muốn đặt project. Thay `example.com/my-service` bằng module Go của bạn. Thư mục `my-service` sẽ được CLI tạo.
+## Create and run a project
+
+Run this from the directory that will contain the project. Replace
+`example.com/my-service` with your Go module path. The CLI creates the
+`my-service` directory, which must not exist yet.
 
 ```sh
 go-fullstack new my-service --module example.com/my-service
 ```
 
-Menu có hai bước:
+A menu asks two questions:
 
-1. Chọn component: dùng ↑/↓ để di chuyển, Space để đánh dấu và Enter để xác nhận.
-2. Chọn frontend: dùng ↑/↓ để di chuyển và Enter để chọn `frontend-react`, `frontend-vue`, `frontend-vanilla` hoặc `none`. Mục `none` chỉ xuất hiện khi bước 1 đã chọn ít nhất một component.
+1. **Components.** Press ↑/↓ to move, Space to select and Enter to confirm.
+2. **Frontend.** Press ↑/↓ to move and Enter to pick `frontend-react`,
+   `frontend-vue`, `frontend-vanilla` or `none`. `none` appears only when you
+   selected a component in the first step.
 
-Mỗi project có tối đa một frontend. Muốn đổi framework thì tạo project mới. Agent Harness Kit luôn được cài nên không có trong menu. Chọn ít nhất một component chạy được. Sau đó, dùng Docker Compose để chạy các component đã chọn.
+Select at least one component that runs. A project has at most one frontend; to
+change the framework, create a new project.
 
-### Chọn khung rỗng hay mẫu Order
-
-Khi không có `--example`, CLI sinh khung rỗng: `api/` chưa có proto, `ProviderSet` của `biz`, `data` và `service` còn rỗng, REST chỉ phục vụ health probe và một tài liệu OpenAPI rỗng, `consumer` và `worker` chưa đăng ký handler hay workflow nào, còn frontend hiển thị trang giới thiệu tĩnh. README của project giải thích layering contract và các bước thêm resource đầu tiên. `make lint-arch` và `internal/archtest` kiểm tra luật import giữa các lớp. Mã Order cũng nằm trong `.claude/agent-harness/references/examples/order/` của Agent Harness Kit để agent tham khảo và không được biên dịch, còn `.claude/agent-harness/references/pattern-map.md` chỉ ra file mẫu cần chép cho từng loại yêu cầu.
-
-Thêm `--example order` để sinh bản đầy đủ có ví dụ Order: proto cho đơn hàng và tồn kho, schema Ent và migration, outbox, consumer Kafka, workflow Temporal `OrderFulfillment`, cronjob hủy các đơn `PENDING` quá hạn và SPA Order của frontend đã chọn.
-
-```sh
-go-fullstack new order-demo --module example.com/order-demo --components rest,frontend-react --example order
-```
-
-Cờ chỉ nhận giá trị `order` và cần ít nhất một trong các component `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. CLI ghi lựa chọn vào khóa `example` của `.boilerplate.json`, và `go-fullstack add` về sau làm theo khóa này. Khóa `example` là bắt buộc: `.boilerplate.json` thiếu khóa này, hoặc ghi giá trị đã bị bỏ như `todo`, bị từ chối và CLI liệt kê các giá trị hợp lệ (`none`, `order`).
-
-`.boilerplate.json` ghi `"version": 3`. Project do CLI cũ tạo (version 1 hoặc 2) không được hỗ trợ: `list`, `add` và `update` từ chối và hướng dẫn dùng go-fullstack v0.2.0 cho project đó.
-
-Tên biến môi trường của Compose bắt đầu bằng một tiền tố. Với khung rỗng, tiền tố là phần cuối của module viết hoa, ký tự không hợp lệ đổi thành `_`, ví dụ `MY_SERVICE` cho `example.com/my-service`. Với `--example order`, tiền tố là `ORDER`. Các ví dụ dưới đây viết `<PREFIX>`.
+Then start the project:
 
 ```sh
 cd my-service
@@ -59,94 +69,231 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Xem `README.md` trong project để biết URL và cấu hình của các component đã chọn. Nếu đã chọn `rest`, thêm `<PREFIX>_SWAGGER_ENABLED=true` trước lệnh `docker compose up` để bật Swagger UI. Với project `--example order`, dùng **Try it out** và **Execute** để gọi `GET /v1/orders/list`. Khung rỗng chỉ có tài liệu OpenAPI rỗng cho tới khi bạn thêm proto đầu tiên. [Swagger UI](http://127.0.0.1:8000/api/docs)
-
-Swagger mặc định tắt. Khi chạy production, không đặt `KRATOS_SWAGGER_ENABLED`, hoặc đặt biến này thành `false`. Với Compose, biến tương ứng là `<PREFIX>_SWAGGER_ENABLED`.
-
-File trong `configs/` khai báo các giá trị thay đổi theo môi trường ở dạng `${TÊN:mặc định}`, và biến môi trường `KRATOS_TÊN` ghi đè giá trị mặc định. README của project liệt kê tất cả các biến mà project đọc. [Bảng biến môi trường](../scaffold/base/README.md#environment-variables)
-
-Xem log hoặc dừng stack bằng các lệnh sau.
+The project's `README.md` lists the URLs and settings of the components. To
+follow the logs or stop the stack:
 
 ```sh
-docker compose logs -f
-# Dừng xem log bằng Ctrl+C, rồi dừng stack khi xong.
+docker compose logs -f     # press Ctrl+C to stop following
 docker compose down
 ```
 
-CLI gợi ý `example.com/my-service` khi bạn bỏ qua `--module`. Với script hoặc CI, truyền cả `--module` và `--components` sau tên thư mục để bỏ qua các câu hỏi tương tác. CLI không hỏi về `--example`; bỏ cờ này nghĩa là dùng khung rỗng.
+### Create a project from a script
 
-`go-fullstack new` tạo sẵn `.gitlab-ci.yml` ở thư mục gốc. Commit file này cùng project và push lên GitLab có runner hỗ trợ chạy container. Pipeline build và test Go khi push hoặc mở merge request. Nếu có frontend, pipeline chạy lint, test và build SPA đã cài. Nếu có `rest`, `grpc`, `consumer` hoặc `worker`, pipeline áp dụng migration lên một MySQL tạm; project Order còn so migration với schema Ent và chạy test outbox. Các job tùy chọn tự nhận component được thêm sau bằng `go-fullstack add`. [Hướng dẫn GitLab CI trong README mẫu](../scaffold/base/README.md#gitlab-ci)
+Pass `--module` and `--components` after the directory name to skip the
+questions:
 
-## 3. Chọn component
+```sh
+go-fullstack new my-service --module example.com/my-service --components rest,grpc
+```
 
-Chọn ít nhất một component chạy được. Có thể chọn nhiều mode trong cùng một project, nhưng chỉ một trong ba frontend.
+Without `--module`, the CLI suggests `example.com/my-service`. It never asks about
+`--example`; without that flag you get the empty skeleton.
 
-| Component | Mục đích | Phụ thuộc khi chạy |
+### Empty skeleton or Order example
+
+**Empty skeleton (default).** The project builds and runs but has no business
+code:
+
+- `api/` has no proto files, and the provider sets of `biz`, `data` and `service`
+  are empty.
+- REST serves only health probes and an empty OpenAPI document.
+- `consumer` and `worker` register no handlers or workflows.
+- The frontend shows a static intro page.
+
+The project's README explains the layers and the steps to add your first
+resource. `make lint-arch` and `internal/archtest` check the import rules between
+layers.
+
+**Order example.** Add `--example order` for a complete application: protos for
+orders and inventory, an Ent schema with migrations, an outbox, a Kafka
+consumer, the `OrderFulfillment` Temporal workflow, a cronjob that recovers or
+cancels stuck `PENDING` orders, and an Order UI in the frontend you chose.
+[What the example shows](order-example.md)
+
+```sh
+go-fullstack new order-demo --module example.com/order-demo --components rest,frontend-react --example order
+```
+
+The flag accepts only `order` and needs at least one of `rest`, `grpc`,
+`consumer`, `worker` or a frontend.
+
+The Agent Harness Kit in every project also has the Order code, as reference
+files that are not compiled: `.claude/agent-harness/references/examples/order/`.
+`.claude/agent-harness/references/pattern-map.md` says which file to copy for each
+kind of request.
+
+### The project manifest
+
+The CLI records your choices in `.boilerplate.json`. Commit this file, so that
+everyone on the team works with the same list of components.
+
+- `example` is `none` or `order`, and `go-fullstack add` follows it. The CLI
+  rejects a manifest without this key or with a removed value such as `todo`, and
+  lists the valid values.
+- `version` is `3`. Projects made by an older CLI (version 1 or 2) are not
+  supported: `list`, `add` and `update` refuse them and tell you to use
+  go-fullstack v0.2.0.
+
+### Settings
+
+Files in `configs/` declare the values that change between environments as
+`${NAME:default}`. The environment variable `KRATOS_NAME` overrides the default.
+[All environment variables](../scaffold/base/README.md#environment-variables)
+
+Compose variables start with a prefix, written `<PREFIX>` in this guide:
+
+| Project | Prefix | Example |
 | --- | --- | --- |
-| `rest` | API HTTP với hợp đồng OpenAPI | MySQL |
-| `grpc` | API gRPC với hợp đồng protobuf | MySQL |
-| `oauth2` | Xác thực JWT qua JWKS và kiểm tra scope cho API | `rest` hoặc `grpc` và một IdP khi bật xác thực |
-| `consumer` | Đọc Kafka và chuyển sự kiện từ outbox | MySQL và Kafka |
-| `worker` | Chạy workflow và activity của Temporal | MySQL và Temporal |
-| `cronjob` | Chạy tác vụ một lần rồi thoát | Lịch chạy bên ngoài nếu cần chạy định kỳ |
-| `frontend-react` | SPA dùng React | REST backend |
-| `frontend-vue` | SPA dùng Vue | REST backend |
-| `frontend-vanilla` | SPA dùng TypeScript thuần | REST backend |
+| Empty skeleton | The last part of the module path in upper case, with invalid characters changed to `_` | `MY_SERVICE` for `example.com/my-service` |
+| `--example order` | `ORDER` | `ORDER_HTTP_PORT` |
 
-Dù chọn framework nào, mã nguồn frontend nằm trong `web/`, còn mode của server, service Compose và target của Dockerfile đều tên là `frontend`.
+### Swagger UI
 
-Compose khởi động các dịch vụ phụ thuộc cho những component đã cài. Nếu chỉ chọn frontend, trỏ `FRONTEND_API` đến REST backend mà container có thể truy cập. Mặc định trong Compose là `http://host.docker.internal:8000`.
+Swagger UI is off by default. With `rest` installed, turn it on for local
+development:
 
-Trong khung rỗng, Compose vẫn khởi động MySQL cho `rest`, `grpc`, `consumer` và `worker`, nhưng cấu hình chưa khai báo database nên ứng dụng chưa kết nối tới MySQL; chỉ job `migrate` kết nối để áp dụng `deploy/migrations/`. Cột phụ thuộc trong bảng trên mô tả project `--example order`.
+```sh
+<PREFIX>_SWAGGER_ENABLED=true docker compose up --build -d
+```
 
-### Cổng trên máy khi chạy Compose
+Open [Swagger UI](http://127.0.0.1:8000/api/docs). In an Order project, use
+**Try it out** and **Execute** to call `GET /v1/orders/list`. In an empty skeleton
+the document stays empty until you add your first proto.
 
-| Component | Cổng mặc định | Biến đổi cổng |
+In production, leave `KRATOS_SWAGGER_ENABLED` unset or set it to `false`.
+
+### GitLab CI
+
+Every project has a `.gitlab-ci.yml`. Commit it and push to a GitLab server with a
+runner that can run containers. The pipeline runs on pushes and merge requests:
+
+- It always builds and tests the Go code.
+- With a frontend, it lints, tests and builds the SPA.
+- With `rest`, `grpc`, `consumer` or `worker`, it applies the migrations to a
+  temporary MySQL. An Order project also compares the migrations with the Ent
+  schema and runs the outbox tests.
+
+The optional jobs pick up components that you add later with `go-fullstack add`.
+[GitLab CI jobs](../scaffold/base/README.md#gitlab-ci)
+
+## Choose components
+
+A project can have several components, but only one of the three frontends.
+
+| Component | Purpose | Needs at run time |
+| --- | --- | --- |
+| `rest` | HTTP API with an OpenAPI contract | MySQL |
+| `grpc` | gRPC API with a protobuf contract | MySQL |
+| `oauth2` | Checks JWTs against a JWKS, and the scopes of each API call | `rest` or `grpc`, and an identity provider once authentication is on |
+| `consumer` | Reads Kafka and relays events from the outbox | MySQL and Kafka |
+| `worker` | Runs Temporal workflows and activities | MySQL and Temporal |
+| `cronjob` | Runs a task once and exits | An external scheduler if it must run regularly |
+| `frontend-react` | SPA with React | A REST backend |
+| `frontend-vue` | SPA with Vue | A REST backend |
+| `frontend-vanilla` | SPA with plain TypeScript | A REST backend |
+
+The "Needs at run time" column describes an Order project. In an empty skeleton,
+Compose still starts MySQL for `rest`, `grpc`, `consumer` and `worker`, but the
+configuration declares no database, so the application does not connect to it.
+Only the `migrate` job does, to apply `deploy/migrations/`.
+
+Whichever framework you choose, the frontend's source is in `web/`, and its
+server mode, Compose service and Dockerfile target are all called `frontend`.
+
+The Agent Harness Kit is always installed, so it is not in the menu.
+
+### Ports on your machine
+
+| Component | Default port | Variable |
 | --- | --- | --- |
 | `rest` | `8000` | `<PREFIX>_HTTP_PORT` |
 | `grpc` | `9000` | `<PREFIX>_GRPC_PORT` |
-| `frontend-react`, `frontend-vue` hoặc `frontend-vanilla` | `3000` | `<PREFIX>_FRONTEND_PORT` |
-| MySQL (khi có `rest`, `grpc`, `consumer` hoặc `worker`) | `13306` | `<PREFIX>_MYSQL_PORT` |
+| `frontend-react`, `frontend-vue` or `frontend-vanilla` | `3000` | `<PREFIX>_FRONTEND_PORT` |
+| MySQL (with `rest`, `grpc`, `consumer` or `worker`) | `13306` | `<PREFIX>_MYSQL_PORT` |
 
-MySQL trong Compose là database của project khi phát triển trên máy; không cần mở thêm MySQL khác. `make test-mysql` khởi động riêng service này rồi chạy các test cần MySQL. File Compose chỉ dùng cho môi trường local, không dùng cho production.
+If a port is taken, set its variable in the environment or in Compose's `.env`
+file. For example, with `ORDER_FRONTEND_PORT=3100` in an Order project, the
+frontend is at `http://127.0.0.1:3100`.
 
-Đặt biến trong môi trường hoặc trong file `.env` của Compose nếu cổng đang được dùng. Ví dụ, trong project `--example order`, đặt `ORDER_FRONTEND_PORT=3100` rồi truy cập frontend ở `http://127.0.0.1:3100`. Đặt các tùy chỉnh Compose trong `compose.override.yaml`. Nếu project dùng file Compose riêng, thêm `./compose.boilerplate.yaml` vào `include` để dùng các dịch vụ CLI sinh ra.
+### Compose services
 
-## 4. Xem, thêm và cập nhật component
+Compose starts what the installed components depend on. The Compose files are for
+local development, not for production.
 
-Chạy trong project đã sinh hoặc một thư mục con của project.
+- **MySQL.** This is the project's development database; you do not need another
+  one. `make test-mysql` starts only this service and runs the tests that need
+  MySQL.
+- **Frontend without `rest`.** Point `FRONTEND_API` to a REST backend that the
+  container can reach. The default in Compose is
+  `http://host.docker.internal:8000`.
+- **Your own changes.** Put them in `compose.override.yaml`. If the project has its
+  own Compose file, add `./compose.boilerplate.yaml` to its `include` list to use
+  the generated services.
+
+## List, add and update components
+
+Run these commands in the project or in one of its subdirectories:
 
 ```sh
-go-fullstack list                      # [x] là đã cài, [ ] là chưa cài
-go-fullstack add grpc worker           # thêm theo tên
-go-fullstack add                       # chọn trong menu các component còn lại
-go-fullstack update                    # cập nhật các component đã cài
-go-fullstack update --dry-run          # xem trước file sẽ tạo hoặc sửa
-go run ./cmd/server -h                 # xem các mode đã cài
+go-fullstack list                      # [x] is installed, [ ] is not
+go-fullstack add grpc worker           # add by name
+go-fullstack add                       # choose from the remaining components
+go-fullstack update                    # upgrade the installed components
+go-fullstack update --dry-run          # preview the files it would create or change
+go run ./cmd/server -h                 # show the installed modes
 ```
 
-`add` nhận tên cách nhau bằng dấu cách hoặc dấu phẩy. Lệnh ghi thêm mã và cấu hình cho component mới, cập nhật `.boilerplate.json` và có thể cập nhật `go.mod`, `go.sum` và `compose.boilerplate.yaml` khi thêm runtime. CLI giữ các file ứng dụng hiện có và báo lỗi nếu file mới bị trùng tên. Chạy lại `add` cho component đã cài là an toàn. Khi project đã có frontend, menu không còn bước chọn frontend và `add` từ chối frontend thứ hai.
+### Add
 
-Chọn `oauth2` cùng `rest` hoặc `grpc` khi tạo project, ví dụ
-`go-fullstack new my-service --module example.com/my-service --components rest,oauth2`.
-Với project đã có API, chạy `go-fullstack add oauth2`. Sau khi cài, đặt
-`KRATOS_OAUTH2_ENABLED=true` và cấu hình issuer, audience và JWKS URL để bật
-xác thực. Các giá trị này được khai báo trong `configs/oauth2.yaml`. Handler đọc `sub` và các scope của token bằng
-`service.CallerFromContext`. [Cấu hình OAuth2](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
+Separate names with spaces or commas. `add` writes the code and configuration of
+the new components and updates `.boilerplate.json`. When it adds a runtime, it may
+also update `go.mod`, `go.sum` and `compose.boilerplate.yaml`.
 
-Commit `.boilerplate.json` cùng các file được sinh để cả nhóm dùng chung danh sách component. Sau khi thêm runtime, chạy lại `docker compose up --build -d` để Compose cập nhật stack, hoặc khởi động lại các tiến trình chạy trực tiếp.
+- It keeps your existing application files, and reports an error if a new file has
+  the same name as one of yours.
+- Adding an installed component again is safe.
+- Once the project has a frontend, the menu skips that step and `add` refuses a
+  second one.
 
-`go-fullstack update` dùng manifest `.boilerplate.json` để xác định component đã cài. Hiện lệnh này thêm Swagger UI cho project có `rest` nhưng chưa có Swagger, và giữ mặc định tắt. Lệnh giữ các handler, README và Compose override của project, đồng thời báo lỗi trước khi áp dụng nếu gặp xung đột. Có thể chạy lại lệnh.
+Afterwards, run `docker compose up --build -d` again, or restart the processes
+that you run directly.
 
-`go-fullstack update --dry-run` liệt kê file sẽ tạo hoặc sửa và báo lỗi khi gặp xung đột. Chế độ này chỉ đọc project. Nếu một lần cập nhật trước còn dang dở, bản xem trước sẽ báo cần khôi phục giao dịch đó.
+### Update
 
-Sau khi cập nhật, chạy `<PREFIX>_SWAGGER_ENABLED=true docker compose up --build -d` để bật Swagger khi phát triển. [Swagger UI](http://127.0.0.1:8000/api/docs)
+`update` reads `.boilerplate.json` to find the installed components. Today it adds
+Swagger UI, off by default, to a `rest` project that lacks it. It keeps your
+handlers, README and Compose overrides, and reports a conflict before it changes
+anything. You can run it again safely.
 
-## 5. Chạy trực tiếp trong lúc phát triển
+`update --dry-run` lists the files it would create or change and reports
+conflicts. It only reads the project. If an earlier update was interrupted, the
+preview says that it must be recovered first.
 
-Trong project đã sinh, chạy mỗi mode trong một tiến trình riêng. Giá trị mặc định khi bỏ tên mode là component chạy được đầu tiên theo thứ tự checklist lúc tạo project. Dùng tên mode rõ ràng khi viết script.
+### Turn on OAuth2
 
-Ví dụ với `rest` và `frontend-react` đã cài. Với project `--example order`, khởi động MySQL trong Compose và đặt `KRATOS_DATABASE_SOURCE` bằng các lệnh ở mục "Run components directly" trong README của project; DSN cần `parseTime=true&loc=UTC`. Khung rỗng chưa cần database. Sau đó chạy:
+Choose `oauth2` together with `rest` or `grpc` when you create the project:
+
+```sh
+go-fullstack new my-service --module example.com/my-service --components rest,oauth2
+```
+
+In a project that already has an API, run `go-fullstack add oauth2`.
+
+Authentication stays off until you set `KRATOS_OAUTH2_ENABLED=true` and configure
+the issuer, audience and JWKS URL, which are declared in `configs/oauth2.yaml`.
+Handlers read the token's `sub` and scopes with `service.CallerFromContext`.
+[OAuth2 settings](../scaffold/base/README.md#oauth2-for-rest-and-grpc)
+
+## Run without Docker
+
+Run each mode in its own process. If you leave out the mode, the project starts
+the first runtime that was selected when it was created, in menu order. Always
+name the mode in scripts.
+
+This example has `rest` and `frontend-react` installed. An Order project needs a
+database first: start the MySQL of Compose and set `KRATOS_DATABASE_SOURCE` with
+the commands under "Run components directly" in the project's README. The DSN needs
+`parseTime=true&loc=UTC`. An empty skeleton needs no database yet.
 
 ```sh
 # Terminal 1
@@ -157,9 +304,17 @@ make frontend
 go run ./cmd/server frontend -conf ./configs
 ```
 
-SPA chạy trực tiếp mặc định ở `127.0.0.1:3000` và gọi REST ở `127.0.0.1:8000`. Đặt `FRONTEND_ADDR` để đổi địa chỉ SPA hoặc `FRONTEND_API` để dùng REST backend khác. Kiểm tra readiness của REST bằng `curl -fsS http://127.0.0.1:8081/readyz` khi chạy trực tiếp với cấu hình mặc định.
+The SPA is at `http://127.0.0.1:3000` and calls REST at `127.0.0.1:8000`. Set
+`FRONTEND_ADDR` to change the SPA's address, or `FRONTEND_API` to use another REST
+backend. To check that REST is ready:
 
-Khi đang phát triển giao diện, bạn có thể dùng dev server của Vite thay cho bản build:
+```sh
+curl -fsS http://127.0.0.1:8081/readyz
+```
+
+### Develop the frontend
+
+Use the Vite dev server instead of a build:
 
 ```sh
 cd web
@@ -167,43 +322,102 @@ npm ci
 npm run dev
 ```
 
-Dev server chạy ở `http://localhost:5173`, tự nạp lại khi mã thay đổi và chuyển các request `/v1` đến `FRONTEND_API`, mặc định là `http://127.0.0.1:8000`.
+It runs at `http://localhost:5173`, reloads when the code changes, and sends `/v1`
+requests to `FRONTEND_API`, by default `http://127.0.0.1:8000`.
 
-Chạy `go test ./...` để kiểm tra project. Sau khi sửa protobuf, Ent hoặc Wire, dùng `make all` để sinh lại mã. `make test-frontend` và `make lint-frontend` chạy test và lint của frontend (cấu hình lint ở `web/eslint.config.mjs`). Nếu đã cài `rest` cùng một frontend và cần cập nhật SDK TypeScript trong `web/src/api/generated/` theo hợp đồng mới, chạy `make client-ts`.
+### Test and regenerate
 
-## 6. Dùng Agent Harness Kit
-
-Agent Harness Kit hướng dẫn Claude Code làm việc theo cấu trúc của project, gồm backend Go và frontend TypeScript. Mọi project mới đều có sẵn kit này; `add` và `update` không thay đổi các file của kit. Chạy `claude` từ thư mục gốc project; Claude Code tự nạp `.claude/` và `CLAUDE.md`.
-
-Hãy mô tả tính năng bạn cần. Claude đi qua bốn bước và chờ bạn trả lời sau mỗi bước trong ba bước đầu:
-
-| Bước | Skill | Kết quả | Bạn trả lời |
-| --- | --- | --- | --- |
-| 1 | `/brainstorm` | Câu hỏi, sau đó là các hướng làm kèm đề xuất; chưa sửa file nào | Chọn hướng |
-| 2 | `/write-spec` | Spec trong `docs/specs/`, có bảng thay đổi theo từng lớp | Duyệt spec |
-| 3 | `/write-plan` | Plan trong `docs/plans/`, mỗi task có file cần sửa, file mẫu và cách kiểm tra | Duyệt plan |
-| 4 | `/implement-plan` | Mã và test, commit theo từng task trên nhánh riêng | |
-
-Thay đổi nhỏ và rõ ràng được làm ngay, không cần spec hay plan. Nói "làm luôn" để bỏ qua các lần duyệt: test vẫn chạy, và Claude không commit nếu bạn không yêu cầu.
-
-Khi làm giao diện mới cho `frontend-react` và `frontend-vue`, Claude mặc định dùng shadcn. Muốn dùng thư viện khác, hãy nêu tên trong yêu cầu, hoặc ghi vào mục "Project rules" của `CLAUDE.md` để áp dụng cho mọi yêu cầu. App đã có thư viện component thì giữ thư viện đó; app TypeScript thuần `frontend-vanilla` không dùng được shadcn.
-
-Cách bật kiểm tra trước commit và cách lấy bộ kit mới hơn nằm trong [README mẫu](../scaffold/base/README.md#agent-harness-kit).
-
-## Xử lý lỗi thường gặp
-
-| Hiện tượng | Cách xử lý |
+| Command | Use it to |
 | --- | --- |
-| Shell báo không tìm thấy `go-fullstack` | Thêm thư mục từ `go env GOBIN` vào `PATH`. Khi `GOBIN` trống, dùng `$(go env GOPATH)/bin`. |
-| `no generated project found` khi chạy `list` hoặc `add` | Vào project đã tạo bằng CLI và kiểm tra `.boilerplate.json` còn ở thư mục gốc. |
-| `already exists` khi chạy `new` | Chọn thư mục đích chưa tồn tại. |
-| `unknown example` hoặc `example order requires` khi chạy `new` | `--example` chỉ nhận `order` và cần ít nhất một trong `rest`, `grpc`, `consumer`, `worker` hoặc một frontend. Bỏ cờ để dùng khung rỗng. |
-| `a project has one frontend` khi chạy `new` hoặc `add` | Chỉ chọn một trong `frontend-react`, `frontend-vue`, `frontend-vanilla`. Muốn đổi framework thì tạo project mới. |
-| `.boilerplate.json was created by an older go-fullstack version` | Project do CLI cũ tạo không được hỗ trợ. Dùng go-fullstack v0.2.0 cho project đó. |
-| `already exists` khi chạy `add` | Kiểm tra file bị trùng mà CLI báo. So sánh và tích hợp theo cấu hình của project trước khi thử lại. |
-| `generate protobufs` thất bại | Kiểm tra Make, Buf và Go trên `PATH`, rồi xem lỗi plugin hoặc tải dependency trong output. |
-| `project is locked` hoặc phiên `add` trước bị ngắt | Đợi lệnh đang chạy kết thúc. Nếu tiến trình đã dừng, chạy lại `go-fullstack add` để CLI khôi phục từ journal trong `.boilerplate.lock/`. |
-| CLI báo có backup từ phiên bản cũ | Kiểm tra và khôi phục backup trước khi dọn lock cũ. Nếu CLI báo một file đã được sửa sau khi sinh, giữ bản chỉnh sửa và xử lý file được nêu trước khi thử lại. |
-| SPA tải được nhưng gọi API lỗi | Xem log REST, kiểm tra API đã sẵn sàng và `FRONTEND_API` trỏ đến địa chỉ phù hợp với nơi Go frontend đang chạy. |
+| `go test ./...` | Test the project |
+| `make all` | Regenerate code after a protobuf, Ent or Wire change |
+| `make test-frontend` | Run the frontend tests |
+| `make lint-frontend` | Lint the frontend (`web/eslint.config.mjs`) |
+| `make client-ts` | Update the TypeScript SDK in `web/src/api/generated/` after a contract change. Needs `rest` and a frontend. |
 
-README trong project được sinh có thêm cấu hình và lệnh cho từng runtime. Xem [README mẫu](../scaffold/base/README.md) nếu bạn muốn đọc trước khi tạo project.
+## Build the images
+
+Run these commands from the project root. They use `my-service` as the image
+name.
+
+The default build produces one image for the backend modes. It starts the
+project's default mode; name another mode to run it:
+
+```sh
+docker build -t my-service .
+docker run --rm -p 8000:8000 my-service rest
+docker run --rm my-service worker
+```
+
+The image reads its settings from `/app/configs`, a copy of the project's
+`configs/`. Pass the `KRATOS_*` variables of your environment with `-e` or
+`--env-file`, and keep secrets out of the image. To use other files, mount them
+over that directory:
+
+```sh
+docker run --rm -p 8000:8000 -v "$PWD/my-configs:/app/configs:ro" my-service rest
+```
+
+With a frontend installed, build the `frontend` target. A Node.js stage builds the
+SPA, and the Go server serves it on port `3000`:
+
+```sh
+docker build --target frontend -t my-service-frontend .
+docker run --rm -p 3000:3000 \
+  --add-host host.docker.internal:host-gateway \
+  -e FRONTEND_API=http://host.docker.internal:8000 my-service-frontend
+```
+
+This example calls a REST API that runs on your machine. If REST runs in a
+container on the same Docker network, set `FRONTEND_API` to its service URL.
+
+To deploy to a cluster, follow the
+[Kubernetes guide](../scaffold/base/deploy/kubernetes/README.md).
+
+## Work with Claude Code
+
+Every new project includes the Agent Harness Kit, which teaches Claude Code the
+structure of the Go backend and the TypeScript frontend. Run `claude` from the
+project root; it loads `.claude/` and `CLAUDE.md` by itself.
+
+Describe the feature you need. Claude goes through four steps and waits for your
+answer after each of the first three:
+
+| Step | Skill | Result | You answer |
+| --- | --- | --- | --- |
+| 1 | `/brainstorm` | Questions, then approaches with a recommendation. No file changes. | Pick an approach |
+| 2 | `/write-spec` | A spec in `docs/specs/` that maps the change to the layers | Approve the spec |
+| 3 | `/write-plan` | A plan in `docs/plans/`; each task names its files, an example to follow and a check | Approve the plan |
+| 4 | `/implement-plan` | Code and tests, committed task by task on a separate branch | |
+
+- **Small changes.** Claude makes a small, clear change right away, without a spec
+  or plan.
+- **Skipping approvals.** Say "just do it". Tests still run, and Claude commits
+  nothing unless you ask.
+- **UI library.** New UI in `frontend-react` and `frontend-vue` uses shadcn. To use
+  another library, name it in your request, or under "Project rules" in
+  `CLAUDE.md` for every request. An app that already has a component library keeps
+  it. `frontend-vanilla` cannot use shadcn.
+
+`add` and `update` never change the kit's files. The generated project guide
+explains the optional commit gate and how to get a newer kit.
+[Agent Harness Kit](../scaffold/base/README.md#agent-harness-kit)
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| The shell cannot find `go-fullstack` | Add the directory that `go env GOBIN` prints to `PATH`. If `GOBIN` is empty, use `$(go env GOPATH)/bin`. |
+| `new` reports `already exists` | Choose a target directory that does not exist. |
+| `new` reports `unknown example` or `example order requires` | `--example` accepts only `order` and needs at least one of `rest`, `grpc`, `consumer`, `worker` or a frontend. Leave the flag out to get the empty skeleton. |
+| `new` or `add` reports `a project has one frontend` | Pick only one of `frontend-react`, `frontend-vue` and `frontend-vanilla`. To change the framework, create a new project. |
+| `generate protobufs` fails | Check that Make, Buf and Go are on `PATH`, then look in the output for plugin or download errors. |
+| `list` or `add` reports `no generated project found` | Change to a project that the CLI created, and check that `.boilerplate.json` is still at its root. |
+| `.boilerplate.json was created by an older go-fullstack version` | Projects from an older CLI are not supported. Use go-fullstack v0.2.0 for that project. |
+| `add` reports `already exists` | Look at the file that the CLI names. Compare it with yours and merge the two by hand before you try again. |
+| `project is locked`, or an earlier `add` was interrupted | Wait for the running command to finish. If its process has stopped, run `go-fullstack add` again; the CLI recovers from the journal in `.boilerplate.lock/`. |
+| The CLI reports backups from an older version | Check and restore the backups before you remove the old lock. If the CLI says that a file changed after it was generated, keep your edits and resolve that file before you try again. |
+| The SPA loads but its API calls fail | Check the REST log and that the API is ready. `FRONTEND_API` must be reachable from where the Go frontend server runs. |
+
+The README of a generated project has the settings and commands of each runtime.
+You can [read it here](../scaffold/base/README.md) before you create a project.

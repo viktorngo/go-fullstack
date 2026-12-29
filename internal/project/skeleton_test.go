@@ -158,7 +158,7 @@ func TestSkeletonHasNoExample(t *testing.T) {
 
 // rootTreeDirs are the directories that make up the example-free skeleton and
 // must not mention the example's domain. The operations demos under demos/
-// still describe the retired Todo stack and are not scanned; README.md,
+// still describe the retired Todo stack and are not scanned; demos/README.md,
 // "Dormant demo entry points", lists them.
 var rootTreeDirs = []string{baseDir, frontendDir}
 

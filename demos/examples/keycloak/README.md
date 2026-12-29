@@ -8,7 +8,7 @@ Run this from the repository root with Docker, Go, Bash, curl, and OpenSSL.
 > defines `todo.*` scopes and the `todo-api` audience. The Order example uses
 > `orders.read`, `orders.write`, `inventory.read`, `inventory.write` and the
 > `order-api` audience; its README lists them. See
-> [Dormant demo entry points](../../../README.md#dormant-demo-entry-points).
+> [Dormant demo entry points](../../README.md#dormant-demo-entry-points).
 
 ```sh
 bash demos/examples/keycloak/smoke.sh

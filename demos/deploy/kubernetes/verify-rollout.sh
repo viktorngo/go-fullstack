@@ -9,7 +9,7 @@ fi
 kube=(kubectl --context "$1" --namespace "$2")
 directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Dormant: the gRPC probe (tag rollout_probe) was removed with the Todo example,
-# and this demo has not caught up with the Order API. See README.md,
+# and this demo has not caught up with the Order API. See demos/README.md,
 # "Dormant demo entry points".
 if [[ ! -f $directory/rollout_grpc.go ]]; then
   printf 'verify-rollout.sh is dormant: its Todo-era gRPC probe was removed with the Todo example, and the Kubernetes demo has not caught up with the Order API.\n' >&2

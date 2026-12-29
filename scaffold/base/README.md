@@ -4,38 +4,21 @@ Generated with go-fullstack. This Kratos starter keeps protobuf DTOs in `api/`, 
 
 The project starts without any business resource: `api/` is empty, the usecase,
 service and repo sets are empty, and REST serves only health probes and an empty
-OpenAPI document. Add your first resource by following the steps below.
+OpenAPI document. [Quick Start](#quick-start) runs it, and
+[Add your first resource](#add-your-first-resource) builds the first API.
 
-## Layering contract
-
-Three model shapes flow through three layers. `biz` owns the domain object
-(DO), `data` owns the persistent object (PO), and `service` converts at its
-boundary.
-
-```
-client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
-```
-
-| Layer | Owns | Speaks at its boundary | Never imports |
-| --- | --- | --- | --- |
-| `internal/service` | nothing | DTO (proto in `api/`) to DO | `internal/data`, storage clients |
-| `internal/biz` | DO, usecase, repo interface, typed errors | DO | `internal/service`, `internal/data`, storage clients, DTOs (except error reason enums) |
-| `internal/data` | PO, repo implementation, shared clients in `*Data` | DO to PO | `internal/service`, DTOs |
-
-- `biz` declares the `<Resource>Repo` interface; `data` implements it, and its
-  constructor returns the interface: `func New<Resource>Repo(d *Data) biz.<Resource>Repo`.
-- `service` validates requests, converts DTO to DO, calls the usecase and
-  returns `biz` errors. It holds no business rules and no storage access.
-- Clients see the reason and message of a typed error. `observability.Server`
-  replaces every other error and every 500 with `internal error` (gRPC
-  `Internal`) and logs the original, so a message in a typed error must be
-  safe to show. A handler that is not generated from a proto gets this only
-  when it runs through `ctx.Middleware`.
-- `data` maps driver errors to `biz` typed errors and keeps driver types inside
-  `internal/data`.
-- Pass the incoming `ctx` down every call. Do not create `context.Background()`
-  in `service`, `biz` or `data`.
-- `cmd/server/components/` is the only place that wires all layers, through Wire.
+- [Quick Start](#quick-start)
+- [Manage components](#manage-components)
+- [Layering contract](#layering-contract)
+- [Before you start](#before-you-start)
+- [Add your first resource](#add-your-first-resource)
+- [OAuth2 for REST and gRPC](#oauth2-for-rest-and-grpc)
+- [GitLab CI](#gitlab-ci)
+- [Agent Harness Kit](#agent-harness-kit)
+- [Docker Compose configuration](#docker-compose-configuration)
+- [Observability](#observability)
+- [Kubernetes](#kubernetes)
+- [Run components directly](#run-components-directly)
 
 ## Quick Start
 
@@ -98,6 +81,64 @@ REST accepts and returns `application/json` in the
 [proto3 JSON format](https://protobuf.dev/programming-guides/json/) that
 `openapi.yaml` describes: camelCase names, enum names, RFC 3339 timestamps and
 64-bit integers as strings. `application/protojson` gives the same format.
+
+## Layering contract
+
+Three model shapes flow through three layers. `biz` owns the domain object
+(DO), `data` owns the persistent object (PO), and `service` converts at its
+boundary.
+
+```
+client -> DTO -> service -> DO -> biz -> DO -> data -> PO -> storage
+```
+
+| Layer | Owns | Speaks at its boundary | Never imports |
+| --- | --- | --- | --- |
+| `internal/service` | nothing | DTO (proto in `api/`) to DO | `internal/data`, storage clients |
+| `internal/biz` | DO, usecase, repo interface, typed errors | DO | `internal/service`, `internal/data`, storage clients, DTOs (except error reason enums) |
+| `internal/data` | PO, repo implementation, shared clients in `*Data` | DO to PO | `internal/service`, DTOs |
+
+- `biz` declares the `<Resource>Repo` interface; `data` implements it, and its
+  constructor returns the interface: `func New<Resource>Repo(d *Data) biz.<Resource>Repo`.
+- `service` validates requests, converts DTO to DO, calls the usecase and
+  returns `biz` errors. It holds no business rules and no storage access.
+- Clients see the reason and message of a typed error. `observability.Server`
+  replaces every other error and every 500 with `internal error` (gRPC
+  `Internal`) and logs the original, so a message in a typed error must be
+  safe to show. A handler that is not generated from a proto gets this only
+  when it runs through `ctx.Middleware`.
+- `data` maps driver errors to `biz` typed errors and keeps driver types inside
+  `internal/data`.
+- Pass the incoming `ctx` down every call. Do not create `context.Background()`
+  in `service`, `biz` or `data`.
+- `cmd/server/components/` is the only place that wires all layers, through Wire.
+
+## Before you start
+
+- **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
+  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_DRIVER`
+  and `KRATOS_DATABASE_SOURCE` to these modes and to `cronjob`. A process started
+  directly opens no database until you set both (see
+  [Run components directly](#run-components-directly)).
+- **Kafka topics in Compose.** Kafka does not create topics on first use. List
+  yours in `KAFKA_TOPICS` (see
+  [Docker Compose configuration](#docker-compose-configuration)).
+- **Network calls from the SPA.** When a frontend is installed,
+  `make lint-frontend` rejects direct `fetch`, `XMLHttpRequest`, `EventSource`,
+  `WebSocket` and HTTP client imports in `web/src/`, and inline ESLint comments
+  are ignored. Only modules in `web/src/api/` may call the network and import
+  the generated SDK; the rest of the SPA calls those modules.
+- **Frontend tests.** The SPA has Vitest with jsdom and a first test in
+  `web/src/main.test.ts`. Put tests next to the code as `src/**/*.test.ts` (or
+  `.tsx`) and run them with `make test-frontend`, or `npm test` in `web/`.
+- **API proxy.** The Go frontend server proxies `/v1` and `/v1/` to the URL in
+  `FRONTEND_API` (Compose sets it to the `rest` service). Put your REST routes
+  under `/v1/` or change `internal/server/spa.go`.
+- **TypeScript SDK.** With `rest` and a frontend installed,
+  `web/src/api/config.ts` configures an SDK in `web/src/api/generated/`, which
+  does not exist yet. Run `make client-ts` after your first proto to generate it.
+  The frontend image builds from `web/` alone, so keep every file the SPA
+  imports there.
 
 ## Add your first resource
 
@@ -253,33 +294,6 @@ Pass the `ctx` of the function to every call in it: that `ctx` carries the
 transaction. Do not call another service or publish to Kafka in the function,
 because a rollback cannot undo that; store an event in an outbox table in the
 same transaction and publish it from there.
-
-## Before you start
-
-- **Database in Compose.** When `rest`, `grpc`, `consumer` or `worker` is
-  installed, Compose starts a MySQL service and passes `KRATOS_DATABASE_DRIVER`
-  and `KRATOS_DATABASE_SOURCE` to these modes and to `cronjob`. A process started
-  directly opens no database until you set both (see
-  [Run components directly](#run-components-directly)).
-- **Kafka topics in Compose.** Kafka does not create topics on first use. List
-  yours in `KAFKA_TOPICS` (see
-  [Docker Compose configuration](#docker-compose-configuration)).
-- **Network calls from the SPA.** When a frontend is installed,
-  `make lint-frontend` rejects direct `fetch`, `XMLHttpRequest`, `EventSource`,
-  `WebSocket` and HTTP client imports in `web/src/`, and inline ESLint comments
-  are ignored. Only modules in `web/src/api/` may call the network and import
-  the generated SDK; the rest of the SPA calls those modules.
-- **Frontend tests.** The SPA has Vitest with jsdom and a first test in
-  `web/src/main.test.ts`. Put tests next to the code as `src/**/*.test.ts` (or
-  `.tsx`) and run them with `make test-frontend`, or `npm test` in `web/`.
-- **API proxy.** The Go frontend server proxies `/v1` and `/v1/` to the URL in
-  `FRONTEND_API` (Compose sets it to the `rest` service). Put your REST routes
-  under `/v1/` or change `internal/server/spa.go`.
-- **TypeScript SDK.** With `rest` and a frontend installed,
-  `web/src/api/config.ts` configures an SDK in `web/src/api/generated/`, which
-  does not exist yet. Run `make client-ts` after your first proto to generate it.
-  The frontend image builds from `web/` alone, so keep every file the SPA
-  imports there.
 
 ## OAuth2 for REST and gRPC
 

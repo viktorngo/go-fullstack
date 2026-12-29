@@ -5,7 +5,7 @@ example_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$example_dir/../../.."
 
 # Dormant: TestKeycloakOAuth2 was removed with the Todo example, and this demo
-# has not caught up with the Order API. See README.md, "Dormant demo entry points".
+# has not caught up with the Order API. See demos/README.md, "Dormant demo entry points".
 if [[ ! -f cmd/server/keycloak_e2e_test.go ]]; then
   printf 'demos/examples/keycloak/smoke.sh is dormant: its Todo-era test was removed with the Todo example, and the Keycloak demo has not caught up with the Order API.\n' >&2
   exit 1

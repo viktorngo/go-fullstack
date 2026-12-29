@@ -32,9 +32,9 @@ scripts/                 Template tools: harness_examples, example_order.
 demos/                   Dormant operations demos (Kubernetes,
                          observability, Keycloak). They still describe the
                          removed Todo example and have not caught up with
-                         the Order API. See README.md.
+                         the Order API. See demos/README.md.
 evals/                   Agent Harness Kit evals.
-docs/                    CLI guide, specs and plans.
+docs/                    User and maintainer guides, specs and plans.
 ```
 
 The root is not a Kratos project: it has no `api/` or `cmd/`, its

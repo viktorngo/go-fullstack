@@ -239,11 +239,11 @@ func TestSkeletonGuideFirstProto(t *testing.T) {
 // of paths and variables of the layout with one web/ directory per framework.
 func TestDocsUseCurrentFrontendLayout(t *testing.T) {
 	stale := []string{"web/frontend", "web/.lint", "clients/typescript", "FRONTEND_ORDER_API", "FRONTEND_TODO_API"}
-	// The dormant demos still describe the removed Todo example.
-	const dormant = "\n### Dormant demo entry points\n"
 	for _, guide := range []string{
 		"README.md",
 		"docs/cli.md",
+		"docs/order-example.md",
+		"docs/template-development.md",
 		"AGENTS.md",
 		"scaffold/base/README.md",
 		"scaffold/examples/order/README.md",
@@ -253,17 +253,8 @@ func TestDocsUseCurrentFrontendLayout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		doc := string(content)
-		if guide == "README.md" {
-			before, section, found := strings.Cut(doc, dormant)
-			_, after, next := strings.Cut(section, "\n## ")
-			if !found || !next {
-				t.Fatalf("%s: section %q not found before another one", guide, strings.TrimSpace(dormant))
-			}
-			doc = before + "\n## " + after
-		}
 		for _, name := range stale {
-			if strings.Contains(doc, name) {
+			if strings.Contains(string(content), name) {
 				t.Errorf("%s still names %s", guide, name)
 			}
 		}
