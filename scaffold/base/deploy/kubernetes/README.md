@@ -61,8 +61,8 @@ settings they share. The manifests are a starting point that you own:
 
 ## Release a version
 
-The CI job `image` pushes the images with the Git tag or the commit as their
-tag. Set that tag as `newTag`, never `latest`.
+The `publish-images` job tags each image with the Git tag or the short commit
+SHA. Set that tag as `newTag`, never `latest`.
 
 <!-- @database mysql postgres -->
 Apply the migrations first and wait for them, then roll out. The old version

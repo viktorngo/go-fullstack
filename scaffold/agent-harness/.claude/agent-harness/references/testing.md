@@ -35,9 +35,8 @@ describe a skipped check or an earlier passing run as verification of the final 
   files and sets the variables the tests read; they use databases of their own,
   so the development data stays. Do not ask first, and do not start or ask for
   another database. When its port is taken, set the port variable that the
-  project README lists. Only when Docker
-  is not running, say so and report these tests as not run. CI runs them in the
-  `database-test` job.
+  project README lists. If Docker is not running, say so and report these tests
+  as skipped. The default GitLab pipeline skips tests that need a live database.
 - **Frontend**: `make test-frontend` runs Vitest in `web/`, and
   `make lint-frontend frontend` lints and builds it. Put a test beside the code
   as `*.test.ts` or `*.test.tsx`.

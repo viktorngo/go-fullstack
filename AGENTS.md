@@ -77,8 +77,8 @@ over an earlier one:
 3. `scaffold/examples/order`, with `--example order` only. Order supports only
    MySQL.
 
-A shared file that differs in a few lines (`README.md`, `Makefile`,
-`.gitlab-ci.yml`, `deploy/kubernetes/`) stays in `scaffold/base` and marks them:
+A shared file that differs in a few lines (`README.md`, `Makefile`, or a file
+in `deploy/kubernetes/`) stays in `scaffold/base` and marks them:
 
 ```
 # @database mysql postgres

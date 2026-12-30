@@ -245,12 +245,6 @@ var skeletonDrift = map[string]driftRule{
 			{first: `export ORDER_OUTBOX_TEST_MYSQL_DSN="root:$$password@tcp($$address)/order_test?parseTime=true&timeout=5s" && \`},
 		},
 	},
-	".gitlab-ci.yml": {
-		// The order outbox tests need a database and a variable of their own.
-		realOnly: []hunk{
-			{first: "MYSQL_DATABASE: order_test", last: `ORDER_OUTBOX_TEST_MYSQL_DSN: "root@tcp(mysql:3306)/order_test?parseTime=true&timeout=5s"`},
-		},
-	},
 }
 
 // skeletonRewrites are variants written from scratch rather than copied, so a

@@ -193,7 +193,7 @@ func TestNewRejectsDatabaseBeforeWriting(t *testing.T) {
 }
 
 // databaseFiles are the shared files whose content depends on the database.
-var databaseFiles = []string{".gitlab-ci.yml", "Makefile", "README.md", "deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml"}
+var databaseFiles = []string{"Makefile", "README.md", "deploy/kubernetes/README.md", "deploy/kubernetes/config.yaml"}
 
 // addFirstDatabase creates a project with only a cronjob, lets edit change it,
 // adds REST with database, and returns the files before and after and what add
@@ -272,8 +272,11 @@ func TestFirstDatabaseKeepsEditedFiles(t *testing.T) {
 					t.Errorf("add changed the edited %s", name)
 				}
 			}
-			if bytes.Equal(after[".gitlab-ci.yml"], before[".gitlab-ci.yml"]) {
-				t.Error("add did not update the pristine .gitlab-ci.yml")
+			if !bytes.Equal(after[".gitlab-ci.yml"], before[".gitlab-ci.yml"]) {
+				t.Error("add changed the database-independent .gitlab-ci.yml")
+			}
+			if bytes.Equal(after["deploy/kubernetes/README.md"], before["deploy/kubernetes/README.md"]) {
+				t.Error("add did not update the pristine deploy/kubernetes/README.md")
 			}
 			if _, ok := after["deploy/kubernetes/config.yaml"]; ok {
 				t.Error("add restored a deleted file")

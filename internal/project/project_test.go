@@ -36,8 +36,8 @@ func TestRenderGitLabCI(t *testing.T) {
 				t.Fatal(err)
 			}
 			type job struct {
-				Script    []string          `yaml:"script"`
-				Variables map[string]string `yaml:"variables"`
+				Script []string `yaml:"script"`
+				Tags   []string `yaml:"tags"`
 			}
 			pipeline := map[string]job{}
 			for name, section := range sections {
@@ -50,18 +50,16 @@ func TestRenderGitLabCI(t *testing.T) {
 				}
 				pipeline[name] = j
 			}
-			for _, job := range []string{"go-check", "arch-lint", "vuln-check", "database-test", "frontend-check", "image"} {
+			for _, job := range []string{"go-check", "arch-lint", "vuln-check", "frontend-check", "publish-images"} {
 				if len(pipeline[job].Script) == 0 {
 					t.Errorf("generated .gitlab-ci.yml has no script for %s", job)
 				}
 			}
-			if pipeline["database-test"].Variables["DATABASE_TEST_DSN"] == "" {
-				t.Error("database-test does not set DATABASE_TEST_DSN, so its tests would skip")
+			if _, ok := sections["database-test"]; ok {
+				t.Error("generated .gitlab-ci.yml still includes database-test")
 			}
-			// The outbox tests read a variable of their own.
-			outboxDSN := pipeline["database-test"].Variables["ORDER_OUTBOX_TEST_MYSQL_DSN"]
-			if got, want := outboxDSN != "", example == exampleOrder; got != want {
-				t.Errorf("database-test sets ORDER_OUTBOX_TEST_MYSQL_DSN = %v, want %v", got, want)
+			if tags := pipeline["default"].Tags; !slices.Equal(tags, []string{"docker"}) {
+				t.Errorf("default runner tags = %v, want [docker]", tags)
 			}
 			if script := strings.Join(pipeline["frontend-check"].Script, "\n"); !strings.Contains(script, "npm --prefix web test") {
 				t.Error("frontend-check does not run the frontend's tests")
@@ -72,8 +70,8 @@ func TestRenderGitLabCI(t *testing.T) {
 					t.Errorf("go-check does not run %q", command)
 				}
 			}
-			if script := strings.Join(pipeline["image"].Script, "\n"); !strings.Contains(script, "--build-arg VERSION=") {
-				t.Error("image does not set the version of the binary")
+			if script := strings.Join(pipeline["publish-images"].Script, "\n"); !strings.Contains(script, "--build-arg VERSION=") {
+				t.Error("publish-images does not set the version of the binary")
 			}
 			for _, name := range []string{".gitignore", ".dockerignore"} {
 				if !regexp.MustCompile(`(?m)^(\*\*/)?\.env$`).Match(files[name]) {

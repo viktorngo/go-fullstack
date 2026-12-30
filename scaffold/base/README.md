@@ -394,10 +394,10 @@ reject the request as above or choose a development caller itself. Pass
 
 ## GitLab CI
 
-Commit `.gitlab-ci.yml` with the generated project and push it to GitLab. Use
-a runner that supports container images and service containers. Branch pushes
-and merge requests trigger the pipeline. An open merge request takes over checks for its source
-branch to avoid duplicate runs.
+Commit `.gitlab-ci.yml` and push it to GitLab. All jobs require a runner with
+the `docker` tag and support for container images. When a branch has an open
+merge request, GitLab runs the checks in the merge request pipeline to avoid
+duplicate runs.
 
 | Job | When it runs | Checks |
 | --- | --- | --- |
@@ -405,10 +405,16 @@ branch to avoid duplicate runs.
 | `arch-lint` | Every pipeline | Layer import rules in `.go-arch-lint.yml` (`make lint-arch` runs the same) |
 | `vuln-check` | Every pipeline | Known vulnerabilities that the code calls (`govulncheck`). Only a warning on a merge request |
 | `frontend-check` | A frontend is installed | Lint, frontend tests, and a build of the SPA |
+| `publish-images` | Default branch and tags, with the GitLab container registry enabled | Builds and pushes images tagged with the Git tag or short commit SHA |
+
+For `publish-images`, configure the Docker executor for Docker-in-Docker with
+TLS. Enable privileged mode and share `/certs/client` between the job and the
+Docker service.
 <!-- @database mysql postgres -->
-| `database-test` | `rest`, `grpc`, `consumer` or `worker` is installed | `go test ./internal/data/...` with a disposable database server: applies the migrations |
+
+The pipeline skips tests that need a live database. Run `make test-db` locally
+to apply the migrations to a test database.
 <!-- @end -->
-| `image` | Default branch and tags, with a container registry in GitLab | Builds the images and pushes them, tagged with the Git tag or the commit. Docker in Docker needs a privileged runner |
 
 ## Agent Harness Kit
 

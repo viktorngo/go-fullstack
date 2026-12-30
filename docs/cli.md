@@ -104,7 +104,7 @@ go-fullstack new my-service --module example.com/my-service --components rest --
 
 | Value | What the project gets |
 | --- | --- |
-| `mysql` (default) | MySQL 8.4 in Compose and CI, the MySQL driver, `configs/database.yaml`, Atlas migrations and storage tests |
+| `mysql` (default) | MySQL 8.4 in Compose, the MySQL driver, `configs/database.yaml`, Atlas migrations and storage tests |
 | `postgres` | The same for PostgreSQL 17, with the `pgx` driver |
 | `none` | No database service, driver, migrations or `migrate` job. The layers and the readiness check stay, so you can add another store in `internal/data` |
 
@@ -193,17 +193,18 @@ In production, leave `KRATOS_SWAGGER_ENABLED` unset or set it to `false`.
 
 ### GitLab CI
 
-Every project has a `.gitlab-ci.yml`. Commit it and push to a GitLab server with a
-runner that can run containers. The pipeline runs on pushes and merge requests:
+Every project, including the Order example, uses the same `.gitlab-ci.yml`.
+Commit it and push to GitLab with a container runner tagged `docker`. The
+pipeline checks and builds the Go code. If you install a frontend, even later
+with `go-fullstack add`, it also lints, tests and builds the SPA.
 
-- It always builds and tests the Go code.
-- With a frontend, it lints, tests and builds the SPA.
-- With MySQL or PostgreSQL, it applies the migrations to a temporary database of
-  the same kind. An Order project also compares the migrations with the Ent
-  schema and runs the outbox tests.
+With the GitLab container registry enabled, `publish-images` pushes images on
+the default branch and on Git tags. See [GitLab CI jobs](../scaffold/base/README.md#gitlab-ci)
+for the Docker-in-Docker runner settings.
 
-The optional jobs pick up components that you add later with `go-fullstack add`.
-[GitLab CI jobs](../scaffold/base/README.md#gitlab-ci)
+The pipeline skips tests that need a live database. For MySQL or PostgreSQL,
+run `make test-db` locally to test migrations. In an Order project this also
+checks the Ent schema and runs the outbox tests.
 
 ## Choose components
 
@@ -298,7 +299,7 @@ that you run directly.
 #### The first component that needs a database
 
 A project with only a frontend or `cronjob` was created without the database parts
-of shared files such as `README.md`, `Makefile` and `.gitlab-ci.yml`. When you add
+of shared files such as `README.md`, `Makefile` and `deploy/kubernetes/config.yaml`. When you add
 `rest`, `grpc`, `consumer` or `worker`, `add` writes those parts into the files
 that are still as generated. It leaves a file that you changed as it is, and names
 it:
@@ -309,23 +310,22 @@ Kept your changes in Makefile. Add the database parts by hand; see docs/cli.md i
 
 To add them by hand, create a second project with the same directory name, module
 and components and the same `--database`, in another directory, and copy the
-missing parts from its files. In `Makefile` that is the `test-db` target, and in
-`.gitlab-ci.yml` the job that applies the migrations to a temporary database.
+missing parts from its files. In `Makefile` that is the `test-db` target.
+Adding a database leaves `.gitlab-ci.yml` unchanged.
 
 **Projects made with v0.5.x.** Their shared files already have MySQL parts, which
 use older names. If such a project has only a frontend or `cronjob` and you add its
 first component that needs a database, `add` keeps these files as they are:
 `.gitlab-ci.yml`, `Makefile`, `README.md` and the ones in `deploy/kubernetes/`.
 
-When you choose MySQL, rename in `Makefile` and `.gitlab-ci.yml`:
+When you choose MySQL, rename the `test-mysql` target to `test-db` and
+`MYSQL_TEST_DSN` to `DATABASE_TEST_DSN` in `Makefile`. If you keep the old
+MySQL job in GitLab, rename its variable too.
 
-- the `test-mysql` target to `test-db`;
-- the `MYSQL_TEST_DSN` variable to `DATABASE_TEST_DSN`.
-
-Without the new variable name, the storage tests skip in CI. When you choose
-PostgreSQL or no database, replace the MySQL parts of every file that `add` names,
-as described above. `deploy/kubernetes/config.yaml` matters most, because it sets
-the database driver of the deployed application.
+When you choose PostgreSQL or no database, remove the old MySQL job from
+`.gitlab-ci.yml` and replace the MySQL parts of every file that `add` names
+as described above. `deploy/kubernetes/config.yaml` sets the database driver
+of the deployed application.
 
 ### Update
 
