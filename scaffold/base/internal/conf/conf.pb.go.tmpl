@@ -152,7 +152,8 @@ func (x *TLS) GetKeyFile() string {
 // SASL authenticates a Kafka client.
 type SASL struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// PLAIN (only over TLS), SCRAM-SHA-256 or SCRAM-SHA-512. Empty disables SASL.
+	// PLAIN, SCRAM-SHA-256, SCRAM-SHA-512 or MSK-IAM. Empty disables SASL.
+	// PLAIN and MSK-IAM require TLS. MSK-IAM uses AWS credentials.
 	Mechanism string `protobuf:"bytes,1,opt,name=mechanism,proto3" json:"mechanism,omitempty"`
 	Username  string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
 	// Set it from the environment. Never write it in a file of the project.

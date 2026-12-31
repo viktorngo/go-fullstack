@@ -61,6 +61,7 @@ Three things to know before you edit a template:
 | `make example-order` | Creates the full Order project. `FRONTEND=react\|vue\|vanilla` picks its frontend; the default is `react`. |
 | `make harness-examples` | Regenerates the Order reference examples of the Agent Harness Kit. |
 | `make smoke-boilerplate` | Runs generated projects end to end; see [Smoke tests](#smoke-tests). |
+| `make smoke-msk-staging` | Checks Kafka reconnect and IAM credential refresh against [MSK staging](#msk-staging-smoke-test). |
 
 ## Change the skeleton
 
@@ -166,6 +167,31 @@ go test -tags boilerplate_e2e -run '^TestSmokeSkeleton$' ./internal/project
 Each case has its own Compose project with ports on the loopback address. The suite
 stops the processes and removes its containers and database volumes. When a case fails,
 it prints the process and container logs.
+
+#### MSK staging smoke test
+
+Run this opt-in test from a machine with network access to the staging cluster's
+IAM listener and AWS STS. Use a pre-created, dedicated smoke topic with short
+retention. The AWS SDK's source identity must be allowed to assume the test role.
+Give that role the MSK IAM permissions to connect, describe and read/write the
+topic, produce idempotently, and join and commit offsets for groups with the
+prefix `go-fullstack-msk-smoke-`.
+[IAM bootstrap brokers](https://docs.aws.amazon.com/msk/latest/developerguide/get-bootstrap-cli.html) ·
+[MSK IAM permissions](https://docs.aws.amazon.com/msk/latest/developerguide/kafka-actions.html)
+
+```bash
+AWS_PROFILE=staging AWS_REGION=us-west-2 \
+  MSK_STAGING_BROKERS='<staging IAM bootstrap broker string>' \
+  MSK_STAGING_TOPIC='msk-iam-smoke' \
+  MSK_STAGING_ROLE_ARN='<staging test role ARN>' \
+  make smoke-msk-staging
+```
+
+The test uses the generated project's TLS and MSK signer code. It produces,
+consumes, and commits a probe record, invalidates the AWS SDK credential cache
+to obtain a fresh STS session, then closes the broker sockets. The same producer
+and consumer must reconnect, use the fresh credentials, and deliver and commit a
+second probe record. Each run uses its own record key and consumer group.
 
 ### Agent Harness Kit evals
 

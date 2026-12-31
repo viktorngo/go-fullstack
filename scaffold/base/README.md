@@ -768,9 +768,28 @@ Kafka:
 | `KRATOS_KAFKA_TLS_CA_FILE` | none | PEM file of a private CA. Empty uses the CAs of the system |
 | `KRATOS_KAFKA_TLS_CERT_FILE` | none | PEM file of the client certificate, for mutual TLS |
 | `KRATOS_KAFKA_TLS_KEY_FILE` | none | PEM file of its key |
-| `KRATOS_KAFKA_SASL_MECHANISM` | none | `SCRAM-SHA-512`, `SCRAM-SHA-256`, or `PLAIN` (only with TLS) |
+| `KRATOS_KAFKA_SASL_MECHANISM` | none | `SCRAM-SHA-512`, `SCRAM-SHA-256`, `PLAIN`, or `MSK-IAM`. `PLAIN` and `MSK-IAM` require TLS |
 | `KRATOS_KAFKA_SASL_USERNAME` | none | Kafka login |
 | `KRATOS_KAFKA_SASL_PASSWORD` | none | **Secret.** Kafka password |
+
+For Amazon MSK with IAM access control, use the cluster's IAM bootstrap broker
+string and AWS Region. These settings apply to both the producer and consumer.
+
+```sh
+export KRATOS_KAFKA_BROKERS='<IAM bootstrap broker string>'
+export KRATOS_KAFKA_TLS_ENABLED=true
+export KRATOS_KAFKA_SASL_MECHANISM=MSK-IAM
+export AWS_REGION=us-west-2
+```
+
+Leave the Kafka SASL username and password unset. Use a workload IAM role in
+AWS or set `AWS_PROFILE` to a configured profile for local development. The
+AWS SDK refreshes temporary role credentials and the AWS signer supplies an
+OAUTHBEARER token when Kafka authenticates. Grant the IAM identity access to
+the cluster, the topics it reads or writes, and the consumer group. Include
+the dead-letter topic if the consumer writes to it.
+[IAM bootstrap brokers](https://docs.aws.amazon.com/msk/latest/developerguide/get-bootstrap-cli.html) ·
+[MSK IAM permissions](https://docs.aws.amazon.com/msk/latest/developerguide/kafka-actions.html)
 
 Temporal:
 

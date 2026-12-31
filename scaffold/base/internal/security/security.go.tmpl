@@ -5,6 +5,7 @@
 package security
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -12,7 +13,12 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/aws/aws-msk-iam-sasl-signer-go/signer"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl"
+	"github.com/twmb/franz-go/pkg/sasl/oauth"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 	"github.com/viktorngo/go-fullstack/internal/conf"
@@ -57,27 +63,44 @@ func TLSConfig(c *conf.TLS) (*tls.Config, error) {
 // KafkaOpts returns the options that secure a Kafka client. It returns none
 // when both settings are off.
 func KafkaOpts(t *conf.TLS, s *conf.SASL) ([]kgo.Opt, error) {
-	config, err := TLSConfig(t)
+	tlsConfig, err := TLSConfig(t)
 	if err != nil {
 		return nil, err
 	}
 	var opts []kgo.Opt
-	if config != nil {
-		opts = append(opts, kgo.DialTLSConfig(config))
+	if tlsConfig != nil {
+		opts = append(opts, kgo.DialTLSConfig(tlsConfig))
 	}
 	user, password := s.GetUsername(), s.GetPassword()
-	if s.GetMechanism() == "" {
+	mechanism := s.GetMechanism()
+	switch mechanism {
+	case "":
 		if user != "" || password != "" {
 			return nil, errors.New("sasl.mechanism is empty but a username or password is configured")
 		}
 		return opts, nil
+	case "MSK-IAM":
+		if tlsConfig == nil {
+			return nil, errors.New("sasl.mechanism MSK-IAM needs TLS")
+		}
+		if user != "" || password != "" {
+			return nil, errors.New("sasl.username and sasl.password must be empty with MSK-IAM")
+		}
+		cfg, err := config.LoadDefaultConfig(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("MSK-IAM: load AWS configuration: %w", err)
+		}
+		if cfg.Region == "" {
+			return nil, errors.New("MSK-IAM needs an AWS Region from AWS_REGION or the AWS profile")
+		}
+		return append(opts, kgo.SASL(awsMSKMechanism(cfg.Region, cfg.Credentials))), nil
 	}
 	if user == "" || password == "" {
 		return nil, errors.New("sasl.username and sasl.password are required")
 	}
-	switch s.GetMechanism() {
+	switch mechanism {
 	case "PLAIN":
-		if config == nil {
+		if tlsConfig == nil {
 			return nil, errors.New("sasl.mechanism PLAIN sends the password as clear text and needs TLS")
 		}
 		opts = append(opts, kgo.SASL(plain.Auth{User: user, Pass: password}.AsMechanism()))
@@ -86,7 +109,19 @@ func KafkaOpts(t *conf.TLS, s *conf.SASL) ([]kgo.Opt, error) {
 	case "SCRAM-SHA-512":
 		opts = append(opts, kgo.SASL(scram.Auth{User: user, Pass: password}.AsSha512Mechanism()))
 	default:
-		return nil, fmt.Errorf("sasl.mechanism is %q, want PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512", s.GetMechanism())
+		return nil, fmt.Errorf("sasl.mechanism is %q, want PLAIN, SCRAM-SHA-256, SCRAM-SHA-512 or MSK-IAM", mechanism)
 	}
 	return opts, nil
+}
+
+func awsMSKMechanism(region string, credentials aws.CredentialsProvider) sasl.Mechanism {
+	// Reuse the SDK's credential cache. Sign with the current credentials
+	// whenever franz-go connects or reauthenticates.
+	return oauth.Oauth(func(ctx context.Context) (oauth.Auth, error) {
+		token, _, err := signer.GenerateAuthTokenFromCredentialsProvider(ctx, region, credentials)
+		if err != nil {
+			return oauth.Auth{}, fmt.Errorf("MSK-IAM: sign authentication token: %w", err)
+		}
+		return oauth.Auth{Token: token}, nil
+	})
 }

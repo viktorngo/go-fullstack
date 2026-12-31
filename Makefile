@@ -72,6 +72,11 @@ example-order:
 smoke-boilerplate:
 	go test -tags boilerplate_e2e -run '^TestSmoke(Skeleton|Boilerplate)$$' -count=1 -timeout=15m -v ./internal/project
 
+.PHONY: smoke-msk-staging
+# Check IAM credential refresh and Kafka reconnect against a configured MSK staging cluster
+smoke-msk-staging:
+	MSK_STAGING_SMOKE=1 go test -tags boilerplate_e2e -run '^TestSmokeMSKStaging$$' -count=1 -timeout=5m -v ./internal/project
+
 # show help
 help:
 	@echo ''
